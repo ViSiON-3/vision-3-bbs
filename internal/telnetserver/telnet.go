@@ -245,8 +245,11 @@ func (tc *TelnetConn) processNegotiationBytes(data []byte) {
 				tc.handleSubnegotiation()
 				tc.state = stateData
 			case IAC:
-				// Escaped 0xFF in subnegotiation data
-				tc.sbData = append(tc.sbData, IAC)
+				// Escaped 0xFF in subnegotiation data, capped like the
+				// other subnegotiation bytes
+				if len(tc.sbData) < 256 {
+					tc.sbData = append(tc.sbData, IAC)
+				}
 				tc.state = stateSBData
 			default:
 				// Unexpected, treat as end of subnegotiation
