@@ -80,7 +80,7 @@ func writeBatchFile(ctx *DoorCtx, batchPath string) error {
 	for _, cmd := range ctx.Config.Commands {
 		processed := strings.ReplaceAll(cmd, "{NODE}", ctx.NodeNumStr)
 		for key, val := range ctx.Subs {
-			processed = strings.ReplaceAll(processed, key, val)
+			processed = strings.ReplaceAll(processed, key, dosBatchSafe(val))
 		}
 		// In DOS, running a .BAT without CALL replaces the current batch
 		// context — execution never returns, so exitemu would never run.
@@ -429,4 +429,21 @@ func executeDOSDoor(ctx *DoorCtx) error {
 	executeCleanup(ctx)
 
 	return cmdErr
+}
+
+// dosBatchSafe makes a substituted value (a caller's handle or real name,
+// say) plain text in EXTERNAL.BAT: characters the batch language acts on
+// (command separators, redirection, pipes, variables, quotes, line breaks)
+// are dropped, so a caller-chosen name cannot add a command.
+func dosBatchSafe(v string) string {
+	return strings.Map(func(r rune) rune {
+		switch r {
+		case '&', '|', '<', '>', '^', '%', '"', 0x7F:
+			return -1
+		}
+		if r < 0x20 {
+			return -1
+		}
+		return r
+	}, v)
 }
