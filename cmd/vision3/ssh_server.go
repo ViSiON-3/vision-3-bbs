@@ -139,6 +139,13 @@ func sshKeyboardInteractiveHandler(ctx ssh.Context, challenger gossh.KeyboardInt
 }
 
 func sshSessionHandler(sess ssh.Session) {
+	// A panic in one caller's session must not take the board down (the
+	// telnet server recovers the same way).
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("ssh session panic", "remote", sess.RemoteAddr(), "panic", r)
+		}
+	}()
 	// Wrap the session to add SetReadInterrupt support
 	wrapped := sshserver.WrapSession(sess)
 
