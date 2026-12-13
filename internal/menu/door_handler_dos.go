@@ -79,8 +79,9 @@ func writeBatchFile(ctx *DoorCtx, batchPath string) error {
 
 	for _, cmd := range ctx.Config.Commands {
 		processed := strings.ReplaceAll(cmd, "{NODE}", ctx.NodeNumStr)
+		conditional := dosConditionalLine(cmd)
 		for key, val := range ctx.Subs {
-			processed = strings.ReplaceAll(processed, key, dosBatchSafe(val))
+			processed = strings.ReplaceAll(processed, key, dosSubValue(key, val, conditional))
 		}
 		// In DOS, running a .BAT without CALL replaces the current batch
 		// context — execution never returns, so exitemu would never run.
@@ -431,10 +432,65 @@ func executeDOSDoor(ctx *DoorCtx) error {
 	return cmdErr
 }
 
-// dosBatchSafe makes a substituted value (a caller's handle or real name,
-// say) plain text in EXTERNAL.BAT: characters the batch language acts on
-// (command separators, redirection, pipes, variables, quotes, line breaks)
-// are dropped, so a caller-chosen name cannot add a command.
+// callerChosenSubs are the placeholders whose values a caller types in
+// (at signup or in their settings). Every other placeholder comes from the
+// sysop's configuration or the board itself and is substituted as is.
+var callerChosenSubs = map[string]bool{
+	"{USERHANDLE}": true,
+	"{REALNAME}":   true,
+}
+
+// dosSubValue returns the text substituted for key in an EXTERNAL.BAT
+// command. A caller-chosen value loses batch syntax (dosBatchSafe); on an
+// IF or FOR line it also becomes a single word (dosBatchWord), so it cannot
+// supply the condition's command or end a FOR set.
+func dosSubValue(key, val string, conditional bool) string {
+	if !callerChosenSubs[key] {
+		return val
+	}
+	val = dosBatchSafe(val)
+	if conditional {
+		val = dosBatchWord(val)
+	}
+	return val
+}
+
+// dosConditionalLine reports whether a batch command contains an IF or FOR
+// keyword, the two commands that run another command named later on the line.
+func dosConditionalLine(cmd string) bool {
+	for _, w := range strings.FieldsFunc(cmd, dosBatchDelimiter) {
+		w = strings.ToUpper(strings.TrimPrefix(w, "@"))
+		if w == "IF" || w == "FOR" {
+			return true
+		}
+	}
+	return false
+}
+
+// dosBatchDelimiter reports whether r separates words on a DOS batch line.
+func dosBatchDelimiter(r rune) bool {
+	switch r {
+	case ' ', '\t', '=', ',', ';', '(', ')':
+		return true
+	}
+	return false
+}
+
+// dosBatchWord replaces every word separator in v with an underscore, so v
+// is one word on a batch line.
+func dosBatchWord(v string) string {
+	return strings.Map(func(r rune) rune {
+		if dosBatchDelimiter(r) {
+			return '_'
+		}
+		return r
+	}, v)
+}
+
+// dosBatchSafe makes a caller-chosen value plain text in EXTERNAL.BAT:
+// characters the batch language acts on (command separators, redirection,
+// pipes, variables, quotes, line breaks) are dropped, so a caller-chosen
+// name cannot add a command.
 func dosBatchSafe(v string) string {
 	return strings.Map(func(r rune) rune {
 		switch r {
