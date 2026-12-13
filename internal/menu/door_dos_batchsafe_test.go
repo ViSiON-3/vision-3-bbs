@@ -76,3 +76,14 @@ func TestDOSBatchKeepsTrustedValues(t *testing.T) {
 		t.Fatalf("got %q", lines)
 	}
 }
+
+// IF or FOR inside an argument is not the line's command.
+func TestDOSBatchIFInArgumentKeepsName(t *testing.T) {
+	lines := batchLines(t, "", []string{
+		`DOOR.EXE /MODE=FOR "{REALNAME}"`,
+		`@if {REALNAME}==x ECHO y`,
+	}, map[string]string{"{REALNAME}": "Some Caller"})
+	if !hasLine(lines, `DOOR.EXE /MODE=FOR "Some Caller"`) || !hasLine(lines, `@if Some_Caller==x ECHO y`) {
+		t.Fatalf("got %q", lines)
+	}
+}

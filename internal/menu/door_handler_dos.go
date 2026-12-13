@@ -455,16 +455,16 @@ func dosSubValue(key, val string, conditional bool) string {
 	return val
 }
 
-// dosConditionalLine reports whether a batch command contains an IF or FOR
-// keyword, the two commands that run another command named later on the line.
+// dosConditionalLine reports whether a batch command is an IF or FOR, the
+// two commands that run another command named later on the line. Only the
+// first word is the command; IF or FOR in an argument (/MODE=FOR) is not.
 func dosConditionalLine(cmd string) bool {
-	for _, w := range strings.FieldsFunc(cmd, dosBatchDelimiter) {
-		w = strings.ToUpper(strings.TrimPrefix(w, "@"))
-		if w == "IF" || w == "FOR" {
-			return true
-		}
+	words := strings.FieldsFunc(cmd, dosBatchDelimiter)
+	if len(words) == 0 {
+		return false
 	}
-	return false
+	w := strings.ToUpper(strings.TrimPrefix(words[0], "@"))
+	return w == "IF" || w == "FOR"
 }
 
 // dosBatchDelimiter reports whether r separates words on a DOS batch line.
