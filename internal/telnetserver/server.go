@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net"
 	"sync"
+	"time"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/util"
 )
@@ -67,6 +68,8 @@ func (s *Server) ListenAndServe() error {
 				return nil // Clean shutdown
 			}
 			slog.Error("telnet accept error", "error", err)
+			// Out of file descriptors and the like: don't spin.
+			time.Sleep(100 * time.Millisecond)
 			continue
 		}
 
