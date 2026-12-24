@@ -122,3 +122,25 @@ v3.prompt.answer(n < 3 ? "ZZZ" : "Q");`
 		})
 	}
 }
+
+func TestScriptedMenuMissingScreenReturnsBeforeScriptRuns(t *testing.T) {
+	env := scriptedMenuEnv(t, "DRAW")
+	m := &execcovMenus{t: t, dir: env.e.MenuSetPath}
+	m.menu("HOME", MenuRecord{}, "[home]",
+		CommandRecord{Keys: "G", Command: "GOTO:MAIN"},
+		CommandRecord{Keys: "Q", Command: "LOGOFF"})
+	if err := os.Remove(filepath.Join(m.dir, "ansi", "MAIN.ANS")); err != nil {
+		t.Fatal(err)
+	}
+
+	r := execcovRun(env, execcovCall{user: env.caller, start: "HOME", input: "G\r\rQ\r"})
+	if r.err != nil || r.next != "LOGOFF" {
+		t.Fatalf("next=%q err=%v, want normal logoff from HOME\n%s", r.next, r.err, r.text())
+	}
+	if !r.has("Error reading screen file: MAIN.ANS") || execcovCount(r, "[home]") != 2 {
+		t.Errorf("expected the missing screen error and a return to HOME\n%s", r.text())
+	}
+	if r.has("[drawn") || r.has("[other]") {
+		t.Errorf("DRAW ran despite the missing screen\n%s", r.text())
+	}
+}

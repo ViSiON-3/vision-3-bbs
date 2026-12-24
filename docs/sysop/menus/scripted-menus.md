@@ -80,7 +80,9 @@ Add `SCRIPT` with the door's code to the menu's `.MNU`. To keep the change out o
 }
 ```
 
-`SCRIPT` is not case-sensitive and surrounding spaces are ignored. Keep the menu's `.ANS`: the BBS reads it before running the script, ends the call if it cannot (`failed to read ANSI file`), and shows it whenever the script cannot run.
+`SCRIPT` ignores case and surrounding spaces. Keep the menu's `.ANS` file. The BBS reads it before running the script and displays it if the script cannot run.
+
+If the `.ANS` file is missing, the script never starts. A logged-in caller who came from another menu can press Enter at the error message to return there. The BBS discards any remaining chained commands. It ends the call if there is no previous menu, if either menu is `LOGIN`, or if recovery would loop. Other screen read errors also end the call.
 
 `menuedit` has no field for `SCRIPT`. Edit the `.MNU` by hand; `menuedit` keeps the field when it saves the menu.
 
