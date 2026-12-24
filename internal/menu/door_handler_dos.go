@@ -352,7 +352,14 @@ func executeDOSDoor(ctx *DoorCtx) error {
 	go func() {
 		defer close(inputDone)
 		var err error
-		left, err = copyDoorInput(ptmx, ctx.Session, readInterrupt, trailer)
+		// In terminal mode the caller's keys are the DOS keyboard, so a
+		// Ctrl-C could break EXTERNAL.BAT ("Terminate batch job") and leave
+		// them at a DOS prompt; those keys never reach dosemu.
+		var in io.Writer = ptmx
+		if !ctx.dosSerial() {
+			in = dosKeyFilter{ptmx}
+		}
+		left, err = copyDoorInput(in, ctx.Session, readInterrupt, trailer)
 		if err != nil && err != io.EOF && !errors.Is(err, os.ErrClosed) {
 			slog.Warn("error copying session stdin to dosemu PTY", "node", ctx.NodeNumber, "error", err)
 		}
@@ -429,4 +436,44 @@ func executeDOSDoor(ctx *DoorCtx) error {
 	executeCleanup(ctx)
 
 	return cmdErr
+}
+
+// dosKeyFilter drops the keys that can break out of a terminal-mode DOS
+// door's batch file: Ctrl-C (break) and Ctrl-^ (dosemu's terminal escape
+// prefix, which reaches its special keys).
+type dosKeyFilter struct{ w io.Writer }
+
+func dosBreakKey(b byte) bool { return b == 0x03 || b == 0x1e }
+
+func (f dosKeyFilter) Write(p []byte) (int, error) {
+	out := make([]byte, 0, len(p))
+	for _, b := range p {
+		if !dosBreakKey(b) {
+			out = append(out, b)
+		}
+	}
+	if len(out) == 0 {
+		return len(p), nil
+	}
+	n, err := f.w.Write(out)
+	if n == len(out) {
+		return len(p), err
+	}
+	if err == nil {
+		err = io.ErrShortWrite
+	}
+
+	// copyDoorInput saves p[consumed:] for the next prompt. Count dropped
+	// keys up to the first byte the PTY did not accept.
+	consumed := 0
+	for _, b := range p {
+		if !dosBreakKey(b) {
+			if n <= 0 {
+				break
+			}
+			n--
+		}
+		consumed++
+	}
+	return consumed, err
 }
