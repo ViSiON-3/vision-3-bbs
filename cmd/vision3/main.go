@@ -1378,6 +1378,12 @@ func sessionHandler(s ssh.Session) {
 
 		matrixAction, matrixUser, matrixErr := menuExecutor.RunMatrixScreen(s, terminal, userMgr, int(nodeID), effectiveMode, int(termWidth.Load()), int(termHeight.Load()))
 		if matrixErr != nil {
+			// A caller (usually a port scanner) hanging up on the matrix is
+			// a disconnect, not a board error.
+			if errors.Is(matrixErr, io.EOF) {
+				slog.Info("caller disconnected at matrix screen", "node", nodeID)
+				return
+			}
 			slog.Error("matrix screen error", "node", nodeID, "error", matrixErr)
 			return
 		}
