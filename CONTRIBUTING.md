@@ -9,6 +9,8 @@ light. What follows is the part that saves everyone a review round.
   [developer guide](docs/sysop/reference/developer-guide.md) and
   [architecture](docs/sysop/reference/architecture.md).
 - Reporting a vulnerability: [SECURITY.md](SECURITY.md), not a public issue.
+- Working with a coding agent: [AGENTS.md](AGENTS.md) gives it the same rules
+  in short form.
 
 ## What fits
 
