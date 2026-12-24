@@ -107,7 +107,9 @@ Thumbs.db
 # Cursor rules (local development)
 .cursorrules
 
-# Agent / LLM coding tools (local only, never tracked)
+# Agent / LLM coding tools (local only, never tracked). The AGENTS.md at the
+# root and its CLAUDE.md pointer are the exception: they are the shared rules.
+# Copies in subdirectories stay ignored.
 .claude/
 .codex/
 .cursor/
@@ -118,7 +120,9 @@ Thumbs.db
 .aider*
 .mcp.json
 AGENTS.md
+!/AGENTS.md
 CLAUDE.md
+!/CLAUDE.md
 GEMINI.md
 
 # Beads runtime data

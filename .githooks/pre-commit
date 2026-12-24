@@ -1,7 +1,6 @@
 #!/bin/bash
 #
-# Pre-commit hook to verify Go code builds successfully
-# Prevents commits with compilation errors
+# Pre-commit hook: build the working tree and check formatting in the index.
 
 set -e
 
@@ -25,17 +24,8 @@ else
     exit 1
 fi
 
-# Optional: Run gofmt check
-echo "🎨 Checking code formatting..."
-UNFORMATTED=$(gofmt -l . 2>&1 | grep -v "^vendor/" | grep -v "^vision-2-bbs/" || true)
-if [ -n "$UNFORMATTED" ]; then
-    echo "⚠️  Warning: The following files are not formatted:"
-    echo "$UNFORMATTED"
-    echo ""
-    echo "Run 'gofmt -w .' to format all files"
-    echo ""
-    echo "Continuing with commit (formatting is a warning, not an error)..."
-fi
+echo "🎨 Checking staged Go formatting..."
+bash scripts/check-gofmt.sh --staged
 
 echo "✅ All pre-commit checks passed!"
 exit 0
