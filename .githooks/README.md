@@ -8,7 +8,7 @@ This directory contains Git hooks that help maintain code quality.
 
 Runs before each commit to:
 - ✅ Verify Go code builds successfully (prevents commits with compilation errors)
-- ⚠️ Check code formatting with `gofmt` (warning only)
+- ✅ Verify code is `gofmt`-formatted, outside `third_party/` (CI fails on this too)
 
 ## Installation
 
@@ -50,11 +50,10 @@ git commit --no-verify -m "your message"
   - Type mismatches
   - Undefined variables/functions
 
-### Format Check (Warning)
-- Runs `gofmt -l .` to check formatting
-- Commit **continues** even if formatting issues exist
-- Displays list of unformatted files
-- Run `gofmt -w .` to auto-format all files
+### Format Check (Blocking)
+- Runs `gofmt -l .`, ignoring `third_party/`, the same check CI runs
+- Commit is **blocked** if any file is listed
+- Run `gofmt -w <file>` on each listed file
 
 ## Benefits
 

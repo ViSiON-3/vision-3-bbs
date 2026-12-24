@@ -1,7 +1,6 @@
 #!/bin/bash
 #
-# Pre-commit hook to verify Go code builds successfully
-# Prevents commits with compilation errors
+# Pre-commit hook: the commit must build and be gofmt-clean.
 
 set -e
 
@@ -25,16 +24,16 @@ else
     exit 1
 fi
 
-# Optional: Run gofmt check
+# gofmt, with the same exclusion CI uses. CI fails on this, so the hook does too.
 echo "🎨 Checking code formatting..."
-UNFORMATTED=$(gofmt -l . 2>&1 | grep -v "^vendor/" | grep -v "^vision-2-bbs/" || true)
+UNFORMATTED=$(gofmt -l . 2>&1 | grep -v "^third_party/" || true)
 if [ -n "$UNFORMATTED" ]; then
-    echo "⚠️  Warning: The following files are not formatted:"
+    echo ""
+    echo "❌ These files are not gofmt-formatted:"
     echo "$UNFORMATTED"
     echo ""
-    echo "Run 'gofmt -w .' to format all files"
-    echo ""
-    echo "Continuing with commit (formatting is a warning, not an error)..."
+    echo "Run 'gofmt -w <file>' on each, then commit again."
+    exit 1
 fi
 
 echo "✅ All pre-commit checks passed!"
