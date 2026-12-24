@@ -37,7 +37,7 @@ function drawAll() {
 
 function choose(i) {
     v3.console.gotoxy(1, 3 + Math.min(rows, items.length - top));
-    v3.prompt.answer(items[i].key);
+    v3.menu.command(items[i].key);
 }
 
 drawAll();

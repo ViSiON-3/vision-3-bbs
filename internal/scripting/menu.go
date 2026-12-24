@@ -13,6 +13,10 @@ type MenuItem struct {
 	Activity string // the command's node activity; may be ""
 }
 
+// MenuCommand is caller input for normal menu dispatch, even when the
+// text also names a prompt instruction such as LOGOFF.
+type MenuCommand string
+
 // registerMenu creates v3.menu for a script that draws a menu: items, an
 // array of {key, label, activity} in menu order. It is not registered for
 // any other script.
@@ -28,5 +32,13 @@ func registerMenu(v3 *goja.Object, eng *Engine) {
 	}
 	obj := vm.NewObject()
 	jsutil.Set(obj, "items", vm.NewArray(items...))
+	jsutil.Set(obj, "command", func(call goja.FunctionCall) goja.Value {
+		line, ok := call.Argument(0).Export().(string)
+		if !ok {
+			panic(vm.NewTypeError("v3.menu.command expects a string"))
+		}
+		eng.answer, eng.answered = MenuCommand(line), true
+		return goja.Undefined()
+	})
 	jsutil.Set(v3, "menu", obj)
 }

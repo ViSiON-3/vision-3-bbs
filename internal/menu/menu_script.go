@@ -88,7 +88,11 @@ func (st *runLoopState) runMenuScript(menuRec *MenuRecord, commands []CommandRec
 		return "", loopFallthrough, nil, false
 	}
 
-	line, act, handled = st.menuPromptAnswer(promptAnswer{set: ctx.Answered, value: ctx.Answer})
+	if command, ok := ctx.Answer.(scripting.MenuCommand); ok {
+		line, act, handled = strings.ToUpper(strings.TrimSpace(string(command))), loopFallthrough, true
+	} else {
+		line, act, handled = st.menuPromptAnswer(promptAnswer{set: ctx.Answered, value: ctx.Answer})
+	}
 	if handled && act == loopFallthrough && line == "" {
 		// An empty command line would only run the script again.
 		return "", loopFallthrough, nil, false

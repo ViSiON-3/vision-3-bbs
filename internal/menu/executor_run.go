@@ -285,6 +285,11 @@ func (e *MenuExecutor) Run(s ssh.Session, terminal *term.Terminal, userManager *
 		st.scriptOff = ""
 		if len(st.pending) == 0 && !skipScript {
 			input, act, retErr, scripted = st.runMenuScript(menuRec, commands)
+			if scripted && act == loopFallthrough {
+				// A chain with no commands needs the ordinary prompt on this visit.
+				st.userInput = input
+				scripted = st.startChain()
+			}
 		}
 
 		// 3. Display ANSI Screen (Processed Bytes) - Moved display logic here for ALL menus
@@ -316,10 +321,6 @@ func (e *MenuExecutor) Run(s ssh.Session, terminal *term.Terminal, userManager *
 		// otherwise read one, which may itself start a chain.
 		if scripted {
 			if act == loopFallthrough {
-				st.userInput = input
-				if !st.startChain() {
-					continue
-				}
 				input, act, retErr = st.specialInput()
 			}
 		} else if st.nextChained() {

@@ -10,7 +10,7 @@ A scripted menu is a menu whose screen is drawn by a [VPL script](scripting/vpl-
 |---|---|---|
 | What it is | A folder of `.ANS`, `.MNU`, `.CFG` and `.BAR` files and colours, such as `menus/v3/` | One field, `SCRIPT`, in one menu's `.MNU` |
 | Who draws the screen | The BBS, from the menu's `.ANS` (and `.BAR` for a lightbar menu) | The script |
-| Who reads the caller's choice | The BBS, at the menu prompt or lightbar | The script, which answers with `v3.prompt.answer()` |
+| Who reads the caller's choice | The BBS, at the menu prompt or lightbar | The script, which passes the selection to `v3.menu.command()` |
 | Scope | Every menu of the board | The menus whose `.MNU` sets `SCRIPT` |
 
 A theme can make any of its menus a scripted menu by setting `SCRIPT` in that menu's `.MNU`. The menu keeps its `.CFG` commands, so what each key does is unchanged.
@@ -21,7 +21,7 @@ A theme can make any of its menus a scripted menu by setting `SCRIPT` in that me
 
 ### 1. Write the script
 
-Put the script under `scripts/`. It reads the menu's commands from `v3.menu.items`, draws them, waits for the caller, and calls `v3.prompt.answer()` with the key of the command the caller chose:
+Put the script under `scripts/`. It reads the menu's commands from `v3.menu.items`, draws them, waits for the caller, and calls `v3.menu.command()` with the key of the command the caller chose:
 
 ```javascript
 // scripts/mymenu.js
@@ -30,7 +30,7 @@ v3.menu.items.forEach(function (item) {
     v3.console.println("|08[|15" + item.key + "|08] |07" + item.label);
 });
 v3.console.print("|15Choice: ");
-v3.prompt.answer(v3.console.getstr(10));
+v3.menu.command(v3.console.getstr(10));
 ```
 
 The script must clear the screen itself: the menu's `CLR` setting is not applied. A fuller example, a lightbar, ships as `scripts/examples/menu-lightbar.js` and is described [below](#worked-example-menu-lightbarjs).
@@ -143,7 +143,9 @@ Two commands with the same first key are both listed when the caller passes both
 
 ### What the script answers
 
-The script answers by calling `v3.prompt.answer(value)` and then ending. A later call replaces an earlier one.
+Use `v3.menu.command(text)` for caller input and keys from `v3.menu.items`. The BBS handles the text like a typed command line, including command chains and access checks. A row keyed `LOGOFF` or `GOTO:NAME` runs its configured command. An answer containing only spaces and semicolons shows the ordinary prompt unless the menu binds that key.
+
+Use `v3.prompt.answer(value)` for explicit instructions. The last call to either function wins. The table below describes `v3.prompt.answer`.
 
 | Answer | What the BBS does |
 |---|---|
@@ -294,7 +296,7 @@ function drawAll() {
 ```javascript
 function choose(i) {
     v3.console.gotoxy(1, 3 + Math.min(rows, items.length - top));
-    v3.prompt.answer(items[i].key);
+    v3.menu.command(items[i].key);
 }
 ```
 

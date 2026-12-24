@@ -50,9 +50,9 @@ func registerPrompt(v3 *goja.Object, eng *Engine) {
 	jsutil.Set(v3, "prompt", obj)
 }
 
-// Answer returns the last value the script passed to v3.prompt.answer, and
-// whether it called it at all. A call with no argument reports a nil value
-// and true. The value is the exported JavaScript value: bool, string,
+// Answer returns the last prompt answer and whether the script supplied one.
+// v3.menu.command supplies a MenuCommand. Calling v3.prompt.answer with no
+// argument reports nil and true. Otherwise its exported value is a bool, string,
 // float64 or int64 for numbers, nil for undefined or null, and maps or
 // slices for objects and arrays. Call it after Run has returned.
 func (eng *Engine) Answer() (value any, set bool) {

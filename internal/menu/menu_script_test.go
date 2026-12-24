@@ -3,6 +3,7 @@
 package menu
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -74,18 +75,26 @@ func TestScriptedMenuFallback(t *testing.T) {
 // The shipped scripts/examples/menu-lightbar.js lists the menu's commands,
 // moves its bar with the arrow keys and answers with the key under it.
 func TestStockMenuLightbar(t *testing.T) {
-	env := scriptedMenuEnv(t, "LIGHTBAR")
-	scripts, err := filepath.Abs(filepath.Join("..", "..", "scripts", "examples"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	env.e.SetDoorRegistry(map[string]config.DoorConfig{
-		"LIGHTBAR": {Type: "v3_script", Script: "menu-lightbar.js", WorkingDirectory: scripts},
-	})
-	// Down, Up, Enter picks G, which goes to OTHER; Q there logs off.
-	r := execcovRun(env, execcovCall{user: env.caller, start: "MAIN", input: "\x1b[B\x1b[A\rQ\r", hold: true})
-	if r.has("[art]") || !r.has("G  Go", "Q  Leaving") || !r.has("[other]") || r.next != "LOGOFF" {
-		t.Errorf("next=%q\n%s", r.next, r.text())
+	for _, key := range []string{"G", "LOGOFF", "GOTO:MAIN", ";", "M;N"} {
+		t.Run(key, func(t *testing.T) {
+			env := scriptedMenuEnv(t, "LIGHTBAR")
+			m := &execcovMenus{t: t, dir: env.e.MenuSetPath}
+			m.menu("MAIN", MenuRecord{Script: "LIGHTBAR"}, "[art]",
+				CommandRecord{Keys: key, Command: "GOTO:OTHER", Label: "Go"},
+				CommandRecord{Keys: "Q", Command: "LOGOFF", NodeActivity: "Leaving"})
+			scripts, err := filepath.Abs(filepath.Join("..", "..", "scripts", "examples"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			env.e.SetDoorRegistry(map[string]config.DoorConfig{
+				"LIGHTBAR": {Type: "v3_script", Script: "menu-lightbar.js", WorkingDirectory: scripts},
+			})
+			// Down, Up, Enter picks the first row, which goes to OTHER; Q there logs off.
+			r := execcovRun(env, execcovCall{user: env.caller, start: "MAIN", input: "\x1b[B\x1b[A\rQ\r", hold: true})
+			if r.has("[art]") || !r.has(key+"  Go", "Q  Leaving") || !r.has("[other]") || r.next != "LOGOFF" {
+				t.Errorf("next=%q\n%s", r.next, r.text())
+			}
+		})
 	}
 }
 
@@ -94,32 +103,34 @@ func TestStockMenuLightbar(t *testing.T) {
 // its own screen and prompt. The script answers Q on its third run so that
 // the loop this guards against ends.
 func TestScriptedMenuUnmatchedAnswer(t *testing.T) {
-	for _, fallback := range []string{"", "MAIN"} {
-		t.Run("fallback="+fallback, func(t *testing.T) {
-			env := newMenuEnv(t)
-			env.sessionContext = true
-			dir := filepath.Join(t.TempDir(), "scripts")
-			js := `var n = (v3.data.get("runs") || 0) + 1;
+	for _, answer := range []string{"ZZZ", ";", ";;", "; ;"} {
+		for _, fallback := range []string{"", "MAIN"} {
+			t.Run(answer+"/fallback="+fallback, func(t *testing.T) {
+				env := newMenuEnv(t)
+				env.sessionContext = true
+				dir := filepath.Join(t.TempDir(), "scripts")
+				js := fmt.Sprintf(`var n = (v3.data.get("runs") || 0) + 1;
 v3.data.set("runs", n);
 v3.console.print("[run]");
-v3.prompt.answer(n < 3 ? "ZZZ" : "Q");`
-			if err := os.MkdirAll(dir, 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(dir, "menu.js"), []byte(js), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			env.e.SetDoorRegistry(map[string]config.DoorConfig{
-				"DRAW": {Type: "v3_script", Script: "menu.js", WorkingDirectory: dir},
+v3.prompt.answer(n < 3 ? %q : "Q");`, answer)
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, "menu.js"), []byte(js), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				env.e.SetDoorRegistry(map[string]config.DoorConfig{
+					"DRAW": {Type: "v3_script", Script: "menu.js", WorkingDirectory: dir},
+				})
+				m := execcovNewMenus(t, env)
+				m.menu("MAIN", MenuRecord{Script: "DRAW", Fallback: fallback, UsePrompt: true, Prompt1: "[prompt]"}, "[art]",
+					CommandRecord{Keys: "Q", Command: "LOGOFF"})
+				r := execcovRun(env, execcovCall{user: env.caller, start: "MAIN", input: "Q\r"})
+				if n := strings.Count(r.text(), "[run]"); n != 1 || !r.has("[art]", "[prompt]") || r.next != "LOGOFF" {
+					t.Errorf("script ran %d times, next=%q\n%s", n, r.next, r.text())
+				}
 			})
-			m := execcovNewMenus(t, env)
-			m.menu("MAIN", MenuRecord{Script: "DRAW", Fallback: fallback, UsePrompt: true, Prompt1: "[prompt]"}, "[art]",
-				CommandRecord{Keys: "Q", Command: "LOGOFF"})
-			r := execcovRun(env, execcovCall{user: env.caller, start: "MAIN", input: "Q\r"})
-			if n := strings.Count(r.text(), "[run]"); n != 1 || !r.has("[art]", "[prompt]") || r.next != "LOGOFF" {
-				t.Errorf("script ran %d times, next=%q\n%s", n, r.next, r.text())
-			}
-		})
+		}
 	}
 }
 

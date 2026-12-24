@@ -464,11 +464,11 @@ expects it, normally at the start of a new line.
 For a script a menu's `.MNU` names in `SCRIPT` (see
 [Scripted Menus](menus/scripted-menus.md), which sets one up step by step). The script runs each time the
 menu is shown, in place of the menu's `.ANS` screen and prompt, with `v3.prompt.kind` set to
-`"menu"`, and answers with the caller's choice through `v3.prompt.answer`, as described for the
-`menu` kind above. Other scripts have no `v3.menu`.
+`"menu"`, and answers with the caller's choice through `v3.menu.command`. For explicit navigation or logoff, use `v3.prompt.answer` as described above. Other scripts have no `v3.menu`.
 
 | Member | Type | Description |
 |--------|------|-------------|
+| `command(text)` | function | Pass a string through ordinary menu command matching. Keys such as `LOGOFF` and `GOTO:NAME` keep their configured actions. The last call to this function or `v3.prompt.answer` wins. |
 | `items` | array | The commands the caller may choose, in `.CFG` order, each `{key, label, activity}`: `key` is the first of the command's `KEYS`, `label` its `LABEL` (or `NODE_ACTIVITY` without one), and `activity` its `NODE_ACTIVITY`. Commands the caller's access does not allow, `HIDDEN` commands and the `//` and `~~` entries are left out |
 
 The menu shows its own screen and prompt instead when the door is missing, is not a `v3_script`
@@ -484,7 +484,7 @@ v3.menu.items.forEach(function (item) {
     v3.console.println("|08[|15" + item.key + "|08] |07" + item.label);
 });
 v3.console.print("|15Choice: ");
-v3.prompt.answer(v3.console.getstr(10));
+v3.menu.command(v3.console.getstr(10));
 ```
 
 ---
