@@ -87,3 +87,33 @@ func TestDOSBatchIFInArgumentKeepsName(t *testing.T) {
 		t.Fatalf("got %q", lines)
 	}
 }
+
+func TestDOSBatchExpandsOnlyTemplateTokens(t *testing.T) {
+	// Cross-references expose recursive expansion in either map iteration order.
+	lines := batchLines(t, "", []string{
+		"DOOR.EXE {USERHANDLE} {REALNAME} {LEVEL} {NODE} {UNKNOWN}",
+		"IF {USERHANDLE}==x ECHO {REALNAME}",
+	}, map[string]string{
+		"{USERHANDLE}": "{REALNAME}",
+		"{REALNAME}":   "{USERHANDLE}",
+		"{LEVEL}":      "42",
+	})
+	for _, want := range []string{
+		"DOOR.EXE {REALNAME} {USERHANDLE} 42 1 {UNKNOWN}",
+		"IF {REALNAME}==x ECHO {USERHANDLE}",
+	} {
+		if !hasLine(lines, want) {
+			t.Errorf("missing line %q in %q", want, lines)
+		}
+	}
+}
+
+func TestDOSBatchKeepsPlaceholderHandle(t *testing.T) {
+	lines := batchLines(t, "", []string{"DOOR.EXE {USERHANDLE} {LEVEL} {USERHANDLE}"}, map[string]string{
+		"{USERHANDLE}": "{LEVEL}",
+		"{LEVEL}":      "42",
+	})
+	if !hasLine(lines, "DOOR.EXE {LEVEL} 42 {LEVEL}") {
+		t.Fatalf("unexpected expansion: %q", lines)
+	}
+}

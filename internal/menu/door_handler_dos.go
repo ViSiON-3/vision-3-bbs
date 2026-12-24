@@ -78,11 +78,16 @@ func writeBatchFile(ctx *DoorCtx, batchPath string) error {
 	}
 
 	for _, cmd := range ctx.Config.Commands {
-		processed := strings.ReplaceAll(cmd, "{NODE}", ctx.NodeNumStr)
+		// Expand only the template. A caller's name can itself contain a
+		// literal placeholder such as {LEVEL}.
 		conditional := dosConditionalLine(cmd)
+		pairs := []string{"{NODE}", ctx.NodeNumStr}
 		for key, val := range ctx.Subs {
-			processed = strings.ReplaceAll(processed, key, dosSubValue(key, val, conditional))
+			if key != "{NODE}" {
+				pairs = append(pairs, key, dosSubValue(key, val, conditional))
+			}
 		}
+		processed := strings.NewReplacer(pairs...).Replace(cmd)
 		// In DOS, running a .BAT without CALL replaces the current batch
 		// context — execution never returns, so exitemu would never run.
 		// Prepend CALL when the first token (the executable) ends with .BAT,
