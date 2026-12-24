@@ -7,8 +7,8 @@ This directory contains Git hooks that help maintain code quality.
 ### pre-commit
 
 Runs before each commit to:
-- ✅ Verify Go code builds successfully (prevents commits with compilation errors)
-- ✅ Verify code is `gofmt`-formatted, outside `third_party/` (CI fails on this too)
+- ✅ Build the working tree with `go build ./...`
+- ✅ Check formatting of staged Go changes outside `third_party/`
 
 ## Installation
 
@@ -51,11 +51,12 @@ git commit --no-verify -m "your message"
   - Undefined variables/functions
 
 ### Format Check (Blocking)
-- Runs `gofmt -l .`, ignoring `third_party/`, the same check CI runs
-- Commit is **blocked** if any file is listed
-- Run `gofmt -w <file>` on each listed file, then `git add` it again: the
-  check reads the working copy, so a retry without restaging passes the hook
-  and still commits the unformatted version
+- `bash scripts/check-gofmt.sh --staged` checks the staged contents of added,
+  changed and renamed Go files outside `third_party/`. Deleted files are skipped.
+- Run `gofmt -w <file>` and restage the intended changes. For partially staged
+  files use `git add -p` and inspect `git diff --cached` before retrying.
+- The build still uses the working tree, so unstaged build errors can block
+  a commit. Run `bash scripts/check-gofmt.sh` for a full working-tree format check.
 
 ## Benefits
 

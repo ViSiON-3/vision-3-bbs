@@ -54,10 +54,12 @@ Read these lazily, when the task touches them.
 
 ## Done means
 
-Run these before saying a change is finished, and report which ran:
+Run these before saying a change is finished, and report which ran.
+See [test prerequisites](CONTRIBUTING.md#before-you-open-a-pull-request)
+for the race detector’s cgo and compiler requirements.
 
 ```bash
-gofmt -l . | grep -v '^third_party[/\\]'    # must print nothing
+bash scripts/check-gofmt.sh
 go vet ./...
 golangci-lint run ./...
 go test -race ./...

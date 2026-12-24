@@ -28,17 +28,24 @@ code, and say in the pull request what differs from upstream.
 
 ## Before you open a pull request
 
-Turn on the pre-commit hook once per clone. It blocks a commit that does not
-build or is not `gofmt`-clean:
+Turn on the [pre-commit hook](.githooks/README.md) once per clone. It builds
+the working tree and checks the staged versions of changed Go files outside
+`third_party/`.
 
 ```bash
 git config core.hooksPath .githooks
 ```
 
-Then run what CI runs:
+The normal build uses pure Go. For the checks below, install `golangci-lint`
+and enable cgo for the race detector. On Linux, install a C compiler such as
+GCC or Clang. Check `go env CGO_ENABLED` for a value of `1`, or run
+`CGO_ENABLED=1 go test -race ./...` if cgo is disabled by default.
+
+Run these checks from the repository root. The formatting check exits zero
+on a clean tree and fails on formatting or tool errors.
 
 ```bash
-gofmt -l . | grep -v '^third_party[/\\]'    # must print nothing
+bash scripts/check-gofmt.sh
 go vet ./...
 golangci-lint run ./...
 go test -race ./...

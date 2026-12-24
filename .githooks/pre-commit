@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Pre-commit hook: the commit must build and be gofmt-clean.
+# Pre-commit hook: build the working tree and check formatting in the index.
 
 set -e
 
@@ -24,17 +24,8 @@ else
     exit 1
 fi
 
-# gofmt, with the same exclusion CI uses. CI fails on this, so the hook does too.
-echo "🎨 Checking code formatting..."
-UNFORMATTED=$(gofmt -l . 2>&1 | grep -v '^third_party[/\\]' || true)
-if [ -n "$UNFORMATTED" ]; then
-    echo ""
-    echo "❌ These files are not gofmt-formatted:"
-    echo "$UNFORMATTED"
-    echo ""
-    echo "Run 'gofmt -w <file>' on each, 'git add' it again, then commit."
-    exit 1
-fi
+echo "🎨 Checking staged Go formatting..."
+bash scripts/check-gofmt.sh --staged
 
 echo "✅ All pre-commit checks passed!"
 exit 0
