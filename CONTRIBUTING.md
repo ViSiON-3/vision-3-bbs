@@ -38,7 +38,7 @@ git config core.hooksPath .githooks
 Then run what CI runs:
 
 ```bash
-gofmt -l . | grep -v '^third_party/'    # must print nothing
+gofmt -l . | grep -v '^third_party[/\\]'    # must print nothing
 go vet ./...
 golangci-lint run ./...
 go test -race ./...
@@ -79,8 +79,9 @@ CI also does a few things a local run on one machine does not:
 - A bug fix comes with a test that fails without the fix.
 - Test what a caller or sysop would notice, at the lowest layer that can show
   it. A test that only restates the implementation does not earn its keep.
-- Tests must not depend on a running board, the network or files outside the
-  test's temporary directory.
+- Tests must not need a running board or anything off the machine. Checked-in
+  fixtures and a server the test starts on loopback are fine; anything a test
+  writes goes in its temporary directory.
 - For screen and editor changes, also try a real session in both
   `--output-mode=utf8` and `--output-mode=cp437`. `./dev-setup.sh ~/my-bbs`
   builds a throwaway board outside the checkout.

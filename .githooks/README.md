@@ -53,7 +53,9 @@ git commit --no-verify -m "your message"
 ### Format Check (Blocking)
 - Runs `gofmt -l .`, ignoring `third_party/`, the same check CI runs
 - Commit is **blocked** if any file is listed
-- Run `gofmt -w <file>` on each listed file
+- Run `gofmt -w <file>` on each listed file, then `git add` it again: the
+  check reads the working copy, so a retry without restaging passes the hook
+  and still commits the unformatted version
 
 ## Benefits
 
