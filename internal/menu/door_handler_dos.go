@@ -443,18 +443,37 @@ func executeDOSDoor(ctx *DoorCtx) error {
 // prefix, which reaches its special keys).
 type dosKeyFilter struct{ w io.Writer }
 
+func dosBreakKey(b byte) bool { return b == 0x03 || b == 0x1e }
+
 func (f dosKeyFilter) Write(p []byte) (int, error) {
 	out := make([]byte, 0, len(p))
 	for _, b := range p {
-		if b == 0x03 || b == 0x1E {
-			continue
-		}
-		out = append(out, b)
-	}
-	if len(out) > 0 {
-		if _, err := f.w.Write(out); err != nil {
-			return 0, err
+		if !dosBreakKey(b) {
+			out = append(out, b)
 		}
 	}
-	return len(p), nil
+	if len(out) == 0 {
+		return len(p), nil
+	}
+	n, err := f.w.Write(out)
+	if n == len(out) {
+		return len(p), err
+	}
+	if err == nil {
+		err = io.ErrShortWrite
+	}
+
+	// copyDoorInput saves p[consumed:] for the next prompt. Count dropped
+	// keys up to the first byte the PTY did not accept.
+	consumed := 0
+	for _, b := range p {
+		if !dosBreakKey(b) {
+			if n <= 0 {
+				break
+			}
+			n--
+		}
+		consumed++
+	}
+	return consumed, err
 }
