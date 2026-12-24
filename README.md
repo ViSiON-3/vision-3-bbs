@@ -10,6 +10,14 @@ There's detailed SysOp documentation [here](https://vision3bbs.com/sysop/).
 
 **Note:** This is currently under active development and is not quite feature-complete.
 
+**Quick links:** [Install](#setup--installation) ·
+[Current status](#current-status-pre-alpha-expect-crashes-data-loss-and-general-chaos) ·
+[SysOp docs](https://vision3bbs.com/sysop/) ·
+[Contributing](CONTRIBUTING.md) ·
+[Developer guide](docs/sysop/reference/developer-guide.md) ·
+[Architecture](docs/sysop/reference/architecture.md) ·
+[Security](SECURITY.md)
+
 ## Companion Projects
 
 - **[ViSiON/3 QWK Mobile](https://github.com/ViSiON-3/vision-3-qwk-mobile)** — a React Native offline mail client for ViSiON/3. It consumes the experimental [QWK Packet API](docs/sysop/messages/qwk-api.md) to download `.QWK` packets, read and reply entirely offline, and upload `.REP` packets back to the board. The full offline loop (connect → sync → read → compose/reply → upload → import report) is implemented in-repo, but the app is **not yet available for download** — there's currently nothing end-users can connect to the QWK Packet API with, so sysops should leave it disabled for now.
@@ -231,60 +239,7 @@ vision-3-bbs/
 │   ├── files/              # File areas
 │   ├── ftn/                # FidoNet/FTN data (packets, tosses, etc.)
 │   └── logs/               # Application logs
-├── internal/               # Internal packages
-│   ├── admin/              # WFC admin contract (shared types for the sysop console)
-│   ├── ansi/               # ANSI/pipe code processing
-│   ├── archiver/           # Archive format handling (ZIP, etc.)
-│   ├── atomicfile/         # Atomic file replacement
-│   ├── chat/               # Inter-node chat and sysop paging
-│   ├── config/             # Configuration loading
-│   ├── configeditor/       # TUI configuration editor (BubbleTea)
-│   ├── configmerge/        # Safe saves of JSON configs shared by several programs
-│   ├── conference/         # Conference management
-│   ├── editor/             # Full-screen ANSI message editor
-│   ├── file/               # File area management
-│   ├── filelock/           # Advisory cross-process file locks
-│   ├── formatspec/         # Parses fmt directives in BBS strings
-│   ├── ftn/                # FidoNet/echomail support
-│   ├── jam/                # JAM message base format
-│   ├── jsutil/             # Helpers for goja JavaScript bindings
-│   ├── lha/                # LHA (LZH) archive reader
-│   ├── logging/            # Logging setup and helpers
-│   ├── mailer/             # Supervises the bundled binkd mailer
-│   ├── menu/               # Menu system & lightbar UI
-│   ├── menueditor/         # TUI menu editor (BubbleTea)
-│   ├── menuset/            # Menu set file resolution with menus.d overlay
-│   ├── message/            # Message base management
-│   ├── qwk/                # QWK offline mail packet format
-│   ├── qwkapi/             # QWK packet transport REST API (experimental)
-│   ├── qwknet/             # QWK networking (QWKnet node)
-│   ├── qwkservice/         # QWK packet export/import service
-│   ├── rlogin/             # RLogin client (RLogin doors)
-│   ├── scheduler/          # Cron-style event scheduler
-│   ├── scripting/          # V3 scripting engine (goja-based JavaScript runtime)
-│   ├── session/            # Session management
-│   ├── snoop/              # Session taps for WFC watch/type-in
-│   ├── sshserver/          # pure-Go SSH server (gliderlabs/ssh wrapper)
-│   ├── stringeditor/       # TUI string configuration editor
-│   ├── stringformat/       # Validates customized strings against their defaults
-│   ├── stringhook/         # strings.json values that hand off to scripts
-│   ├── syncjs/             # Synchronet-compatible JavaScript door engine
-│   ├── telnetclient/       # Telnet client (Telnet doors)
-│   ├── telnetserver/       # Telnet server
-│   ├── terminalio/         # Terminal I/O handling
-│   ├── timeleft/           # Caller time-remaining calculation
-│   ├── tosser/             # FTN echomail tosser (import/export)
-│   ├── transfer/           # File transfer protocols
-│   ├── tuiart/             # Shared look of the sysop TUI tools
-│   ├── types/              # Shared types
-│   ├── uitext/             # Shared UI text/formatting helpers
-│   ├── user/               # User management
-│   ├── usereditor/         # TUI user editor
-│   ├── util/               # Utility functions
-│   ├── v3net/              # V3Net inter-BBS networking service (experimental)
-│   ├── version/            # Version information
-│   ├── wfcui/              # WFC (Waiting For Call) sysop console TUI (BubbleTea)
-│   └── ziplab/             # ZIP archive processing and viewer
+├── internal/               # Go packages, one per subsystem; `go doc ./internal/<name>` describes each
 ├── menus/v3/               # Menu set files
 │   ├── theme.json          # Menu set theme (colors)
 │   ├── ansi/               # ANSI art files
@@ -422,7 +377,7 @@ All configuration files live in `configs/` and are generated from templates in `
 
 ## Contributing
 
-Contributions are welcome! Please feel free to submit issues and pull requests. See [CONTRIBUTING.md](CONTRIBUTING.md) for the doc-comment conventions enforced by CI.
+Contributions are welcome! Please feel free to submit issues and pull requests. [CONTRIBUTING.md](CONTRIBUTING.md) covers the checks CI runs, branch and commit conventions, and the handful of things that catch people out.
 
 ## Acknowledgments
 
