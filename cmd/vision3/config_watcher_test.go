@@ -493,8 +493,8 @@ func TestWatcherStatErrorDoesNotCountAsRemoval(t *testing.T) {
 	}
 }
 
-// TestConcurrentDoorReloadsKeepConfiguredTotals exercises the poll and
-// SIGHUP paths against the same registry and persisted statistics.
+// TestConcurrentDoorReloadsKeepConfiguredTotals stalls the old read while a
+// newer file is ready. Applying the old result last would bring GONE back.
 func TestConcurrentDoorReloadsKeepConfiguredTotals(t *testing.T) {
 	dir := t.TempDir()
 	e := &menu.MenuExecutor{}
@@ -505,17 +505,45 @@ func TestConcurrentDoorReloadsKeepConfiguredTotals(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(dir, "doors.json"), []byte(`[{"code":"KEEP","name":"Keep"}]`), 0600); err != nil {
-		t.Fatal(err)
+	write := func(data string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, "doors.json"), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
+	write(`[{"code":"KEEP","name":"Old"},{"code":"GONE"}]`)
 	cw := &ConfigWatcher{rootConfigPath: dir, menuExecutor: e}
-	var wg sync.WaitGroup
-	for range 2 {
-		wg.Go(cw.reloadDoors)
+	loaded, release, oldDone := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(oldDone)
+		cw.reloadDoorsFrom(func(path string) (map[string]config.DoorConfig, error) {
+			snapshot, err := config.LoadDoors(path)
+			close(loaded)
+			<-release
+			return snapshot, err
+		})
+	}()
+	<-loaded
+	var resume sync.Once
+	unblock := func() { resume.Do(func() { close(release); <-oldDone }) }
+	defer unblock()
+	write(`[{"code":"KEEP","name":"New"}]`)
+	started, newDone := make(chan struct{}), make(chan struct{})
+	go func() {
+		close(started)
+		cw.reloadDoors()
+		close(newDone)
+	}()
+	<-started
+	select {
+	case <-newDone:
+		t.Error("newer reload overtook the older snapshot")
+	case <-time.After(100 * time.Millisecond):
 	}
-	wg.Wait()
-	if _, ok := e.GetDoorConfig("KEEP"); !ok {
-		t.Fatal("configured door disappeared")
+	unblock()
+	<-newDone
+	if got := e.DoorRegistry(); len(got) != 1 || got["KEEP"].Name != "New" {
+		t.Fatalf("stale registry: %+v", got)
 	}
 	got, err := st.Doors()
 	if err != nil || len(got) != 1 || got["KEEP"].Launches != 1 {

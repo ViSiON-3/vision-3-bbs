@@ -578,12 +578,16 @@ func (cw *ConfigWatcher) rescanACS() {
 
 // reloadDoors reloads the door configurations.
 func (cw *ConfigWatcher) reloadDoors() {
+	cw.reloadDoorsFrom(config.LoadDoors)
+}
+
+func (cw *ConfigWatcher) reloadDoorsFrom(load func(string) (map[string]config.DoorConfig, error)) {
 	cw.doorsMu.Lock()
 	defer cw.doorsMu.Unlock()
 	slog.Info("reloading doors.json")
 
 	doorsPath := filepath.Join(cw.rootConfigPath, "doors.json")
-	newDoors, err := config.LoadDoors(doorsPath)
+	newDoors, err := load(doorsPath)
 	if err != nil {
 		slog.Error("failed to reload doors.json", "error", err)
 		return
