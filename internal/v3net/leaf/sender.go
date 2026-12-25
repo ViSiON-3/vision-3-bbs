@@ -102,6 +102,14 @@ func (l *Leaf) subscribe(ctx context.Context) error {
 		return fmt.Errorf("leaf: subscription status %q (not active, hub may require manual approval)", sr.Status)
 	}
 
+	// Discovery is public. Only the verified subscription reply can
+	// supply the policy that callers rely on when giving consent.
+	l.central.mu.Lock()
+	l.central.chatHistory = protocol.ChatHistoryPolicy{}
+	if sr.ChatHistory != nil {
+		l.central.chatHistory = *sr.ChatHistory
+	}
+	l.central.mu.Unlock()
 	return nil
 }
 

@@ -31,6 +31,10 @@ func (h *Hub) handleNetworks(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, summaries)
 }
 
+func (h *Hub) chatHistoryPolicy() *protocol.ChatHistoryPolicy {
+	return &protocol.ChatHistoryPolicy{Days: h.chatStore.retentionDays, JoinLines: chatReplayLines, MaxLines: chatMaxLines}
+}
+
 // handleNetworkInfo returns full metadata for a single network (public, no auth).
 func (h *Hub) handleNetworkInfo(w http.ResponseWriter, r *http.Request) {
 	network := extractNetwork(r.URL.Path)
@@ -42,7 +46,7 @@ func (h *Hub) handleNetworkInfo(w http.ResponseWriter, r *http.Request) {
 
 	count, _ := h.messages.Count(network)
 	info := protocol.NetworkInfo{
-		ChatHistory:  &protocol.ChatHistoryPolicy{Days: h.chatStore.retentionDays, JoinLines: chatReplayLines, MaxLines: chatMaxLines},
+		ChatHistory:  h.chatHistoryPolicy(),
 		Name:         nc.Name,
 		Description:  nc.Description,
 		HubNodeID:    h.cfg.Keystore.NodeID(),
@@ -450,7 +454,7 @@ func (h *Hub) handleSubscribe(w http.ResponseWriter, r *http.Request) {
 	// If area_tags are provided, process area subscriptions.
 	// Only process area subscriptions for active network subscribers.
 	if len(areaTags) > 0 && actualStatus != "active" {
-		writeJSON(w, http.StatusOK, protocol.SubscribeResponse{OK: true, Status: actualStatus})
+		writeJSON(w, http.StatusOK, protocol.SubscribeResponse{OK: true, Status: actualStatus, ChatHistory: h.chatHistoryPolicy()})
 		return
 	}
 	if len(areaTags) > 0 {
@@ -462,7 +466,7 @@ func (h *Hub) handleSubscribe(w http.ResponseWriter, r *http.Request) {
 		}
 		if currentNAL == nil {
 			// No NAL published yet — return basic response without area status.
-			writeJSON(w, http.StatusOK, protocol.SubscribeResponse{OK: true, Status: actualStatus})
+			writeJSON(w, http.StatusOK, protocol.SubscribeResponse{OK: true, Status: actualStatus, ChatHistory: h.chatHistoryPolicy()})
 			return
 		}
 
@@ -562,14 +566,15 @@ func (h *Hub) handleSubscribe(w http.ResponseWriter, r *http.Request) {
 		}
 
 		writeJSON(w, http.StatusOK, protocol.SubscribeWithAreasResponse{
-			OK:     true,
-			Status: actualStatus,
-			Areas:  areaStatuses,
+			ChatHistory: h.chatHistoryPolicy(),
+			OK:          true,
+			Status:      actualStatus,
+			Areas:       areaStatuses,
 		})
 		return
 	}
 
-	writeJSON(w, http.StatusOK, protocol.SubscribeResponse{OK: true, Status: actualStatus})
+	writeJSON(w, http.StatusOK, protocol.SubscribeResponse{OK: true, Status: actualStatus, ChatHistory: h.chatHistoryPolicy()})
 }
 
 func isDenied(area *protocol.Area, nodeID string) bool {

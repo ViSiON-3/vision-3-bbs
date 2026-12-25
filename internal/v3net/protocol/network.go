@@ -79,8 +79,9 @@ type SubscribeRequest struct {
 
 // SubscribeResponse is the response to a subscribe request.
 type SubscribeResponse struct {
-	OK     bool   `json:"ok"`
-	Status string `json:"status"`
+	ChatHistory *ChatHistoryPolicy `json:"chat_history,omitempty"`
+	OK          bool               `json:"ok"`
+	Status      string             `json:"status"`
 }
 
 // ChatRequest is the body of POST /v3net/v1/{network}/chat.
@@ -187,9 +188,10 @@ type AreaSubscriptionStatus struct {
 // Status is the network-level subscription status (e.g. "active", "pending").
 // Areas contains per-area subscription statuses; may be empty if no areas were processed.
 type SubscribeWithAreasResponse struct {
-	OK     bool                     `json:"ok"`
-	Status string                   `json:"status"`
-	Areas  []AreaSubscriptionStatus `json:"areas,omitempty"`
+	ChatHistory *ChatHistoryPolicy       `json:"chat_history,omitempty"`
+	OK          bool                     `json:"ok"`
+	Status      string                   `json:"status"`
+	Areas       []AreaSubscriptionStatus `json:"areas,omitempty"`
 }
 
 // NodeInfo describes a subscriber node registration on a hub. Served by

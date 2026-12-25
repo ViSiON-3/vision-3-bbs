@@ -348,7 +348,16 @@ func TestChatNoticeShowsDifferentHubPoliciesBeforeConsent(t *testing.T) {
 	b.History.Days, b.History.JoinLines, b.History.MaxLines = 3, 40, 100
 	env.e.ChatLeaves = chatcovLeaves{a, b}
 	r := chatcovChat(env, env.caller, "\rn\r/q\r")
-	if !chatcovHas(r, "What is kept on Alpha", "12 days", "95 room lines", "25 lines", "What is kept on Beta", "3 days", "100 room lines", "40 lines", "Take part in network chat?") || len(net.chatted()) != 0 {
-		t.Errorf("unexpected chat notice or join: %s", chatcovText(r))
+	text := strings.ReplaceAll(chatcovText(r), "\r", "")
+	for _, policy := range []string{
+		"What is kept on Alpha\n  The hub keeps room and private messages for 12 days.\n  Subscribed boards can read up to 95 room lines per request.\n  Joining replays up to 25 lines. Private messages never replay.",
+		"What is kept on Beta\n  The hub keeps room and private messages for 3 days.\n  Subscribed boards can read up to 100 room lines per request.\n  Joining replays up to 40 lines. Private messages never replay.",
+	} {
+		if !strings.Contains(text, policy) {
+			t.Errorf("missing network policy %q in %s", policy, text)
+		}
+	}
+	if !strings.Contains(text, "Take part in network chat?") || len(net.chatted()) != 0 {
+		t.Errorf("unexpected chat notice or join: %s", text)
 	}
 }

@@ -363,7 +363,8 @@ Older leaves cannot read these endpoints on an upgraded hub, and upgraded
 leaves reject unsigned replies from older hubs. This also affects lag checks.
 
 The public `/info` response advertises `chat_history.days` (7),
-`join_lines` (50) and `max_lines` (200 per history request). Expired lines
+`join_lines` (50) and `max_lines` (200 per history request). The signed subscription
+reply carries the same policy for the consent notice. Expired lines
 are excluded even between daily cleanups. Private messages follow the same
 deletion schedule and are never replayed.
 

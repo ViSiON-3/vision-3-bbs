@@ -695,7 +695,7 @@ func (s *ChatSession) Ping(ctx context.Context) (time.Duration, error) {
 	return time.Since(start), nil
 }
 
-// ChatHistoryPolicy returns the last policy advertised in /info. Zero values
+// ChatHistoryPolicy returns the policy from the signed subscription. Zero values
 // mean the hub has not advertised subscriber-only history.
 func (l *Leaf) ChatHistoryPolicy() protocol.ChatHistoryPolicy {
 	l.central.mu.Lock()

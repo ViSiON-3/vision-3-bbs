@@ -650,7 +650,8 @@ means.
 
 ### Chat Retention and Access
 
-The notice uses the hub's `/info` values. If networks differ, callers see
+The hub advertises its policy in `/info`. The notice uses only the copy
+verified in the signed subscription reply. If networks differ, callers see
 a page for each network before agreeing once for the board. If a hub has
 not reported a policy, the notice warns that history may be public and
 retention is unknown.
