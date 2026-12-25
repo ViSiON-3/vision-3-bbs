@@ -486,8 +486,26 @@
   "doorMenuEmpty": [
     "|08No doors available.|07\r\n"
   ],
+  "doorMenuLongest": [
+    "Most Time Played"
+  ],
+  "doorMenuMostPlayed": [
+    "Most Played"
+  ],
+  "doorMenuMyRecent": [
+    "Your Recent Doors"
+  ],
+  "doorMenuNeverPlayed": [
+    "Never"
+  ],
+  "doorMenuNoStats": [
+    "|08No doors played yet.|07\r\n"
+  ],
   "doorMenuOther": [
     "Other"
+  ],
+  "doorMenuRecent": [
+    "Recently Played"
   ],
   "doorNoneConfigured": [
     "  |07No doors configured.\r\n"

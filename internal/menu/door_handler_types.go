@@ -61,6 +61,10 @@ type DoorCtx struct {
 	// nil for every other door.
 	Menu []scripting.MenuItem
 
+	// startedAt is when the door was started; zero if it never was. Set by
+	// runDoorWatched.
+	startedAt time.Time
+
 	// watch decides when the BBS must end the door. Set by executeDoor.
 	watch *doorWatch
 	// enterTrailer says the session's last reader took the CR of an Enter

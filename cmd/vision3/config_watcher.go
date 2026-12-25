@@ -588,6 +588,7 @@ func (cw *ConfigWatcher) reloadDoors() {
 
 	// Update MenuExecutor's DoorRegistry atomically
 	cw.menuExecutor.SetDoorRegistry(newDoors)
+	cw.menuExecutor.PruneDoorStats()
 	slog.Info("doors.json reloaded", "count", len(newDoors))
 }
 

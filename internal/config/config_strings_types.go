@@ -572,6 +572,12 @@ type StringsConfig struct {
 	DoorMenuEmpty           string `json:"doorMenuEmpty"`
 	DoorMenuDenied          string `json:"doorMenuDenied"`
 	DoorMenuOther           string `json:"doorMenuOther"`
+	DoorMenuMostPlayed      string `json:"doorMenuMostPlayed"`
+	DoorMenuRecent          string `json:"doorMenuRecent"`
+	DoorMenuMyRecent        string `json:"doorMenuMyRecent"`
+	DoorMenuLongest         string `json:"doorMenuLongest"`
+	DoorMenuNoStats         string `json:"doorMenuNoStats"`
+	DoorMenuNeverPlayed     string `json:"doorMenuNeverPlayed"`
 	DoorAccessDenied        string `json:"doorAccessDenied"`
 	DoorBusyFormat          string `json:"doorBusyFormat"`
 	DoorRemoteConnecting    string `json:"doorRemoteConnecting"`

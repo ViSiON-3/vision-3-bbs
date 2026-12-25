@@ -283,6 +283,7 @@ func runDoorWatched(ctx *DoorCtx, run func(*DoorCtx) error) error {
 	ctx.enterTrailer = takeEnterTrailer(ctx.Session)
 	ctx.Session = wrapDoorSession(ctx.Session, ctx.watch)
 
+	ctx.startedAt = time.Now()
 	err := run(ctx)
 	// A door that failed before reading the session, such as one whose
 	// process would not start, never took the mark.

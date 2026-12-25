@@ -3,6 +3,7 @@ package menu
 import (
 	"bytes"
 	"fmt"
+	"log/slog"
 	"os"
 	"regexp"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/ansi"
 	"github.com/ViSiON-3/vision-3-bbs/internal/config"
+	"github.com/ViSiON-3/vision-3-bbs/internal/doorstats"
 	"github.com/ViSiON-3/vision-3-bbs/internal/editor"
 	"github.com/ViSiON-3/vision-3-bbs/internal/menuset"
 	"github.com/ViSiON-3/vision-3-bbs/internal/terminalio"
@@ -20,12 +22,26 @@ import (
 
 var doorMenuSGR = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
+// doorStatTemplate is doorMenuTemplate for a statistics menu: its own part
+// (DOORSTAT_RECENT.MID), then DOORSTAT's, then DOORMENU's.
+func (e *MenuExecutor) doorStatTemplate(m *doorStatMenu, part string) ([]byte, error) {
+	b, err := e.doorMenuTemplateFor("DOORSTAT", strings.TrimPrefix(m.arg, "@"), part)
+	if os.IsNotExist(err) {
+		return e.doorMenuTemplateFor("DOORMENU", "", part)
+	}
+	return b, err
+}
+
 // doorMenuTemplate falls back per part, so a category can override only TOP.
 func (e *MenuExecutor) doorMenuTemplate(category, part string, categories bool) ([]byte, error) {
 	base := "DOORMENU"
 	if categories {
 		base = "DOORCAT"
 	}
+	return e.doorMenuTemplateFor(base, category, part)
+}
+
+func (e *MenuExecutor) doorMenuTemplateFor(base, category, part string) ([]byte, error) {
 	if category != "" {
 		code, err := config.NormalizeDoorCode(category)
 		if err != nil {
@@ -137,12 +153,37 @@ func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 		return denied()
 	}
 	category := strings.ToUpper(strings.TrimSpace(args))
+	var stat *doorStatMenu
+	statLimit := 0
+	if strings.HasPrefix(category, "@") {
+		var ok bool
+		if stat, statLimit, ok = parseDoorStatMenu(category); !ok {
+			slog.Warn("DOORMENU: unknown statistics menu or bad number of doors", "node", c.nodeNumber, "args", args)
+			return denied()
+		}
+		category = ""
+	}
 	if category != "" {
 		if _, err := config.NormalizeDoorCode(category); err != nil {
 			return denied()
 		}
 	}
 	direct := category != ""
+	// list reads the entries afresh. totals are the launches a statistics
+	// menu goes by; without limited it lists every door the menu could show.
+	list := func(totals map[string]doorstats.Totals, limited bool) []doorMenuEntry {
+		cfg := e.GetServerConfig()
+		if stat == nil {
+			return buildDoorMenuEntries(e.DoorRegistry(), cfg, category, c.currentUser.AccessLevel, listAllows, e.Strings().DoorMenuOther)
+		}
+		limit := 0
+		if limited {
+			if limit = statLimit; limit == 0 {
+				limit = cfg.DoorMenuStatsLimitOrDefault()
+			}
+		}
+		return buildDoorStatEntries(e.DoorRegistry(), cfg, stat, totals, limit, c.currentUser.AccessLevel, listAllows)
+	}
 	selected, rootSelected := 0, 0
 	typed := ""
 	for first := true; ; first = false {
@@ -156,6 +197,9 @@ func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 			return denied()
 		}
 		name := rec.Title
+		if stat != nil {
+			name = stat.title(e.Strings())
+		}
 		if category != "" {
 			found := category == "OTHER"
 			if found {
@@ -174,8 +218,18 @@ func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 				return denied()
 			}
 		}
-		categories := category == "" && len(cfg.DoorCategories) > 0
-		entries := buildDoorMenuEntries(e.DoorRegistry(), cfg, category, c.currentUser.AccessLevel, listAllows, e.Strings().DoorMenuOther)
+		categories := stat == nil && category == "" && len(cfg.DoorCategories) > 0
+		template := func(part string) ([]byte, error) {
+			if stat != nil {
+				return e.doorStatTemplate(stat, part)
+			}
+			return e.doorMenuTemplate(category, part, categories)
+		}
+		var totals map[string]doorstats.Totals
+		if stat != nil {
+			totals = e.doorTotals(stat, c.currentUser.ID)
+		}
+		entries := list(totals, true)
 		selected = max(0, min(selected, len(entries)-1))
 		w, h := c.termWidth, c.termHeight
 		if c.s != nil {
@@ -203,7 +257,7 @@ func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 		c.termWidth, c.termHeight = w, h
 		var art [3]string
 		for i, part := range []string{"TOP", "MID", "BOT"} {
-			b, err := e.doorMenuTemplate(category, part, categories)
+			b, err := template(part)
 			if err != nil {
 				return c.currentUser, "", err
 			}
@@ -213,7 +267,7 @@ func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 		// row for a column layout; it is usually narrower than MID.
 		cols := doorMenuFitColumns(cfg.DoorMenuColumnsFor(category), min(w, ansi.ArtWidth))
 		if cols > 1 {
-			b, err := e.doorMenuTemplate(category, "COL", categories)
+			b, err := template("COL")
 			switch {
 			case err == nil:
 				art[1] = string(b)
@@ -224,6 +278,10 @@ func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 				cols = 1
 			}
 		}
+		showStats := !categories && hasDoorStatTokens(art[1])
+		if showStats && totals == nil {
+			totals = e.doorTotals(stat, c.currentUser.ID)
+		}
 		// The column heading sits between the header and the rows, so it
 		// can follow the layout: HDR above a one-column list, the first line
 		// of CHD repeated over each column. Both are optional.
@@ -232,7 +290,7 @@ func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 			headPart = "CHD"
 		}
 		heading := ""
-		switch b, err := e.doorMenuTemplate(category, headPart, categories); {
+		switch b, err := template(headPart); {
 		case err == nil:
 			heading = strings.TrimRight(string(b), "\r\n")
 		case !os.IsNotExist(err):
@@ -259,7 +317,11 @@ func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 				d = config.DoorConfig{Name: entry.name}
 			}
 			// Description is replaced in the same pass as existing row tokens.
-			return formatDoorMenuLine(expand(art[1], pg, pt), idx, entry.code, d, entry.description, name)
+			row := art[1]
+			if showStats {
+				row = expandDoorStatTokens(row, totals[entry.code], e.Strings().DoorMenuNeverPlayed)
+			}
+			return formatDoorMenuLine(expand(row, pg, pt), idx, entry.code, d, entry.description, name)
 		}
 		// Render the real MNU prompt through the shared MCI pipeline, then measure
 		// its result. This also accounts for includes and two-line prompts.
@@ -326,7 +388,11 @@ func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 			return c.currentUser, "", err
 		}
 		if len(entries) == 0 {
-			if err := block(e.Strings().DoorMenuEmpty); err != nil {
+			empty := e.Strings().DoorMenuEmpty
+			if stat != nil {
+				empty = e.Strings().DoorMenuNoStats
+			}
+			if err := block(empty); err != nil {
 				return c.currentUser, "", err
 			}
 		}
@@ -530,7 +596,9 @@ func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 		}
 		// Recheck the snapshot after input, in case the configuration changed
 		// while the caller was deciding. The DOOR handler rechecks access itself.
-		fresh := buildDoorMenuEntries(e.DoorRegistry(), e.GetServerConfig(), category, c.currentUser.AccessLevel, listAllows, e.Strings().DoorMenuOther)
+		// Statistics are not limited here: a door that other callers' launches
+		// pushed off the list since it was drawn can still be picked.
+		fresh := list(totals, false)
 		allowed := false
 		for _, d := range fresh {
 			if !d.category && d.code == entry.code {
@@ -561,7 +629,10 @@ func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 		}
 		// Keep the selected door across registry changes and recompute page geometry
 		// on the next redraw (including a resize performed while inside the door).
-		fresh = buildDoorMenuEntries(e.DoorRegistry(), e.GetServerConfig(), category, c.currentUser.AccessLevel, listAllows, e.Strings().DoorMenuOther)
+		if stat != nil {
+			totals = e.doorTotals(stat, c.currentUser.ID)
+		}
+		fresh = list(totals, true)
 		for i, d := range fresh {
 			if d.code == entry.code {
 				selected = i

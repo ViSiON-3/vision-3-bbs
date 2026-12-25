@@ -53,6 +53,8 @@ type cmdCtx struct {
 	outputMode       ansi.OutputMode
 	termWidth        int
 	termHeight       int
+	// loginItem says the login sequence runs the command, not the caller.
+	loginItem bool
 }
 
 // RunnableFunc is the signature of a built-in command that a menu reaches with

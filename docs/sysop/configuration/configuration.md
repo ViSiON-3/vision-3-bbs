@@ -763,6 +763,7 @@ See [New User Voting](users/nuv.md) for full details.
 - `doorMenuMode` — `lightbar` (default) or `list`
 - `doorMenuSort` — Default door ordering: `name` (default), `code`, `config` (order in `doors.json`) or `manual` (ascending `sort_order`, then code)
 - `doorMenuColumns` — Columns in a door list and the category picker, 1 to 4 (default: `1`)
+- `doorMenuStatsLimit` — Doors listed by the most played, recent and longest menus, 1 to 100 (default: `10`)
 - `doorCategories` — Array of door categories (`code`, `name`, `description`, `min_access_level`, `acs`, `sort_order`, `sort`, `columns`); with none defined the menu is flat
 
 **DOS Emulation:**

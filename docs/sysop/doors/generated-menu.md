@@ -23,13 +23,51 @@ direct category menu; when entered through the category picker, it returns to
 the category list. Returning from a door keeps that door selected and
 recalculates the page for the current terminal size.
 
+## Most played, recent and longest
+
+The board counts every launch from a `DOOR:CODE` command, the generated menu
+or `OPENDOOR`, for every type of door, and `DOORMENU` can list doors by those
+numbers:
+
+| Command | Lists |
+| --- | --- |
+| `RUN:DOORMENU @MOSTPLAYED` | The doors launched most often |
+| `RUN:DOORMENU @RECENT` | The doors anyone launched last |
+| `RUN:DOORMENU @MYRECENT` | The doors this caller launched last |
+| `RUN:DOORMENU @LONGEST` | The doors with the most play time in all |
+
+Each lists up to **Door Stats Max** doors (10 unless changed). A number after
+the name sets it for that command: `RUN:DOORMENU @MOSTPLAYED 5`, from 1 to
+100. `DOORMENU:@MOSTPLAYED 5` and `RUN:DOORMENU:@MOSTPLAYED 5` are the same
+command. An unknown name or a bad number shows the access-denied string and
+logs a warning.
+
+These menus list only doors the caller would find in the normal generated
+menu, whatever their category: hidden doors and doors or categories the caller
+has no access to are left out. Input, paging and columns work the same.
+
+A launch counts once the door has run, including when the caller hung up,
+idled or ran out of time in it. A door that was busy, or that ended in an
+error such as a failed connection, is not counted; a native door's nonzero
+exit status is not an error. Doors the board runs itself (from the login
+sequence, string scripts, menu scripts and viewer doors) are not counted. A
+door on a menu's auto-run key (`//`) is; mark it **Hidden** to keep it off the
+lists.
+
+The numbers are kept in `door_stats.json` in the data directory: totals per
+door, totals per user and door, and the latest 500 launches with user, node,
+start time and seconds. Removing a door from `doors.json` removes its
+statistics at the next reload or start, and changing a door's code counts as
+removing it. If `doors.json` is missing or lists no doors, nothing is removed.
+
 ## Setting it up in the config editor
 
 Run `./config`. Three places matter:
 
 - **System Setup → Default Settings** has **Door Menu Mode** (`lightbar` or
-  `list`), **Door Menu Sort** (the default ordering) and **Door Menu Cols**
-  (1 to 4 columns).
+  `list`), **Door Menu Sort** (the default ordering), **Door Menu Cols**
+  (1 to 4 columns) and **Door Stats Max** (how many doors the
+  [statistics menus](#most-played-recent-and-longest) list).
 - **Door Programs → Door Categories** adds, edits and deletes categories. Each has a
   **Code**, **Name**, **Description**, **Min Access Level**, **ACS**, **Sort
   Order**, a **Door Sort** that overrides the default inside that category,
@@ -123,6 +161,11 @@ file resolves through the usual menu-set overlay before shipped files.
   Keep column titles out of TOP, which is the same in every layout, and put
   them in `.HDR` and `.CHD` instead.
 
+- `templates/DOORSTAT.TOP`, `.MID`, `.BOT`, `.HDR`, `.CHD`, `.COL`: the
+  statistics menus. Each missing part falls back to the `DOORMENU` file; the
+  shipped set has `.MID` and `.HDR`, which show the numbers. One menu can
+  have its own part, such as `DOORSTAT_MOSTPLAYED.TOP`.
+
 Template filenames may also have `.ANS` or `.ans` suffixes. To override a
 shipped template, give the overlay copy the same name: an overlay
 `DOORMENU.TOP` replaces the shipped `DOORMENU.TOP`, but an overlay
@@ -139,7 +182,7 @@ The default configuration puts the Hello World door in that category. The
 stock hand-drawn Doors menu is unchanged; bind `RUN:DOORMENU` to use the picker.
 
 Per-door custom hotkeys, dimmed locked entries, favourites,
-search, and launch statistics are not part of this version.
+and search are not part of this version.
 
 ## Technical Reference
 
@@ -152,6 +195,7 @@ The menu's global settings and the category list live in `config.json`:
   "doorMenuMode": "lightbar",
   "doorMenuSort": "name",
   "doorMenuColumns": 1,
+  "doorMenuStatsLimit": 10,
   "doorCategories": [
     {
       "code": "GAMES",
@@ -172,6 +216,7 @@ The menu's global settings and the category list live in `config.json`:
 | `doorMenuMode` | string | `lightbar` | `lightbar` or `list` |
 | `doorMenuSort` | string | `name` | Default door ordering: `name`, `code`, `config` (order in `doors.json`) or `manual` (ascending `sort_order`, then code) |
 | `doorMenuColumns` | int | `1` | Columns in a door list and the category picker, 1 to 4 |
+| `doorMenuStatsLimit` | int | `10` | Doors listed by a [statistics menu](#most-played-recent-and-longest), 1 to 100 |
 | `doorCategories` | array | none | The categories, in the shape below. With none defined the menu is flat |
 
 Each entry of `doorCategories`:
@@ -188,7 +233,7 @@ Each entry of `doorCategories`:
 | `columns` | int | `0` (global) | Columns for this category's door list, 1 to 4 |
 
 An invalid value in a hand-edited file does not stop the BBS from starting.
-At load, a bad mode, sort or column count falls back to its default; a
+At load, a bad mode, sort, column count or statistics limit falls back to its default; a
 category with a bad, reserved or repeated code is dropped; and a door whose
 `category` is not a valid code is listed under Other. Each repair is logged
 as a warning. The config editor still refuses to save invalid values.
@@ -223,6 +268,7 @@ configuration and are documented with the other keys in the
 | --- | --- |
 | `RUN:DOORMENU` | Opens the category picker, or the flat list when no categories are defined |
 | `RUN:DOORMENU GAMES`, `RUN:DOORMENU:GAMES`, `DOORMENU:GAMES` | Opens the `GAMES` category directly; the caller must pass its access |
+| `RUN:DOORMENU @MOSTPLAYED`, `@RECENT`, `@MYRECENT`, `@LONGEST` | Opens a [statistics menu](#most-played-recent-and-longest); a number after the name limits the list |
 
 A hand-written entry in a menu's CFG file looks like:
 
@@ -241,9 +287,17 @@ When every entry fits on one page, any TOP or BOT line containing `^PG` or
 page.
 Category rows use `^ID`, `^CO`, `^NA`, and `^DS`.
 
+Door rows, in any `DOORMENU` or `DOORSTAT` template, can also show `^LC`
+(number of launches), `^TT` (total play time, such as `2h 05m`) and `^LP`
+(date last played). They count everyone's launches, except in `@MYRECENT`,
+where they are the caller's own.
+
 ### Strings
 
 The string table supplies `doorMenuEmpty` (no doors to show), `doorMenuDenied`
 (the caller may not see the menu or category) and `doorMenuOther` (the name of
-the **Other** category). Existing installations get defaults for missing
+the **Other** category). The statistics menus use `doorMenuMostPlayed`,
+`doorMenuRecent`, `doorMenuMyRecent` and `doorMenuLongest` (their headings),
+`doorMenuNoStats` (nothing played yet) and `doorMenuNeverPlayed` (`^LP` for a
+door nobody has launched). Existing installations get defaults for missing
 entries.

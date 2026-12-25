@@ -1,0 +1,119 @@
+//go:build !windows
+
+package menu
+
+import (
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/ViSiON-3/vision-3-bbs/internal/config"
+	"github.com/ViSiON-3/vision-3-bbs/internal/doorstats"
+	"golang.org/x/term"
+)
+
+// Other callers' launches can push a door off the list while a caller looks
+// at it; picking it still works.
+func TestDoorStatMenuPicksDoorPushedOffTheList(t *testing.T) {
+	c, _, calls := doorStatsHarness(t, "", 4)
+	s := newDoorcovSession()
+	t.Cleanup(func() { resetSessionIH(s) })
+	c.s, c.terminal = s, term.NewTerminal(s, "")
+	s.whenOutput("Most Played", func() {
+		for range 5 {
+			if err := c.e.doorStats().Record(doorstats.Launch{Door: "D04", UserID: 1, Start: doorStatsT0}); err != nil {
+				t.Error(err)
+			}
+		}
+		s.send("1\rq")
+	})
+	if _, _, err := runDoorMenu(c, "@MOSTPLAYED 1"); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"D02"}; !reflect.DeepEqual(*calls, want) {
+		t.Errorf("launched %v, want %v", *calls, want)
+	}
+}
+
+func TestDoorLaunchIsRecorded(t *testing.T) {
+	sh := func(script string) config.DoorConfig {
+		return config.DoorConfig{Commands: []string{"/bin/sh", "-c", script}}
+	}
+	doors := map[string]config.DoorConfig{
+		"GAME":   sh("sleep 1.1"),
+		"EXIT3":  sh("exit 3"),
+		"BROKEN": {Commands: []string{"/nonexistent/door"}},
+	}
+	busy := sh("true")
+	busy.SingleInstance = true
+	doors["BUSY"] = busy
+
+	run := func(t *testing.T, code string, h RunnableFunc, args, input string) map[string]doorstats.Totals {
+		doorcovIsolateTemp(t)
+		env := newMenuEnv(t)
+		env.e.SetDoorRegistry(doors)
+		s := newDoorcovSession()
+		s.whenOutput("Press Enter to continue...", func() { s.send("\r") })
+		s.send(input)
+		doorcovRun(env, s, h, env.caller, args)
+		u, err := env.e.doorStats().User(env.caller.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u
+	}
+	reg := map[string]RunnableFunc{}
+	registerPlaceholderRunnables(reg)
+	for _, tc := range []struct {
+		name, args, input string
+		h                 RunnableFunc
+	}{{"DOOR", "game", "", reg["DOOR:"]}, {"OPENDOOR", "", "game\r", runOpenDoor}} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := run(t, "GAME", tc.h, tc.args, tc.input)["GAME"]
+			if got.Launches != 1 || got.Seconds < 1 || time.Since(got.LastPlayed) > time.Minute {
+				t.Errorf("recorded %+v", got)
+			}
+		})
+	}
+	t.Run("nonzero exit counts", func(t *testing.T) {
+		if got := run(t, "EXIT3", reg["DOOR:"], "EXIT3", ""); got["EXIT3"].Launches != 1 {
+			t.Errorf("recorded %+v", got)
+		}
+	})
+	t.Run("failed start does not", func(t *testing.T) {
+		if got := run(t, "BROKEN", reg["DOOR:"], "BROKEN", ""); len(got) != 0 {
+			t.Errorf("recorded %+v", got)
+		}
+	})
+	t.Run("busy does not", func(t *testing.T) {
+		doorcovIsolateTemp(t)
+		if err := acquireDoorLock("BUSY", 9); err != nil {
+			t.Fatal(err)
+		}
+		defer releaseDoorLock("BUSY", 9)
+		env := newMenuEnv(t)
+		env.e.SetDoorRegistry(doors)
+		doorcovRun(env, newDoorcovSession(), reg["DOOR:"], env.caller, "BUSY")
+		if got, _ := env.e.doorStats().Doors(); len(got) != 0 {
+			t.Errorf("recorded %+v", got)
+		}
+	})
+}
+
+// Every caller passes through the login sequence, so its doors would top the
+// lists without anyone picking them.
+func TestLoginSequenceDoorIsNotRecorded(t *testing.T) {
+	doorcovIsolateTemp(t)
+	env := newMenuEnv(t)
+	env.e.SetDoorRegistry(map[string]config.DoorConfig{"NEWS": {Commands: []string{"/bin/sh", "-c", "echo LOGIN-DOOR-RAN"}}})
+	env.e.RunRegistry = map[string]RunnableFunc{}
+	registerPlaceholderRunnables(env.e.RunRegistry)
+	env.e.SetLoginSequence([]config.LoginItem{{Command: "DOOR:NEWS"}})
+	r := doorcovRun(env, newDoorcovSession(), runFullLoginSequence, env.caller, "")
+	if !r.has("LOGIN-DOOR-RAN") {
+		t.Fatalf("err=%v, the door did not run:\n%s", r.err, r.text())
+	}
+	if got, _ := env.e.doorStats().Doors(); len(got) != 0 {
+		t.Errorf("recorded %+v", got)
+	}
+}
