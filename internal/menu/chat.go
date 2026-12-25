@@ -38,6 +38,7 @@ type ChatLeafProvider interface {
 
 // ChatLeafInfo describes a single V3Net chat leaf that can create sessions.
 type ChatLeafInfo struct {
+	History     protocol.ChatHistoryPolicy
 	NetworkName string
 	NewSession  func(handle string) chat.ChatService
 }

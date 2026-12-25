@@ -16,6 +16,9 @@ import (
 func TestChatSession_JoinPostAndHistory(t *testing.T) {
 	ts, _, _ := newTestHub(t, true)
 	aliceLeaf := subscribedLeaf(t, ts, "alicebbs")
+	if policy := aliceLeaf.ChatHistoryPolicy(); policy.Days != 7 || policy.JoinLines != 50 || policy.MaxLines != 200 {
+		t.Fatalf("unexpected hub chat policy: %+v", policy)
+	}
 	bobLeaf := subscribedLeaf(t, ts, "bobbbs")
 	events := watchEvents(t, subscribedLeaf(t, ts, "observer"))
 
@@ -695,7 +698,7 @@ func TestChatSession_OwnPostNotEchoedOverSSE(t *testing.T) {
 }
 
 // TestChatSession_Ping covers the round-trip measurement behind the chat
-// header's Lag field (#660): one GET of the hub's public room list, timed.
+// header's Lag field (#660): one GET of the hub's signed room list, timed.
 func TestChatSession_Ping(t *testing.T) {
 	ts, _, _ := newTestHub(t, true)
 	sess := subscribedLeaf(t, ts, "alicebbs").NewChatSession("alice")

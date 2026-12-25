@@ -42,6 +42,7 @@ func (h *Hub) handleNetworkInfo(w http.ResponseWriter, r *http.Request) {
 
 	count, _ := h.messages.Count(network)
 	info := protocol.NetworkInfo{
+		ChatHistory:  &protocol.ChatHistoryPolicy{Days: h.chatStore.retentionDays, JoinLines: chatReplayLines, MaxLines: chatMaxLines},
 		Name:         nc.Name,
 		Description:  nc.Description,
 		HubNodeID:    h.cfg.Keystore.NodeID(),

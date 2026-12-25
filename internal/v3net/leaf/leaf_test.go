@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -406,7 +407,7 @@ func TestGetRejectsOversizedResponse(t *testing.T) {
 	defer ts.Close()
 
 	l, _ := setupLeaf(t, ts.URL, &mockJAMWriter{})
-	if _, err := l.get("/v3net/v1/testnet/info"); err == nil {
-		t.Fatal("expected error for oversized response body, got nil")
+	if _, err := l.get("/v3net/v1/testnet/chat/rooms"); err == nil || !strings.Contains(err.Error(), "response body exceeds") {
+		t.Fatalf("expected response size error, got %v", err)
 	}
 }

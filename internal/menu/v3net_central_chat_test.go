@@ -39,7 +39,7 @@ func TestChatNoticeBeforeFirstNetworkJoin(t *testing.T) {
 	chatcovDisagree(env, env.caller)
 
 	r := chatcovChat(env, env.caller, "n\rhello\r/q\r")
-	if !chatcovHas(r, "Network Chat", "What other boards see", "Take part in network chat?", "<Caller> hello") {
+	if !chatcovHas(r, "Network Chat", "What other boards see", "Room history may be public", "Take part in network chat?", "<Caller> hello") {
 		t.Errorf("notice not shown, or local chat did not follow:\n%s", chatcovText(r))
 	}
 	if chatcovHas(r, "Select network") || len(net.chatted()) != 0 {
@@ -316,7 +316,14 @@ func TestKonfigV3NetSharingShowsChat(t *testing.T) {
 // wrapping, with the longest handle and board name it shows.
 func TestChatNoticeFits80x24(t *testing.T) {
 	long := strings.Repeat("W", 40)
-	text := chatConsentNoticeText(long, long, 80)
+	net := ChatLeafInfo{NetworkName: long}
+	net.History.Days, net.History.JoinLines, net.History.MaxLines = 13, 27, 181
+	text := chatConsentNoticeText(long, long, 80, net)
+	for _, want := range []string{"13 days", "27 lines", "181 room lines", "Private messages never replay"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("notice missing %q", want)
+		}
+	}
 	text = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`).ReplaceAllString(text, "")
 	lines := strings.Split(strings.TrimSuffix(text, "\r\n"), "\r\n")
 	if rows := len(lines) + 1; rows > chatNoticeRows { // and the prompt
@@ -326,5 +333,22 @@ func TestChatNoticeFits80x24(t *testing.T) {
 		if n := utf8.RuneCountInString(l); n > 79 {
 			t.Errorf("line is %d columns, would wrap: %q", n, l)
 		}
+	}
+}
+
+// TestChatNoticeShowsDifferentHubPoliciesBeforeConsent checks that one
+// network's retention promise is never silently applied to another.
+func TestChatNoticeShowsDifferentHubPoliciesBeforeConsent(t *testing.T) {
+	env := newMenuEnv(t)
+	net := chatcovFakeNet(env)
+	chatcovDisagree(env, env.caller)
+	a, b := net.leaf(), net.leaf()
+	a.NetworkName, b.NetworkName = "Alpha", "Beta"
+	a.History.Days, a.History.JoinLines, a.History.MaxLines = 12, 25, 95
+	b.History.Days, b.History.JoinLines, b.History.MaxLines = 3, 40, 100
+	env.e.ChatLeaves = chatcovLeaves{a, b}
+	r := chatcovChat(env, env.caller, "\rn\r/q\r")
+	if !chatcovHas(r, "What is kept on Alpha", "12 days", "95 room lines", "25 lines", "What is kept on Beta", "3 days", "100 room lines", "40 lines", "Take part in network chat?") || len(net.chatted()) != 0 {
+		t.Errorf("unexpected chat notice or join: %s", chatcovText(r))
 	}
 }

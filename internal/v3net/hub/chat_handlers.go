@@ -124,7 +124,7 @@ func (h *Hub) handleChatJoin(w http.ResponseWriter, r *http.Request, network str
 		})
 	}
 
-	history, _ := h.chatStore.RoomHistory(network, room, 50)
+	history, _ := h.chatStore.RoomHistory(network, room, chatReplayLines)
 	resp := protocol.ChatJoinResponse{
 		Rooms:   h.chatRooms.RoomList(network),
 		History: history,
@@ -323,13 +323,13 @@ func (h *Hub) handleChatTopic(w http.ResponseWriter, r *http.Request, network st
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// handleChatRooms: GET /v3net/v1/{network}/chat/rooms  (no auth required)
+// handleChatRooms: GET /v3net/v1/{network}/chat/rooms
 func (h *Hub) handleChatRooms(w http.ResponseWriter, r *http.Request, network string) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(h.chatRooms.RoomList(network)) // best-effort response write
 }
 
-// handleChatHistory: GET /v3net/v1/{network}/chat/rooms/{room}/history  (no auth)
+// handleChatHistory: GET /v3net/v1/{network}/chat/rooms/{room}/history
 func (h *Hub) handleChatHistory(w http.ResponseWriter, r *http.Request, network string) {
 	parts := strings.Split(r.URL.Path, "/")
 	if len(parts) < 2 {
@@ -342,11 +342,11 @@ func (h *Hub) handleChatHistory(w http.ResponseWriter, r *http.Request, network 
 		jsonError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	limit := 50
+	limit := chatReplayLines
 	if v := r.URL.Query().Get("limit"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			if n > 200 {
-				n = 200
+			if n > chatMaxLines {
+				n = chatMaxLines
 			}
 			limit = n
 		}

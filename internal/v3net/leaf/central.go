@@ -111,6 +111,7 @@ type centralState struct {
 	listingHalted bool // guarded by listingWire
 
 	featuresKnown bool
+	chatHistory   protocol.ChatHistoryPolicy
 	features      []string
 
 	lastPublished time.Time

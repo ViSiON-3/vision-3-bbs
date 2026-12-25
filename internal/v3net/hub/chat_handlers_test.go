@@ -238,7 +238,7 @@ func TestChatPost_StorageError(t *testing.T) {
 	default:
 	}
 
-	resp, err := http.Get(base + "lobby/history")
+	resp, err := http.DefaultClient.Do(signedRequest(t, leafKS, "GET", base+"lobby/history", ""))
 	if err != nil {
 		t.Fatalf("GET history: %v", err)
 	}
@@ -426,8 +426,8 @@ func TestChatTopic(t *testing.T) {
 		t.Errorf("topic event = %+v, want %+v", payload, want)
 	}
 
-	// The public room list reflects the new topic.
-	resp, err := http.Get(ts.URL + "/v3net/v1/testnet/chat/rooms")
+	// The signed room list reflects the new topic.
+	resp, err := http.DefaultClient.Do(signedRequest(t, leafKS, "GET", ts.URL+"/v3net/v1/testnet/chat/rooms", ""))
 	if err != nil {
 		t.Fatalf("GET rooms: %v", err)
 	}
@@ -442,7 +442,11 @@ func TestChatTopic(t *testing.T) {
 }
 
 func TestChatHistory_LimitAndValidation(t *testing.T) {
-	h, ts, _ := setupChatTest(t)
+	h, ts, leafKS := setupChatTest(t)
+	// The daily pruner has not yet removed this expired message.
+	if _, err := h.db.Exec(`INSERT INTO chat_history (network,room,from_handle,from_node,from_bbs,text,created_at) VALUES (?,?,?,?,?,?,?)`, "testnet", "lobby", "alice", "node1", "bbs1", "expired", time.Now().UTC().AddDate(0, 0, -8)); err != nil {
+		t.Fatal(err)
+	}
 	for i := 0; i < 5; i++ {
 		// Explicit timestamps keep the ordering deterministic.
 		if _, err := h.db.Exec(
@@ -456,7 +460,7 @@ func TestChatHistory_LimitAndValidation(t *testing.T) {
 
 	get := func(path string) (int, []protocol.ChatMsgPayload) {
 		t.Helper()
-		resp, err := http.Get(ts.URL + path)
+		resp, err := http.DefaultClient.Do(signedRequest(t, leafKS, "GET", ts.URL+path, ""))
 		if err != nil {
 			t.Fatalf("GET %s: %v", path, err)
 		}

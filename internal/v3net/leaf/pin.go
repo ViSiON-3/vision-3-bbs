@@ -734,6 +734,12 @@ func (l *Leaf) fetchHubInfo(ctx context.Context) (*protocol.NetworkInfo, error) 
 	if err := json.Unmarshal(body, &info); err != nil {
 		return nil, fmt.Errorf("leaf: decode network info: %w", err)
 	}
+	l.central.mu.Lock()
+	l.central.chatHistory = protocol.ChatHistoryPolicy{}
+	if info.ChatHistory != nil {
+		l.central.chatHistory = *info.ChatHistory
+	}
+	l.central.mu.Unlock()
 	return &info, nil
 }
 
