@@ -180,3 +180,40 @@ func TestPruneDoorStats(t *testing.T) {
 		t.Errorf("left %+v", got)
 	}
 }
+
+// TestDoorRemovalWinsAgainstFinishingLaunches checks both orders of a reload
+// and caller views returning from games on the same board.
+func TestDoorRemovalWinsAgainstFinishingLaunches(t *testing.T) {
+	c, _, _ := doorStatsHarness(t, "", 2)
+	board := c.e
+	view := board.newView("test", "", nil)
+	start := make(chan struct{})
+	done := make(chan error, 16)
+	for i := range cap(done) {
+		go func() {
+			<-start
+			done <- view.recordDoorLaunch(doorstats.Launch{Door: "D02", UserID: i + 1, Start: doorStatsT0})
+		}()
+	}
+	doors := board.DoorRegistry()
+	delete(doors, "D02")
+	close(start)
+	board.SetDoorRegistry(doors)
+	board.PruneDoorStats()
+	for range cap(done) {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := view.recordDoorLaunch(doorstats.Launch{Door: "D02", UserID: 7, Start: doorStatsT0}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := board.doorStats().Doors()
+	if err != nil || len(got) != 1 || got["D01"].Launches != 1 {
+		t.Fatalf("after removal: %+v, %v", got, err)
+	}
+	mine, err := board.doorStats().User(7)
+	if err != nil || len(mine) != 0 {
+		t.Fatalf("removed personal totals returned: %+v, %v", mine, err)
+	}
+}

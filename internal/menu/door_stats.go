@@ -12,6 +12,13 @@ import (
 	"github.com/ViSiON-3/vision-3-bbs/internal/doorstats"
 )
 
+// startPlay marks a successful launch and returns the timer to stop before
+// cleanup, terminal restoration or waiting on the statistics store.
+func (ctx *DoorCtx) startPlay() func() {
+	ctx.startedAt = time.Now()
+	return func() { ctx.playTime = time.Since(ctx.startedAt) }
+}
+
 // runCallerDoor runs a door the caller picked and records the launch. Doors
 // the board runs for its own ends (the login sequence's, string and menu
 // scripts, the file viewer) call executeDoor instead and are not counted.
@@ -23,19 +30,27 @@ func runCallerDoor(ctx *DoorCtx) error {
 		return err
 	}
 	code := strings.ToUpper(ctx.DoorName)
-	if _, ok := ctx.Executor.GetDoorConfig(code); !ok {
-		return err // removed from doors.json while it ran
-	}
-	if serr := ctx.Executor.doorStats().Record(doorstats.Launch{
+	if serr := ctx.Executor.recordDoorLaunch(doorstats.Launch{
 		Door:    code,
 		UserID:  ctx.User.ID,
 		Node:    ctx.NodeNumber,
 		Start:   ctx.startedAt.UTC().Truncate(time.Second),
-		Seconds: int64(time.Since(ctx.startedAt).Seconds()),
+		Seconds: int64(ctx.playTime.Seconds()),
 	}); serr != nil {
 		slog.Error("failed to record door launch", "node", ctx.NodeNumber, "door", code, "error", serr)
 	}
 	return err
+}
+
+// A reload must not prune a removed door between its lookup and the write.
+func (e *MenuExecutor) recordDoorLaunch(l doorstats.Launch) error {
+	e = e.shared()
+	e.doorStatsMu.Lock()
+	defer e.doorStatsMu.Unlock()
+	if _, ok := e.GetDoorConfig(l.Door); !ok {
+		return nil
+	}
+	return e.doorStats().Record(l)
 }
 
 func (e *MenuExecutor) doorStats() *doorstats.Store { return doorstats.Open(e.dataDir()) }
@@ -44,6 +59,9 @@ func (e *MenuExecutor) doorStats() *doorstats.Store { return doorstats.Open(e.da
 // configured. With no doors at all it does nothing: a missing doors.json
 // loads as an empty one, and must not cost the board its history.
 func (e *MenuExecutor) PruneDoorStats() {
+	e = e.shared()
+	e.doorStatsMu.Lock()
+	defer e.doorStatsMu.Unlock()
 	doors := e.DoorRegistry()
 	if len(doors) == 0 {
 		return

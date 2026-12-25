@@ -61,9 +61,9 @@ type DoorCtx struct {
 	// nil for every other door.
 	Menu []scripting.MenuItem
 
-	// startedAt is when the door was started; zero if it never was. Set by
-	// runDoorWatched.
+	// Only the runner knows when setup succeeded and cleanup begins.
 	startedAt time.Time
+	playTime  time.Duration
 
 	// watch decides when the BBS must end the door. Set by executeDoor.
 	watch *doorWatch

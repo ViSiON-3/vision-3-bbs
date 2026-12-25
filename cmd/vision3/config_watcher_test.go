@@ -10,6 +10,7 @@ import (
 	"github.com/ViSiON-3/vision-3-bbs/internal/atomicfile"
 	"github.com/ViSiON-3/vision-3-bbs/internal/conference"
 	"github.com/ViSiON-3/vision-3-bbs/internal/config"
+	"github.com/ViSiON-3/vision-3-bbs/internal/doorstats"
 	"github.com/ViSiON-3/vision-3-bbs/internal/menu"
 	"github.com/ViSiON-3/vision-3-bbs/internal/scheduler"
 )
@@ -489,5 +490,35 @@ func TestWatcherStatErrorDoesNotCountAsRemoval(t *testing.T) {
 	}
 	if !cw.changed(path, true) {
 		t.Error("actual removal not reported after stat failure")
+	}
+}
+
+// TestConcurrentDoorReloadsKeepConfiguredTotals exercises the poll and
+// SIGHUP paths against the same registry and persisted statistics.
+func TestConcurrentDoorReloadsKeepConfiguredTotals(t *testing.T) {
+	dir := t.TempDir()
+	e := &menu.MenuExecutor{}
+	e.SetServerConfig(config.ServerConfig{DataDir: dir})
+	st := doorstats.Open(dir)
+	for _, code := range []string{"KEEP", "GONE"} {
+		if err := st.Record(doorstats.Launch{Door: code, UserID: 1, Start: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "doors.json"), []byte(`[{"code":"KEEP","name":"Keep"}]`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cw := &ConfigWatcher{rootConfigPath: dir, menuExecutor: e}
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(cw.reloadDoors)
+	}
+	wg.Wait()
+	if _, ok := e.GetDoorConfig("KEEP"); !ok {
+		t.Fatal("configured door disappeared")
+	}
+	got, err := st.Doors()
+	if err != nil || len(got) != 1 || got["KEEP"].Launches != 1 {
+		t.Fatalf("after reload: %+v, %v", got, err)
 	}
 }

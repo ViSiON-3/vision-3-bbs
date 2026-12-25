@@ -283,7 +283,6 @@ func runDoorWatched(ctx *DoorCtx, run func(*DoorCtx) error) error {
 	ctx.enterTrailer = takeEnterTrailer(ctx.Session)
 	ctx.Session = wrapDoorSession(ctx.Session, ctx.watch)
 
-	ctx.startedAt = time.Now()
 	err := run(ctx)
 	// A door that failed before reading the session, such as one whose
 	// process would not start, never took the mark.
@@ -319,6 +318,7 @@ func watchDoorProcess(ctx *DoorCtx, p *os.Process) (stop func()) {
 	if ctx.watch == nil || p == nil {
 		return func() {}
 	}
+	stopTiming := ctx.startPlay()
 	exited := make(chan struct{})
 	grace := doorHangupGrace
 	go func() {
@@ -334,6 +334,7 @@ func watchDoorProcess(ctx *DoorCtx, p *os.Process) (stop func()) {
 	var once sync.Once
 	return func() {
 		once.Do(func() {
+			stopTiming()
 			ctx.watch.freeze()
 			close(exited)
 		})

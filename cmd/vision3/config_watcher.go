@@ -83,6 +83,7 @@ type ConfigWatcher struct {
 	// acsRescan, when set, replaces the ACS scan rescanACS runs (tests).
 	acsRescan func()
 
+	doorsMu sync.Mutex           // polling and SIGHUP must apply door snapshots in load order
 	mu      sync.Mutex           // guards mtimes, pending, and stop
 	mtimes  map[string]time.Time // last-seen modification time per polled path
 	pending map[string]bool      // deferred targets queued for the next idle window
@@ -577,6 +578,8 @@ func (cw *ConfigWatcher) rescanACS() {
 
 // reloadDoors reloads the door configurations.
 func (cw *ConfigWatcher) reloadDoors() {
+	cw.doorsMu.Lock()
+	defer cw.doorsMu.Unlock()
 	slog.Info("reloading doors.json")
 
 	doorsPath := filepath.Join(cw.rootConfigPath, "doors.json")

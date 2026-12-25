@@ -46,6 +46,7 @@ These menus list only doors the caller would find in the normal generated
 menu, whatever their category: hidden doors and doors or categories the caller
 has no access to are left out. Input, paging and columns work the same.
 
+Play time excludes setup, remote dialing and post-door cleanup.
 A launch counts once the door has run, including when the caller hung up,
 idled or ran out of time in it. A door that was busy, or that ended in an
 error such as a failed connection, is not counted; a native door's nonzero

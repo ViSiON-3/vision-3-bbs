@@ -3,6 +3,7 @@
 package menu
 
 import (
+	"net"
 	"reflect"
 	"testing"
 	"time"
@@ -44,6 +45,10 @@ func TestDoorLaunchIsRecorded(t *testing.T) {
 		"EXIT3":  sh("exit 3"),
 		"BROKEN": {Commands: []string{"/nonexistent/door"}},
 	}
+	clean := sh("true")
+	clean.CleanupCommand = "/bin/sh"
+	clean.CleanupArgs = []string{"-c", "sleep 2"}
+	doors["CLEAN"] = clean
 	busy := sh("true")
 	busy.SingleInstance = true
 	doors["BUSY"] = busy
@@ -75,6 +80,12 @@ func TestDoorLaunchIsRecorded(t *testing.T) {
 			}
 		})
 	}
+	t.Run("cleanup time does not count", func(t *testing.T) {
+		got := run(t, "CLEAN", reg["DOOR:"], "CLEAN", "")["CLEAN"]
+		if got.Launches != 1 || got.Seconds >= 2 {
+			t.Errorf("cleanup included in play time: %+v", got)
+		}
+	})
 	t.Run("nonzero exit counts", func(t *testing.T) {
 		if got := run(t, "EXIT3", reg["DOOR:"], "EXIT3", ""); got["EXIT3"].Launches != 1 {
 			t.Errorf("recorded %+v", got)
@@ -115,5 +126,34 @@ func TestLoginSequenceDoorIsNotRecorded(t *testing.T) {
 	}
 	if got, _ := env.e.doorStats().Doors(); len(got) != 0 {
 		t.Errorf("recorded %+v", got)
+	}
+}
+
+// TestRefusedRemoteDoorDoesNotCount checks the caller-facing path where the
+// runner reports a connection failure on screen and returns nil.
+func TestRefusedRemoteDoorDoesNotCount(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, port := (&doorServer{ln: ln}).hostPort(t)
+	if err := ln.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{"telnet", "rlogin"} {
+		t.Run(kind, func(t *testing.T) {
+			ctx := newRLoginDoorCtx(t, newRelaySession(t), config.DoorConfig{Type: kind, Host: host, Port: port, ConnectTimeout: 2})
+			cfg := ctx.Executor.GetServerConfig()
+			cfg.DataDir = t.TempDir()
+			ctx.Executor.SetServerConfig(cfg)
+			ctx.Executor.SetDoorRegistry(map[string]config.DoorConfig{ctx.DoorName: ctx.Config})
+			if err := runCallerDoor(ctx); err != nil {
+				t.Fatal(err)
+			}
+			got, err := ctx.Executor.doorStats().Doors()
+			if err != nil || len(got) != 0 {
+				t.Fatalf("failed dial recorded: %v, %v", got, err)
+			}
+		})
 	}
 }

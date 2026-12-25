@@ -83,6 +83,8 @@ func doorDeadline(timeLimitMin int, sessionStart time.Time, connectTimeoutSecs i
 // A zero deadline means the caller has no time limit, so the session lasts as
 // long as the door server keeps it.
 func relayRemoteSession(ctx *DoorCtx, conn net.Conn, remoteOut io.Reader, disconnectKey byte, disconnectEnabled bool, deadline time.Time) {
+	stopTiming := ctx.startPlay()
+	defer stopTiming()
 	proto := ctx.Config.RemoteProtocol()
 	// Closing the socket is what unblocks both copies, so every exit path --
 	// remote hangup, expired time, local hang-up key -- funnels through it.
