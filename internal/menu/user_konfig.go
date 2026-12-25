@@ -176,6 +176,9 @@ func runUserKonfig(c *cmdCtx, args string) (*user.User, string, error) {
 	if !c.e.customPromptAllowed(c.currentUser, c.s, c.sessionStartTime) {
 		cols = withoutKonfigItem(cols, customPromptKonfigKey)
 	}
+	if len(toastSwitches(c.e, c.currentUser)) == 0 {
+		cols = withoutKonfigItem(cols, toastsKonfigKey)
+	}
 	if !themeKonfigOffered(c.e) {
 		cols = withoutKonfigItem(cols, themeKonfigKey)
 	}
@@ -425,6 +428,10 @@ func konfigSections(str *config.StringsConfig) [2][]konfigSection {
 					help:  str.KonfigV3NetSharingHelp,
 					value: v3netSharingValue,
 					edit:  editV3NetSharing},
+				{key: toastsKonfigKey, label: str.KonfigToastsLabel,
+					help:  str.KonfigToastsHelp,
+					value: toastsValue,
+					edit:  editToasts},
 			}},
 		},
 	}

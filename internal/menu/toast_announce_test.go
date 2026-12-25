@@ -40,7 +40,7 @@ func TestAnnounceReachesOnlyAllowedCallers(t *testing.T) {
 	noUser.SetToastsReady(true)
 	e.SessionRegistry.Register(noUser)
 
-	e.AnnounceLogon(from, u)
+	e.AnnounceLogon(nil, from, u)
 
 	if got := allowed.DrainPages(); len(got) != 1 || got[0] != "on Comer 1" {
 		t.Errorf("allowed viewer got %q", got)
@@ -52,7 +52,7 @@ func TestAnnounceReachesOnlyAllowedCallers(t *testing.T) {
 			t.Errorf("%s got %q", name, got)
 		}
 	}
-	e.AnnounceLogoff(from, u)
+	e.AnnounceLogoff(nil, from, u)
 	if got := allowed.DrainPages(); len(got) != 1 || got[0] != "off Comer 1" {
 		t.Errorf("allowed viewer got %q for logoff", got)
 	}
@@ -61,18 +61,18 @@ func TestAnnounceReachesOnlyAllowedCallers(t *testing.T) {
 func TestAnnounceSettings(t *testing.T) {
 	e, from, u := announceFixture(t, false, true, 0)
 	viewer := announceViewer(e, 2, 2, 0, true)
-	e.AnnounceLogon(from, u)
+	e.AnnounceLogon(nil, from, u)
 	if got := viewer.DrainPages(); len(got) != 0 {
 		t.Errorf("logon sent with it turned off: %q", got)
 	}
-	e.AnnounceLogoff(from, u)
+	e.AnnounceLogoff(nil, from, u)
 	if got := viewer.DrainPages(); len(got) != 1 {
 		t.Errorf("logoff not sent: %q", got)
 	}
 
 	e, from, u = announceFixture(t, true, false, 0)
 	viewer = announceViewer(e, 2, 2, 0, true)
-	e.AnnounceLogoff(from, u)
+	e.AnnounceLogoff(nil, from, u)
 	if got := viewer.DrainPages(); len(got) != 0 {
 		t.Errorf("logoff sent with it turned off: %q", got)
 	}
@@ -82,8 +82,8 @@ func TestAnnounceSkipsInvisibleCaller(t *testing.T) {
 	e, from, u := announceFixture(t, true, true, 0)
 	viewer := announceViewer(e, 2, 2, 255, true)
 	from.Invisible = true
-	e.AnnounceLogon(from, u)
-	e.AnnounceLogoff(from, u)
+	e.AnnounceLogon(nil, from, u)
+	e.AnnounceLogoff(nil, from, u)
 	if got := viewer.DrainPages(); len(got) != 0 {
 		t.Errorf("invisible caller announced: %q", got)
 	}
@@ -97,8 +97,8 @@ func TestAnnounceEscapesTheHandle(t *testing.T) {
 		e.SetStrings(config.StringsConfig{ToastLogon: "|12on %s %d", ToastLogoff: "|12off %s %d"})
 		u.Handle = handle
 		viewer := announceViewer(e, 2, 2, 10, true)
-		e.AnnounceLogon(from, u)
-		e.AnnounceLogoff(from, u)
+		e.AnnounceLogon(nil, from, u)
+		e.AnnounceLogoff(nil, from, u)
 		pages := viewer.DrainPages()
 		if len(pages) != 2 {
 			t.Fatalf("pages = %q", pages)
@@ -122,7 +122,7 @@ func TestAnnounceChecksTheViewersPublishedLevel(t *testing.T) {
 	demoted.SetToastViewer(10, 0)
 	promoted.SetToastViewer(30, 0)
 
-	e.AnnounceLogon(from, u)
+	e.AnnounceLogon(nil, from, u)
 	if got := demoted.DrainPages(); len(got) != 0 {
 		t.Errorf("demoted caller told: %q", got)
 	}

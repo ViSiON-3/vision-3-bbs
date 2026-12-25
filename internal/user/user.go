@@ -167,6 +167,10 @@ type User struct {
 	// ThreadViewClosed starts the message reader with its thread pane
 	// closed; T in the reader still opens it for the rest of the call.
 	ThreadViewClosed bool `json:"threadViewClosed,omitempty"`
+	// ToastChoices are the announcement toasts the caller turned on or off
+	// in Konfig. A kind that isn't there was never chosen, and is on; read
+	// it through WantsToast.
+	ToastChoices map[ToastKind]bool `json:"toastChoices,omitempty"`
 
 	// V3Net Central consent. Each is off until the caller turns it on in
 	// Central's My Preferences, unless a network's SysOp counts callers who

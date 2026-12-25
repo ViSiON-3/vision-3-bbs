@@ -815,5 +815,14 @@ func stringCatalog() []StringEntry {
 		{Label: "Top Ten: Upload Size", Key: "topTenUploaded", Description: "Title of RUN:TOPTEN uploaded, by bytes uploaded (@TITLE@). Plain text"},
 		{Label: "Top Ten: Download Size", Key: "topTenDownloaded", Description: "Title of RUN:TOPTEN downloaded, by bytes downloaded (@TITLE@). Plain text"},
 		{Label: "Top Ten: Nobody Yet", Key: "topTenNobody", Description: "Shown when no user has any of what the Top Ten list counts"},
+
+		// The announcement toasts a caller sees (#1081)
+		{Label: "Konfig: Announcements Label", Key: "konfigToastsLabel", Description: "Setting name in the form. Plain text, no colour codes; 15 characters fit"},
+		{Label: "Konfig: Announcements Help", Key: "konfigToastsHelp", Description: "Help line shown while Announcements is highlighted"},
+		{Label: "Konfig: Announcements Box Title", Key: "konfigToastsTitle", Description: "Title of the announcements box. Plain text, no colour codes"},
+		{Label: "Konfig: Announcements Box Hint", Key: "konfigToastsHint", Description: "Hint at the foot of the announcements box. Plain text, no colour codes"},
+		{Label: "Konfig: Announcements: Logons", Key: "konfigToastsLogons", Description: "Switch for logon announcements. Plain text; 14 characters fit"},
+		{Label: "Konfig: Announcements: Logoffs", Key: "konfigToastsLogoffs", Description: "Switch for logoff announcements. Plain text; 14 characters fit"},
+		{Label: "Konfig: Announcements: Posts", Key: "konfigToastsPosts", Description: "Switch for post announcements. Plain text; 14 characters fit"},
 	}
 }
