@@ -153,6 +153,9 @@ func TestOverrideRemovesNetwork(t *testing.T) {
 	}
 }
 
+// TestEmptyInfoURLClearsDeadLinkWhileOmittedURLSurvives distinguishes an
+// explicit removal from an unrelated override. It replaces the shared override
+// data until cleanup, so it must run serially.
 func TestEmptyInfoURLClearsDeadLinkWhileOmittedURLSurvives(t *testing.T) {
 	overridesJSON = []byte(`[{"zone":454,"info_url":""},{"zone":39,"echolist_url":"areas.na"}]`)
 	t.Cleanup(resetOverrides)
