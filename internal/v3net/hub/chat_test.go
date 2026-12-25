@@ -81,7 +81,7 @@ func TestChatJoinAndPost(t *testing.T) {
 	}
 
 	// GET history and verify message is present.
-	histResp, err := http.Get(ts.URL + "/v3net/v1/testnet/chat/rooms/lobby/history")
+	histResp, err := http.DefaultClient.Do(signedRequest(t, leafKS, "GET", ts.URL+"/v3net/v1/testnet/chat/rooms/lobby/history", ""))
 	if err != nil {
 		t.Fatalf("GET history: %v", err)
 	}
@@ -107,28 +107,32 @@ func TestChatJoinAndPost(t *testing.T) {
 	}
 }
 
-func TestChatRoomListPublic(t *testing.T) {
-	h, _ := setupTestHub(t)
-	ts := httptest.NewServer(h.newMux())
-	defer ts.Close()
-
-	resp, err := http.Get(ts.URL + "/v3net/v1/testnet/chat/rooms")
-	if err != nil {
-		t.Fatalf("GET chat/rooms: %v", err)
+// TestChatReadsRequireSubscription ensures neither endpoint discloses room
+// data to anonymous readers or nodes outside this network.
+func TestChatReadsRequireSubscription(t *testing.T) {
+	h, ts, ks := setupChatTest(t)
+	if err := h.chatStore.SavePrivate("testnet", "alice", "node1", "bob", "node2", "private"); err != nil {
+		t.Fatal(err)
 	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200, got %d", resp.StatusCode)
+	other := loadTestKeystore(t, "unknown.key")
+	for _, suffix := range []string{"", "/lobby/history"} {
+		target := ts.URL + "/v3net/v1/testnet/chat/rooms" + suffix
+		resp, err := http.Get(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Errorf("unsigned %s: %d", target, resp.StatusCode)
+		}
+		if got := sendSigned(t, other, "GET", target, "", nil); got != http.StatusUnauthorized {
+			t.Errorf("unregistered %s: %d", target, got)
+		}
+		var rows []json.RawMessage
+		if got := sendSigned(t, ks, "GET", target, "", &rows); got != http.StatusOK || len(rows) != 0 {
+			t.Errorf("signed %s: %d, expected empty result, got %d rows", target, got, len(rows))
+		}
 	}
-
-	var rooms []protocol.ProtoChatRoomInfo
-	if err := json.NewDecoder(resp.Body).Decode(&rooms); err != nil {
-		t.Fatalf("decode room list: %v", err)
-	}
-	// No rooms yet; expect an empty (or null) JSON array.
-	// Both nil and empty slice decode fine and len is 0.
-	_ = rooms
 }
 
 func TestChatNetworkIsolation(t *testing.T) {

@@ -528,9 +528,9 @@ V3Net Central: Network Chat
   Never your real name, location, user number, or what you are doing.
 
   What is kept
-  The hub keeps room messages as history for callers who join later, and
-  private messages just as long; a ViSiON/3 hub keeps 7 days. Anyone with
-  the hub's address can read room history: treat a room as public.
+  The hub keeps room and private messages for 7 days.
+  Subscribed boards can read up to 200 room lines per request.
+  Joining replays up to 50 lines. Private messages never replay.
 
   Who moderates
   Your SysOp decides whether this board takes part and can turn chat off
@@ -601,16 +601,11 @@ the hub's feature list has been read, `hub does not serve it`, or `on`.
 
 ### Chat and Older Versions
 
-A hub lists `central.chat` among its features once it runs this version.
-Against a hub that does not, **Status** shows `hub does not serve it` and
-the Central menu does not offer **Chat**; the main menu's `CHAT` command
-still lists the network if the hub answers its room list, since older
-hubs served chat without naming it. Update a hub before the boards that
-chat on it to get the Central entry. A board from before this version
-offers chat on every subscription too, with no agreement asked of its
-callers; the hub treats both the same. A hub from before this version
-lists a room's members by handle alone, so against it a board names
-everyone in the room by handle, with no board.
+The Central menu looks for `central.chat` in the hub's features. The main
+menu's `CHAT` command also checks whether the board can read the room list.
+Upgrade the hub and its boards together. Older boards send unsigned room
+list and history requests that an upgraded hub refuses. An upgraded board
+also refuses unsigned replies from older hubs. Local chat is unaffected.
 
 ### Moderation
 
@@ -655,14 +650,17 @@ means.
 
 ### Chat Retention and Access
 
-Room history is kept by the hub for its retention period (7 days on a
-ViSiON/3 hub) and served to callers who join a room. The hub's room list
-and room history endpoints are readable without a node signature today,
-by anyone who knows the hub's address, which is why the notice tells
-callers to treat a room as public; a later phase decides and documents
-that access policy. Private messages
-are stored for the same period and are never replayed; see
-[Private Message Delivery](v3net/chat.md#private-message-delivery). Mute
+The hub advertises its policy in `/info`. The notice uses only the copy
+verified in the signed subscription reply. If networks differ, callers see
+a page for each network before agreeing once for the board. If a hub has
+not reported a policy, the notice warns that history may be public and
+retention is unknown.
+
+Any active subscriber board on the network can request room history
+without joining the room. The hub requires a signed request. On a ViSiON/3
+hub, the replay window is seven days. The hub deletes expired room and
+private messages at startup and daily. Private messages never appear
+in a room transcript. See [Private Message Delivery](v3net/chat.md#private-message-delivery). Mute
 and block controls, a sysop's bar and block list are under
 [Moderation](#moderation); reports and network-wide sanctions are later
 parts of #672.

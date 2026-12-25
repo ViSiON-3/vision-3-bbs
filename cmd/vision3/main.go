@@ -2566,6 +2566,7 @@ func (a *chatLeafAdapter) ActiveChatLeaves() []menu.ChatLeafInfo {
 		lCopy := l // capture for closure
 		infos = append(infos, menu.ChatLeafInfo{
 			NetworkName: lCopy.Network(),
+			History:     lCopy.ChatHistoryPolicy(),
 			NewSession: func(handle string) chat.ChatService {
 				return lCopy.NewChatSession(handle)
 			},

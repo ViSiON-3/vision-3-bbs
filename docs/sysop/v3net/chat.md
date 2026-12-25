@@ -288,7 +288,7 @@ screen. An explicit room join still fetches recent history in the usual way.
 | Message length | 500 characters |
 | Input area | grows to 5 rows |
 | Scrollback | 500 display lines per session |
-| Lag measurement | every 15 seconds, a `GET` of the network's public room list |
+| Lag measurement | every 15 seconds, a `GET` of the network's room list with a node signature |
 | Hub per-user limit | 1 room post/s and 1 private message/s per handle |
 | Hub per-node limit | burst of 10, then 5 messages/s |
 
@@ -356,7 +356,18 @@ a topic or room name that happens to contain `@U@` is shown as typed.
 
 A leaf drives chat through the hub's `/v3net/v1/{network}/chat/rooms/...`
 endpoints: `join`, `leave`, `post`, `private` and `topic` are signed `POST`s,
-and the room list (`chat/rooms`) and a room's `history` are unsigned `GET`s.
+and the room list (`chat/rooms`) and a room's `history` are signed `GET`s.
+Any active subscriber on the network may read them, even outside the room.
+Unsigned requests receive HTTP 401. Upgrade hubs and leaves together.
+Older leaves cannot read these endpoints on an upgraded hub, and upgraded
+leaves reject unsigned replies from older hubs. This also affects lag checks.
+
+The public `/info` response advertises `chat_history.days` (7),
+`join_lines` (50) and `max_lines` (200 per history request). The signed subscription
+reply carries the same policy for the consent notice. Expired lines
+are excluded even between daily cleanups. Private messages follow the same
+deletion schedule and are never replayed.
+
 A private request may omit `to_node` for hub-side resolution: no joined match
 returns HTTP 404 and several matching nodes return HTTP 409 with explicit
 choices, without storing or sending the message. An explicit `to_node` keeps

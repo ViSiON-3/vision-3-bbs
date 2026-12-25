@@ -102,6 +102,14 @@ func (l *Leaf) subscribe(ctx context.Context) error {
 		return fmt.Errorf("leaf: subscription status %q (not active, hub may require manual approval)", sr.Status)
 	}
 
+	// Discovery is public. Only the verified subscription reply can
+	// supply the policy that callers rely on when giving consent.
+	l.central.mu.Lock()
+	l.central.chatHistory = protocol.ChatHistoryPolicy{}
+	if sr.ChatHistory != nil {
+		l.central.chatHistory = *sr.ChatHistory
+	}
+	l.central.mu.Unlock()
 	return nil
 }
 
@@ -299,13 +307,9 @@ func readBody(body io.Reader, limit int64) ([]byte, error) {
 	return data, nil
 }
 
-// get performs an unauthenticated GET and returns the response body.
+// get returns a signed GET response after checking the hub signature.
 func (l *Leaf) get(path string) ([]byte, error) {
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, l.cfg.HubURL+path, nil)
-	if err != nil {
-		return nil, fmt.Errorf("leaf: create GET request: %w", err)
-	}
-	resp, err := l.client.Do(req)
+	resp, err := l.signedDoLimit(context.Background(), http.MethodGet, path, nil, maxRespBytes)
 	if err != nil {
 		return nil, fmt.Errorf("leaf: GET %s: %w", path, err)
 	}
@@ -336,11 +340,15 @@ func (l *Leaf) signedGetSSE(ctx context.Context, path string) (*http.Response, r
 // with the body replaced by what was read. A bad signature returns an error
 // wrapping ErrHubSignature and pauses syncing.
 func (l *Leaf) signedDo(ctx context.Context, method, path string, body []byte) (*http.Response, error) {
+	return l.signedDoLimit(ctx, method, path, body, maxPollRespBytes)
+}
+
+func (l *Leaf) signedDoLimit(ctx context.Context, method, path string, body []byte, limit int64) (*http.Response, error) {
 	resp, req, err := l.signedRequest(ctx, l.client, method, path, body)
 	if err != nil {
 		return nil, err
 	}
-	data, err := readBody(resp.Body, maxPollRespBytes)
+	data, err := readBody(resp.Body, limit)
 	_ = resp.Body.Close() // read side
 	if err != nil {
 		return nil, fmt.Errorf("leaf: read %s response: %w", path, err)

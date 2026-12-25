@@ -1,14 +1,23 @@
 package protocol
 
+// ChatHistoryPolicy describes a hub with subscriber-only room reads.
+// Days applies to room and private messages. Only room lines are replayed.
+type ChatHistoryPolicy struct {
+	Days      int `json:"days"`
+	JoinLines int `json:"join_lines"`
+	MaxLines  int `json:"max_lines"`
+}
+
 // NetworkInfo is the full metadata returned by GET /v3net/v1/{network}/info.
 type NetworkInfo struct {
-	Name         string        `json:"name"`
-	Description  string        `json:"description"`
-	HubNodeID    string        `json:"hub_node_id"`
-	HubPubKeyB64 string        `json:"hub_pubkey_b64,omitempty"`
-	LeafCount    int           `json:"leaf_count"`
-	MessageCount int64         `json:"message_count"`
-	Policy       NetworkPolicy `json:"policy"`
+	ChatHistory  *ChatHistoryPolicy `json:"chat_history,omitempty"`
+	Name         string             `json:"name"`
+	Description  string             `json:"description"`
+	HubNodeID    string             `json:"hub_node_id"`
+	HubPubKeyB64 string             `json:"hub_pubkey_b64,omitempty"`
+	LeafCount    int                `json:"leaf_count"`
+	MessageCount int64              `json:"message_count"`
+	Policy       NetworkPolicy      `json:"policy"`
 	// Features names the optional features this hub serves on the network,
 	// such as FeatureCentralDirectory. A hub from before the field sends
 	// none, and a leaf then offers none of them.
@@ -70,8 +79,9 @@ type SubscribeRequest struct {
 
 // SubscribeResponse is the response to a subscribe request.
 type SubscribeResponse struct {
-	OK     bool   `json:"ok"`
-	Status string `json:"status"`
+	ChatHistory *ChatHistoryPolicy `json:"chat_history,omitempty"`
+	OK          bool               `json:"ok"`
+	Status      string             `json:"status"`
 }
 
 // ChatRequest is the body of POST /v3net/v1/{network}/chat.
@@ -178,9 +188,10 @@ type AreaSubscriptionStatus struct {
 // Status is the network-level subscription status (e.g. "active", "pending").
 // Areas contains per-area subscription statuses; may be empty if no areas were processed.
 type SubscribeWithAreasResponse struct {
-	OK     bool                     `json:"ok"`
-	Status string                   `json:"status"`
-	Areas  []AreaSubscriptionStatus `json:"areas,omitempty"`
+	ChatHistory *ChatHistoryPolicy       `json:"chat_history,omitempty"`
+	OK          bool                     `json:"ok"`
+	Status      string                   `json:"status"`
+	Areas       []AreaSubscriptionStatus `json:"areas,omitempty"`
 }
 
 // NodeInfo describes a subscriber node registration on a hub. Served by

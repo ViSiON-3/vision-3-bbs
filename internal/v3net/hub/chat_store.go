@@ -137,21 +137,24 @@ func (chs *ChatHistoryStore) SavePrivate(network, fromHandle, fromNode, toHandle
 	return nil
 }
 
+const chatReplayLines = 50
+const chatMaxLines = 200
+
 // RoomHistory returns up to `limit` messages from a room's chat history, oldest first.
 // Clamps limit: if <= 0 or > 200, uses 50.
 func (chs *ChatHistoryStore) RoomHistory(network, room string, limit int) ([]protocol.ChatMsgPayload, error) {
 	// Clamp limit
-	if limit <= 0 || limit > 200 {
-		limit = 50
+	if limit <= 0 || limit > chatMaxLines {
+		limit = chatReplayLines
 	}
 
 	rows, err := chs.db.Query(
 		`SELECT from_handle, from_node, from_bbs, text, created_at, signed
 		 FROM chat_history
-		 WHERE network = ? AND room = ?
+		 WHERE network = ? AND room = ? AND created_at >= ?
 		 ORDER BY created_at DESC
 		 LIMIT ?`,
-		network, room, limit,
+		network, room, time.Now().UTC().AddDate(0, 0, -chs.retentionDays), limit,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("hub: query room history: %w", err)

@@ -1,7 +1,9 @@
 package menu
 
 import (
+	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/ansi"
@@ -100,7 +102,7 @@ func chatNoticeBoard(e *MenuExecutor) string {
 // leaving a row under the prompt on a 24-row terminal for an error.
 const chatNoticeRows = 23
 
-func chatConsentNoticeText(handle, board string, width int) string {
+func chatConsentNoticeText(handle, board string, width int, net ChatLeafInfo) string {
 	var b strings.Builder
 	b.WriteString(centralHeader("Network Chat", width))
 	w := func(line string) { b.Write(ansi.ReplacePipeCodes([]byte(line + "\r\n"))) }
@@ -112,10 +114,21 @@ func chatConsentNoticeText(handle, board string, width int) string {
 	w("|07  to the hub and the recipient's board.")
 	w("|08  Never your real name, location, user number, or what you are doing.|07")
 	w("")
-	w("|03  What is kept|07")
-	w("|07  The hub keeps room messages as history for callers who join later, and")
-	w("|07  private messages just as long; a ViSiON/3 hub keeps 7 days. Anyone with")
-	w("|07  the hub's address can read room history: treat a room as public.")
+	title := "What is kept"
+	if net.NetworkName != "" {
+		title += " on " + v3netClip(centralPreviewHandle(net.NetworkName), 40)
+	}
+	w("|03  " + title + "|07")
+	p := net.History
+	if p.Days > 0 && p.JoinLines > 0 && p.MaxLines >= p.JoinLines {
+		w(fmt.Sprintf("|07  The hub keeps room and private messages for %d days.", p.Days))
+		w(fmt.Sprintf("|07  Subscribed boards can read up to %d room lines per request.", p.MaxLines))
+		w(fmt.Sprintf("|07  Joining replays up to %d lines. Private messages never replay.", p.JoinLines))
+	} else {
+		w("|07  The hub has not reported its retention or replay limits.")
+		w("|07  Room history may be public. The hub can store private messages.")
+		w("|07  Private messages are never replayed by ViSiON/3.")
+	}
 	w("")
 	w("|03  Who moderates|07")
 	w("|07  Your SysOp decides whether this board takes part and can turn chat off")
@@ -133,7 +146,27 @@ func chatConsentNoticeText(handle, board string, width int) string {
 // next and err are as v3netPromptLine returns them.
 func chatConsentNotice(c *cmdCtx) (agreed bool, next string, err error) {
 	e, s, terminal, outputMode := c.e, c.s, c.terminal, c.outputMode
-	terminalio.WriteProcessedBytes(terminal, []byte(chatConsentNoticeText(c.currentUser.Handle, chatNoticeBoard(e), c.termWidth)), outputMode)
+	var nets []ChatLeafInfo
+	if e.ChatLeaves != nil {
+		nets = e.ChatLeaves.ActiveChatLeaves()
+	}
+	if len(nets) == 0 {
+		nets = []ChatLeafInfo{{}}
+	}
+	// Consent is board-wide. One page covers identical policies, but callers
+	// must see every differing policy before the single consent prompt.
+	if !slices.ContainsFunc(nets, func(n ChatLeafInfo) bool { return n.History != nets[0].History }) {
+		nets = []ChatLeafInfo{{History: nets[0].History}}
+	}
+	for i, n := range nets {
+		terminalio.WriteProcessedBytes(terminal, []byte(chatConsentNoticeText(c.currentUser.Handle, chatNoticeBoard(e), c.termWidth, n)), outputMode)
+		if i+1 < len(nets) {
+			line, next, err := v3netPromptLine(s, terminal, outputMode, "|07  Enter for next network, Q to cancel: ")
+			if err != nil || line != "" {
+				return false, next, err
+			}
+		}
+	}
 	line, next, err := v3netPromptLine(s, terminal, outputMode, "|07  Take part in network chat? |08(|07Y|08/|07N|08)|07: ")
 	if err != nil {
 		return false, next, err

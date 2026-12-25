@@ -16,6 +16,9 @@ import (
 func TestChatSession_JoinPostAndHistory(t *testing.T) {
 	ts, _, _ := newTestHub(t, true)
 	aliceLeaf := subscribedLeaf(t, ts, "alicebbs")
+	if policy := aliceLeaf.ChatHistoryPolicy(); policy.Days != 7 || policy.JoinLines != 50 || policy.MaxLines != 200 {
+		t.Fatalf("unexpected hub chat policy: %+v", policy)
+	}
 	bobLeaf := subscribedLeaf(t, ts, "bobbbs")
 	events := watchEvents(t, subscribedLeaf(t, ts, "observer"))
 
@@ -695,7 +698,7 @@ func TestChatSession_OwnPostNotEchoedOverSSE(t *testing.T) {
 }
 
 // TestChatSession_Ping covers the round-trip measurement behind the chat
-// header's Lag field (#660): one GET of the hub's public room list, timed.
+// header's Lag field (#660): one GET of the hub's signed room list, timed.
 func TestChatSession_Ping(t *testing.T) {
 	ts, _, _ := newTestHub(t, true)
 	sess := subscribedLeaf(t, ts, "alicebbs").NewChatSession("alice")
@@ -835,5 +838,38 @@ func TestChatSession_SameHandleOnTwoNodes(t *testing.T) {
 	}
 	if leave := awaitChat(t, bob, chat.TypeLeave); leave.Leave.Handle != "sysop" {
 		t.Errorf("bob saw leave %+v, want sysop", leave.Leave)
+	}
+}
+
+// TestChatPolicyIgnoresUnsignedDiscovery ensures the public feature lookup
+// cannot change the retention promise made in a signed subscription reply.
+func TestChatPolicyIgnoresUnsignedDiscovery(t *testing.T) {
+	ts := signedHub(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v3net/v1/testnet/info":
+			_, _ = w.Write([]byte(`{"chat_history":{"days":1,"join_lines":5,"max_lines":10}}`))
+		case "/v3net/v1/subscribe":
+			_, _ = w.Write([]byte(`{"ok":true,"status":"active","chat_history":{"days":13,"join_lines":25,"max_lines":95}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	l, _ := setupLeaf(t, ts.URL, &mockJAMWriter{})
+	offerChat(l)
+	ctx := context.Background()
+	if err := l.fetchHubFeatures(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if p := l.ChatHistoryPolicy(); p != (protocol.ChatHistoryPolicy{}) {
+		t.Fatalf("discovery supplied a consent policy: %+v", p)
+	}
+	if err := l.subscribe(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.fetchHubFeatures(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if p := l.ChatHistoryPolicy(); p != (protocol.ChatHistoryPolicy{Days: 13, JoinLines: 25, MaxLines: 95}) {
+		t.Fatalf("lost verified policy: %+v", p)
 	}
 }
