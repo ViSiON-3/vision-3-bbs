@@ -977,7 +977,7 @@ func sessionHandler(s ssh.Session) {
 		}
 
 		if logonAnnounced {
-			menuExecutor.AnnounceLogoff(bbsSession, authenticatedUser)
+			menuExecutor.AnnounceLogoff(userMgr, bbsSession, authenticatedUser)
 		}
 		// V3Net Central: the caller's session has ended. Only a session
 		// whose logon completed is announced (the same test as the local
@@ -1704,7 +1704,7 @@ func sessionHandler(s ssh.Session) {
 	}
 	bbsSession.SetToastsReady(true)
 	if currentMenuName != "LOGOFF" {
-		menuExecutor.AnnounceLogon(bbsSession, authenticatedUser)
+		menuExecutor.AnnounceLogon(userMgr, bbsSession, authenticatedUser)
 		logonAnnounced = true
 	}
 

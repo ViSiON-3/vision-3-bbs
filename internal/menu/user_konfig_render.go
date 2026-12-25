@@ -405,80 +405,52 @@ func (st *konfigState) readChoice(prompt, keys string) (byte, error) {
 	}
 }
 
-// File-column box width, borders included. The box is centred on the
-// screen (boxAt).
-const colBoxWidth = 36
+// switchBoxWidth is the width of a box of switches, borders included. The box
+// is centred on the screen (boxAt).
+const switchBoxWidth = 36
 
-// editFileColumns opens a box of switches, one per file-listing column.
-// Each switch is saved as it is flipped.
-func editFileColumns(st *konfigState) error {
+// konfigSwitch is one row of a switchBox.
+type konfigSwitch struct {
+	key   byte // hotkey, upper case
+	label string
+	on    func(st *konfigState) bool
+	flip  func(st *konfigState) // switches it and saves
+}
+
+// switchBox opens a box of switches over the form. Arrows and Enter, or a
+// switch's own key, flip one; each is saved as it is flipped. Esc closes it.
+func (st *konfigState) switchBox(title, hint string, switches []konfigSwitch) error {
 	st.redraw = true
 	sel := 0
-	inner := colBoxWidth - 2
-	colBoxTop, colBoxLeft := st.boxAt(colBoxWidth, len(fileColumns)+4)
+	inner := switchBoxWidth - 2
+	top, left := st.boxAt(switchBoxWidth, len(switches)+4)
 
 	line := func(row int, s string) string {
-		return moveTo(row, colBoxLeft) + pc(9) + "│" + s + pc(9) + "│"
+		return moveTo(row, left) + pc(9) + "│" + s + pc(9) + "│"
 	}
-	str := st.c.e.Strings()
 	cell := func(i int) string {
-		fc := fileColumns[i]
-		u := st.user()
-		on := fileColumnsAllDefault(u) || *fc.get(u)
-		v := st.onOffValue(on)
-		label := st.fit(fc.label(str), 14)
+		sw := switches[i]
+		v := st.onOffValue(sw.on(st))
+		label := st.fit(sw.label, 14)
 		if i == sel {
-			return st.barStyle() + st.fit(fmt.Sprintf(" [%c] %s%s", fc.key, label, v.text), inner) + konfigReset
+			return st.barStyle() + st.fit(fmt.Sprintf(" [%c] %s%s", sw.key, label, v.text), inner) + konfigReset
 		}
-		return pc(8) + " [" + pc(15) + string(fc.key) + pc(8) + "] " + pc(7) +
-			label + toneColor(v.tone) + st.fit(v.text, inner-20) + konfigReset
+		return pc(8) + " [" + pc(15) + string(sw.key) + pc(8) + "] " + pc(7) +
+			label + toneColor(v.tone) + st.fit(v.text, inner-19) + konfigReset
 	}
-	drawItem := func(i int) error {
-		return st.raw(line(colBoxTop+1+i, cell(i)))
-	}
-	title := " " + st.clip(str.KonfigColumnsTitle, inner-3, "..") + " "
+	title = " " + st.clip(title, inner-3, "..") + " "
 	rule := strings.Repeat("─", inner-st.cells(title)-1)
 	var b strings.Builder
-	b.WriteString(moveTo(colBoxTop, colBoxLeft) + pc(9) + "┌─" + pc(15) + title + pc(9) + rule + "┐")
-	for i := range fileColumns {
-		b.WriteString(line(colBoxTop+1+i, cell(i)))
+	b.WriteString(moveTo(top, left) + pc(9) + "┌─" + pc(15) + title + pc(9) + rule + "┐")
+	for i := range switches {
+		b.WriteString(line(top+1+i, cell(i)))
 	}
-	hintRow := colBoxTop + 1 + len(fileColumns)
+	hintRow := top + 1 + len(switches)
 	b.WriteString(line(hintRow, konfigReset+strings.Repeat(" ", inner)))
-	b.WriteString(line(hintRow+1, pc(8)+st.fit(" "+str.KonfigColumnsHint, inner)))
-	b.WriteString(moveTo(hintRow+2, colBoxLeft) + pc(9) + "└" + strings.Repeat("─", inner) + "┘" + konfigReset)
+	b.WriteString(line(hintRow+1, pc(8)+st.fit(" "+hint, inner)))
+	b.WriteString(moveTo(hintRow+2, left) + pc(9) + "└" + strings.Repeat("─", inner) + "┘" + konfigReset)
 	if err := st.raw(b.String()); err != nil {
 		return err
-	}
-
-	flip := func(i int) {
-		u := st.user()
-		old := u.FileListColumns
-		all := fileColumnsAllDefault(u)
-		shown := make([]bool, len(fileColumns))
-		count := 0
-		for j, fc := range fileColumns {
-			shown[j] = all || *fc.get(u)
-			if j == i {
-				shown[j] = !shown[j]
-			}
-			if shown[j] {
-				count++
-			}
-		}
-		if count == 0 {
-			st.status = str.KonfigColumnsKeepOne
-			return
-		}
-		if st.commit(str.KonfigFileColumnsLabel,
-			func(u *user.User) {
-				for j, fc := range fileColumns {
-					*fc.get(u) = shown[j]
-				}
-			},
-			func(u *user.User) { u.FileListColumns = old }) {
-			st.status = fmt.Sprintf(st.c.e.Strings().KonfigColumnSaved, fileColumns[i].label(str), st.onOffValue(shown[i]).text)
-		}
 	}
 
 	for {
@@ -491,32 +463,78 @@ func editFileColumns(st *konfigState) error {
 		case editor.KeyEsc, 'q', 'Q':
 			return nil
 		case editor.KeyArrowUp:
-			sel = (sel + len(fileColumns) - 1) % len(fileColumns)
+			sel = (sel + len(switches) - 1) % len(switches)
 		case editor.KeyArrowDown:
-			sel = (sel + 1) % len(fileColumns)
+			sel = (sel + 1) % len(switches)
 		case editor.KeyEnter, ' ':
-			flip(sel)
+			switches[sel].flip(st)
 		default:
 			if key > 0 && key < 128 {
 				k := strings.ToUpper(string(rune(key)))
-				for i, fc := range fileColumns {
-					if string(fc.key) == k {
+				for i, sw := range switches {
+					if string(sw.key) == k {
 						sel = i
-						flip(i)
+						sw.flip(st)
 					}
 				}
 			}
 		}
-		// A flip can change every row (leaving the all-default state turns
-		// each column on explicitly), so repaint them all.
-		for i := range fileColumns {
-			if err := drawItem(i); err != nil {
+		// One flip can change several rows (the first file column turned
+		// off leaves the all-default state), so repaint them all.
+		for i := range switches {
+			if err := st.raw(line(top+1+i, cell(i))); err != nil {
 				return err
 			}
 		}
 		if err := st.renderStatus(); err != nil {
 			return err
 		}
+	}
+}
+
+// editFileColumns opens a box of switches, one per file-listing column.
+func editFileColumns(st *konfigState) error {
+	str := st.c.e.Strings()
+	switches := make([]konfigSwitch, len(fileColumns))
+	for i, fc := range fileColumns {
+		switches[i] = konfigSwitch{
+			key: fc.key, label: fc.label(str),
+			on:   func(st *konfigState) bool { return fileColumnsAllDefault(st.user()) || *fc.get(st.user()) },
+			flip: func(st *konfigState) { flipFileColumn(st, i) },
+		}
+	}
+	return st.switchBox(str.KonfigColumnsTitle, str.KonfigColumnsHint, switches)
+}
+
+// flipFileColumn shows or hides file-listing column i, keeping at least one.
+func flipFileColumn(st *konfigState, i int) {
+	str := st.c.e.Strings()
+	u := st.user()
+	old := u.FileListColumns
+	all := fileColumnsAllDefault(u)
+	shown := make([]bool, len(fileColumns))
+	count := 0
+	for j, fc := range fileColumns {
+		shown[j] = all || *fc.get(u)
+		if j == i {
+			shown[j] = !shown[j]
+		}
+		if shown[j] {
+			count++
+		}
+	}
+	if count == 0 {
+		st.status = str.KonfigColumnsKeepOne
+		return
+	}
+	if st.commit(str.KonfigFileColumnsLabel,
+		func(u *user.User) {
+			for j, fc := range fileColumns {
+				*fc.get(u) = shown[j]
+			}
+		},
+		func(u *user.User) { u.FileListColumns = old }) {
+		st.status = fmt.Sprintf(str.KonfigColumnSaved, fileColumns[i].label(str), st.onOffValue(shown[i]).text)
 	}
 }
 

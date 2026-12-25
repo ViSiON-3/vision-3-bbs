@@ -137,6 +137,7 @@ func runKonfigCapture(t *testing.T, um *user.UserMgr, u *user.User, keys string,
 	})
 	e := &MenuExecutor{}
 	e.SetStrings(strs)
+	e.SetServerConfig(config.ServerConfig{ToastLogons: true, ToastLogoffs: true, ToastPosts: true}) // shows Announcements
 	c := &cmdCtx{
 		e:           e,
 		s:           sess,
@@ -206,6 +207,7 @@ func TestKonfigTextComesFromStrings(t *testing.T) {
 		"jpassword\rNEWPASS\rOTHER\rq",
 		"jpassword\rNEWPASS\rNEWPASS\rq", // password changed
 		"lnq"+keyEsc+"q",                 // column box: a switch, then leave
+		"wloq"+keyEsc+"q",                // announcements box: two switches, then leave
 		"lnsdlueq"+keyEsc+"q",            // try to switch every column off
 	)
 
@@ -253,7 +255,7 @@ func TestKonfigTextComesFromStrings(t *testing.T) {
 // string is read by the form, so none sits in the string editor doing nothing.
 func TestKonfigStringFieldsAreUsed(t *testing.T) {
 	var src strings.Builder
-	for _, f := range []string{"user_konfig.go", "user_konfig_render.go", "user_konfig_theme.go"} {
+	for _, f := range []string{"user_konfig.go", "user_konfig_render.go", "user_konfig_theme.go", "user_konfig_toasts.go"} {
 		data, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)

@@ -58,6 +58,15 @@ type StringsConfig struct {
 	KonfigCustomPromptHelp    string `json:"konfigCustomPromptHelp"`
 	KonfigCustomPromptPreview string `json:"konfigCustomPromptPreview"`
 
+	// The announcement toasts a caller sees, in Konfig (#1081).
+	KonfigToastsLabel   string `json:"konfigToastsLabel"`
+	KonfigToastsHelp    string `json:"konfigToastsHelp"`
+	KonfigToastsTitle   string `json:"konfigToastsTitle"`
+	KonfigToastsHint    string `json:"konfigToastsHint"`
+	KonfigToastsLogons  string `json:"konfigToastsLogons"`
+	KonfigToastsLogoffs string `json:"konfigToastsLogoffs"`
+	KonfigToastsPosts   string `json:"konfigToastsPosts"`
+
 	KonfigTwitListLabel string `json:"konfigTwitListLabel"`
 	KonfigTwitListHelp  string `json:"konfigTwitListHelp"`
 	TwitNamePrompt      string `json:"twitNamePrompt"`

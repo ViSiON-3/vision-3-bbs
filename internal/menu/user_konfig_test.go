@@ -153,7 +153,7 @@ func TestKonfigSectionLayout(t *testing.T) {
 		keys  string
 	}{
 		{{str.KonfigSectionTerminal, "ABCD"}, {str.KonfigSectionAppearance, "VUT"}, {str.KonfigSectionFiles, "KLS"}},
-		{{str.KonfigSectionMessages, "EFMNP"}, {str.KonfigSectionPersonal, "GHIJOR"}},
+		{{str.KonfigSectionMessages, "EFMNP"}, {str.KonfigSectionPersonal, "GHIJORW"}},
 	}
 	for c := range cols {
 		if len(cols[c]) != len(want[c]) {
@@ -206,9 +206,10 @@ func TestKonfigLayoutFitsMinimumHeight(t *testing.T) {
 // centred on it and clear of the rule, on the smallest screen and larger.
 func TestKonfigFitsTheCallersScreen(t *testing.T) {
 	boxes := map[string][2]int{ // width, height
-		"file columns": {colBoxWidth, len(fileColumns) + 4},
-		"colours":      {colorBoxWidth, user.ColorSlots + 6},
-		"themes":       {themeBoxWidth, konfigFormRows},
+		"file columns":  {switchBoxWidth, len(fileColumns) + 4},
+		"announcements": {switchBoxWidth, len(toastKinds) + 4},
+		"colours":       {colorBoxWidth, user.ColorSlots + 6},
+		"themes":        {themeBoxWidth, konfigFormRows},
 	}
 	for _, size := range [][2]int{{80, 24}, {132, 50}, {80, 60}} {
 		st := &konfigState{c: &cmdCtx{termWidth: size[0], termHeight: size[1]}}

@@ -499,8 +499,15 @@ the poster's handle or the name the post carries. A post or reply saved in the m
 area: local, echomail such as Fidonet or fsxNet, QWK network or V3Net. Private
 mail, netmail and anonymous posts are not, and neither are messages that arrive
 by import (an FTN toss, a QWK or V3Net poll), QWK reply uploads, `helper post` or
-scripts. Callers have no switch of their own, as with logons; set the switch to
-`N` to turn announcements off for everyone.
+scripts.
+
+Callers can turn logon, logoff and post announcements off for themselves, each
+on its own, under **Announcements** in
+[User Konfig](users/user-management.md#what-callers-can-change-themselves). They
+are on until the caller turns them off. The item lists only the kinds the board
+sends, and is hidden when there are none or the caller is below
+`toastAnnounceLevel`. Node pages always arrive, and network activity alerts have
+their own choices. Set a switch to `N` to turn that kind off for everyone.
 
 A post here in a V3Net area reaches each caller once: callers on this board get
 this toast, and callers on other boards get the network's

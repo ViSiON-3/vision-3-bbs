@@ -22,8 +22,8 @@ var embeddedOverrides []byte
 // overridesJSON is a variable so tests can swap the data in.
 var overridesJSON = embeddedOverrides
 
-// override patches one network, matched by zone. Only non-empty fields are
-// applied, so an entry can correct a single value and leave the rest alone.
+// override patches one network, matched by zone. Omitted fields keep
+// their upstream values.
 type override struct {
 	Zone   int    `json:"zone"`
 	Name   string `json:"name"`   // the network this zone is, for readability; not applied
@@ -37,11 +37,11 @@ type override struct {
 	EcholistURL string `json:"echolist_url,omitempty"`
 	NodelistURL string `json:"nodelist_url,omitempty"`
 	// FileEchoListURL has no counterpart in the ini, so every value is here.
-	FileEchoListURL string `json:"fileecho_list_url,omitempty"`
-	PackURL         string `json:"pack_url,omitempty"`
-	InfoURL         string `json:"info_url,omitempty"`
-	HubAddress      string `json:"hub_address,omitempty"`
-	HubHostname     string `json:"hub_hostname,omitempty"`
+	FileEchoListURL string  `json:"fileecho_list_url,omitempty"`
+	PackURL         string  `json:"pack_url,omitempty"`
+	InfoURL         *string `json:"info_url,omitempty"` // An explicit empty string clears a dead link.
+	HubAddress      string  `json:"hub_address,omitempty"`
+	HubHostname     string  `json:"hub_hostname,omitempty"`
 }
 
 // applyOverrides patches the parsed networks and reports what it changed, so a
@@ -74,6 +74,10 @@ func applyOverrides(networks []Network) ([]Network, []string, error) {
 			applied = append(applied, fmt.Sprintf("zone %d (%s): removed", n.Zone, n.Name))
 			continue
 		}
+		if o.InfoURL != nil {
+			n.InfoURL = *o.InfoURL
+			applied = append(applied, fmt.Sprintf("zone %d (%s): info_url = %q", n.Zone, n.Name, n.InfoURL))
+		}
 		for _, f := range []struct {
 			name string
 			val  string
@@ -84,7 +88,6 @@ func applyOverrides(networks []Network) ([]Network, []string, error) {
 			{"fileecho_list_url", o.FileEchoListURL, &n.FileEchoListURL},
 			{"hub_address", o.HubAddress, &n.HubAddress},
 			{"pack_url", o.PackURL, &n.PackURL},
-			{"info_url", o.InfoURL, &n.InfoURL},
 			{"hub_hostname", o.HubHostname, &n.HubHostname},
 		} {
 			if f.val == "" {

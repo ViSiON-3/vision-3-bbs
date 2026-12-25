@@ -39,6 +39,7 @@ func (u *User) Clone() *User {
 		v := *u.MorePrompts
 		c.MorePrompts = &v
 	}
+	c.ToastChoices = maps.Clone(u.ToastChoices)
 	c.ColorCodes = slices.Clone(u.ColorCodes)
 	c.CentralLastCallsSince = cloneTime(u.CentralLastCallsSince)
 	c.DeletedAt = cloneTime(u.DeletedAt)
