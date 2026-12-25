@@ -67,3 +67,10 @@ func TestSupportsKind(t *testing.T) {
 		t.Error("a no-hook key should take neither kind")
 	}
 }
+
+// TestEmptyDoorStatisticsAreLiteral keeps editor previews consistent with DOORMENU.
+func TestEmptyDoorStatisticsAreLiteral(t *testing.T) {
+	if Supported("doorMenuNoStats") {
+		t.Error("empty statistics text must not launch a hook")
+	}
+}

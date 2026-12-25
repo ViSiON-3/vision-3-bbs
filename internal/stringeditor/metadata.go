@@ -559,12 +559,6 @@ func stringCatalog() []StringEntry {
 		{Label: "Door Menu: Empty", Key: "doorMenuEmpty", Description: "Shown when the generated door menu has no accessible entries"},
 		{Label: "Door Menu: Denied", Key: "doorMenuDenied", Description: "Shown when the generated menu or a direct category cannot be accessed"},
 		{Label: "Door Menu: Other", Key: "doorMenuOther", Description: "Name of the generated menu's uncategorized group"},
-		{Label: "Door Menu: Most Played", Key: "doorMenuMostPlayed", Description: "Heading of the most launched doors (DOORMENU:@MOSTPLAYED)"},
-		{Label: "Door Menu: Recent", Key: "doorMenuRecent", Description: "Heading of the doors launched last on the board (DOORMENU:@RECENT)"},
-		{Label: "Door Menu: My Recent", Key: "doorMenuMyRecent", Description: "Heading of the doors the caller launched last (DOORMENU:@MYRECENT)"},
-		{Label: "Door Menu: Longest", Key: "doorMenuLongest", Description: "Heading of the doors with the most play time (DOORMENU:@LONGEST)"},
-		{Label: "Door Menu: No Stats", Key: "doorMenuNoStats", Description: "Shown when a statistics door menu has nothing to list"},
-		{Label: "Door Menu: Never Played", Key: "doorMenuNeverPlayed", Description: "Last played (^LP) for a door nobody has launched"},
 
 		// User Konfig (K) form (V3)
 		{Label: "Konfig: Title", Key: "konfigTitle", Description: "Title drawn when the menu set has no KONFIG.ANS. Plain text, no colour codes"},
@@ -830,5 +824,13 @@ func stringCatalog() []StringEntry {
 		{Label: "Konfig: Announcements: Logons", Key: "konfigToastsLogons", Description: "Switch for logon announcements. Plain text; 14 characters fit"},
 		{Label: "Konfig: Announcements: Logoffs", Key: "konfigToastsLogoffs", Description: "Switch for logoff announcements. Plain text; 14 characters fit"},
 		{Label: "Konfig: Announcements: Posts", Key: "konfigToastsPosts", Description: "Switch for post announcements. Plain text; 14 characters fit"},
+
+		// Generated door statistics menus
+		{Label: "Door Menu: Most Played", Key: "doorMenuMostPlayed", Description: "Heading of the most launched doors (DOORMENU:@MOSTPLAYED)"},
+		{Label: "Door Menu: Recent", Key: "doorMenuRecent", Description: "Heading of the doors launched last on the board (DOORMENU:@RECENT)"},
+		{Label: "Door Menu: My Recent", Key: "doorMenuMyRecent", Description: "Heading of the doors the caller launched last (DOORMENU:@MYRECENT)"},
+		{Label: "Door Menu: Longest", Key: "doorMenuLongest", Description: "Heading of the doors with the most play time (DOORMENU:@LONGEST)"},
+		{Label: "Door Menu: No Stats", Key: "doorMenuNoStats", Description: "Shown when a statistics door menu has nothing to list"},
+		{Label: "Door Menu: Never Played", Key: "doorMenuNeverPlayed", Description: "Last played (^LP) for a door nobody has launched"},
 	}
 }

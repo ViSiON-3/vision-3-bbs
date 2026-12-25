@@ -103,6 +103,9 @@ func TestLegacyKeysStillLegacy(t *testing.T) {
 // TestCatalogNumbersAreStable checks that entry numbering is dense and 1-based,
 // which is what makes "string 199" mean the same string regardless of filtering.
 func TestCatalogNumbersAreStable(t *testing.T) {
+	if got := StringEntries()[437].Key; got != "konfigTitle" {
+		t.Errorf("string 438 changed from konfigTitle to %q", got)
+	}
 	seen := map[string]bool{}
 	for i, e := range StringEntries() {
 		if e.Number != i+1 {

@@ -141,6 +141,7 @@ var NoHookKeys = map[string]bool{
 	"doorMenuRecent":            true,
 	"doorMenuMyRecent":          true,
 	"doorMenuLongest":           true,
+	"doorMenuNoStats":           true,
 	"doorMenuNeverPlayed":       true,
 	"doorRemoteConnectFailed":   true,
 	"doorRemoteConnecting":      true,
