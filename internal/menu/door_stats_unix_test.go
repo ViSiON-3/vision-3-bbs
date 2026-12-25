@@ -3,6 +3,7 @@
 package menu
 
 import (
+	"errors"
 	"net"
 	"reflect"
 	"testing"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/config"
 	"github.com/ViSiON-3/vision-3-bbs/internal/doorstats"
+	"github.com/ViSiON-3/vision-3-bbs/internal/editor"
 	"golang.org/x/term"
 )
 
@@ -153,6 +155,33 @@ func TestRefusedRemoteDoorDoesNotCount(t *testing.T) {
 			got, err := ctx.Executor.doorStats().Doors()
 			if err != nil || len(got) != 0 {
 				t.Fatalf("failed dial recorded: %v, %v", got, err)
+			}
+		})
+	}
+}
+
+// TestDoorIdleCountsOnlyStartedProcesses distinguishes identical logoff errors
+// from a game that ran and a failed launch whose cleanup outlasted the timer.
+func TestDoorIdleCountsOnlyStartedProcesses(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		door config.DoorConfig
+		want int
+	}{
+		{"idle in game", config.DoorConfig{Commands: []string{"/bin/sh", "-c", "cat >/dev/null"}}, 1},
+		{"idle after failed start", config.DoorConfig{Commands: []string{"/nonexistent/door"}, CleanupCommand: "/bin/sh", CleanupArgs: []string{"-c", "sleep 1"}}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doorcovIsolateTemp(t)
+			s := newDoorcovSession()
+			ctx := idleDoorCtx(t, s, tc.door)
+			ctx.Executor.SetDoorRegistry(map[string]config.DoorConfig{ctx.DoorName: tc.door})
+			if err := doorcovExec(t, s, runCallerDoor, ctx); !errors.Is(err, editor.ErrIdleTimeout) {
+				t.Fatalf("expected idle timeout, got %v", err)
+			}
+			got, err := ctx.Executor.doorStats().Doors()
+			if err != nil || len(got) != tc.want {
+				t.Fatalf("recorded %+v, %v, want %d played doors", got, err, tc.want)
 			}
 		})
 	}
