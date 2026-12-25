@@ -15,22 +15,37 @@ import (
 // old news.
 const announceTTL = 60 * time.Second
 
-// AnnounceLogon tells other online callers that u has logged on (#206).
-func (e *MenuExecutor) AnnounceLogon(sess *session.BbsSession, u *user.User) {
-	format := e.Strings().ToastLogon
-	if sess == nil || u == nil || format == "" || !e.GetServerConfig().ToastLogons {
-		return
+// toastKindSent reports whether the board sends announcements of kind: its
+// switch is on and it has wording.
+func (e *MenuExecutor) toastKindSent(kind user.ToastKind) bool {
+	cfg, str := e.GetServerConfig(), e.Strings()
+	switch kind {
+	case user.ToastLogon:
+		return cfg.ToastLogons && str.ToastLogon != ""
+	case user.ToastLogoff:
+		return cfg.ToastLogoffs && str.ToastLogoff != ""
+	case user.ToastPost:
+		return cfg.ToastPosts && str.ToastPost != ""
 	}
-	e.announce(sess, u, fmt.Sprintf(e.Strings().ToastLogon, threadEscapePipes(u.Handle), sess.NodeID), nil)
+	return false
 }
 
-// AnnounceLogoff tells other online callers that u has logged off (#206).
-func (e *MenuExecutor) AnnounceLogoff(sess *session.BbsSession, u *user.User) {
-	format := e.Strings().ToastLogoff
-	if sess == nil || u == nil || format == "" || !e.GetServerConfig().ToastLogoffs {
+// AnnounceLogon tells other online callers that u has logged on (#206). Who
+// has turned these off is read from um.
+func (e *MenuExecutor) AnnounceLogon(um *user.UserMgr, sess *session.BbsSession, u *user.User) {
+	if sess == nil || u == nil || !e.toastKindSent(user.ToastLogon) {
 		return
 	}
-	e.announce(sess, u, fmt.Sprintf(e.Strings().ToastLogoff, threadEscapePipes(u.Handle), sess.NodeID), nil)
+	e.announce(um, sess, u, user.ToastLogon, fmt.Sprintf(e.Strings().ToastLogon, threadEscapePipes(u.Handle), sess.NodeID), nil)
+}
+
+// AnnounceLogoff tells other online callers that u has logged off (#206), as
+// AnnounceLogon does.
+func (e *MenuExecutor) AnnounceLogoff(um *user.UserMgr, sess *session.BbsSession, u *user.User) {
+	if sess == nil || u == nil || !e.toastKindSent(user.ToastLogoff) {
+		return
+	}
+	e.announce(um, sess, u, user.ToastLogoff, fmt.Sprintf(e.Strings().ToastLogoff, threadEscapePipes(u.Handle), sess.NodeID), nil)
 }
 
 // AnnouncePost tells the other online callers who may read area that u has
@@ -51,8 +66,7 @@ func (e *MenuExecutor) AnnounceLogoff(sess *session.BbsSession, u *user.User) {
 // record when um is given, and their own connection), and their Twit List
 // must hide neither the poster's handle nor the post's author.
 func (e *MenuExecutor) AnnouncePost(um *user.UserMgr, sess *session.BbsSession, u *user.User, area *message.MessageArea, author string, private, anonymous bool) {
-	format := e.Strings().ToastPost
-	if sess == nil || u == nil || area == nil || format == "" || !e.GetServerConfig().ToastPosts {
+	if sess == nil || u == nil || area == nil || !e.toastKindSent(user.ToastPost) {
 		return
 	}
 	if private || anonymous || isNetmailArea(area) || composeRecipientKindFor(area) == recipientPrivate {
@@ -62,8 +76,8 @@ func (e *MenuExecutor) AnnouncePost(um *user.UserMgr, sess *session.BbsSession, 
 	if author == "" {
 		author = u.Handle
 	}
-	msg := fmt.Sprintf(format, threadEscapePipes(author), threadEscapePipes(alertAreaName(area)))
-	e.announce(sess, u, msg, func(viewer *session.BbsSession, vu *user.User) bool {
+	msg := fmt.Sprintf(e.Strings().ToastPost, threadEscapePipes(author), threadEscapePipes(alertAreaName(area)))
+	e.announce(um, sess, u, user.ToastPost, msg, func(viewer *session.BbsSession, vu *user.User) bool {
 		acct := vu
 		if um != nil {
 			stored, ok := um.GetUserByID(vu.ID)
@@ -83,11 +97,12 @@ func (e *MenuExecutor) AnnouncePost(um *user.UserMgr, sess *session.BbsSession, 
 	})
 }
 
-// announce sends msg to every other caller allowed to see it, and, when
-// allow is given, for whom it also says yes. An invisible caller is never
+// announce sends msg, an announcement of kind, to every other caller allowed
+// to see it who has not turned that kind off, and, when allow is given, for
+// whom it also says yes. An invisible caller is never
 // announced, and sessions still logging in are skipped: they were not here
 // for the news. These are live only and never queued for login.
-func (e *MenuExecutor) announce(from *session.BbsSession, u *user.User, msg string, allow func(viewer *session.BbsSession, vu *user.User) bool) {
+func (e *MenuExecutor) announce(um *user.UserMgr, from *session.BbsSession, u *user.User, kind user.ToastKind, msg string, allow func(viewer *session.BbsSession, vu *user.User) bool) {
 	if e.SessionRegistry == nil {
 		return
 	}
@@ -108,9 +123,24 @@ func (e *MenuExecutor) announce(from *session.BbsSession, u *user.User, msg stri
 		if viewerLevel, _, ok := sess.ToastViewer(); !ok || viewerLevel < level {
 			continue
 		}
+		if !wantsToast(um, viewer, kind) {
+			continue
+		}
 		if allow != nil && !allow(sess, viewer) {
 			continue
 		}
 		sess.AddExpiringPage(msg, announceTTL)
 	}
+}
+
+// wantsToast reports whether viewer sees announcements of kind. It reads the
+// stored record, so a change in Konfig reaches the caller's other sessions,
+// whose own copies of the record are older.
+func wantsToast(um *user.UserMgr, viewer *user.User, kind user.ToastKind) bool {
+	if um != nil {
+		if stored, ok := um.GetUserByID(viewer.ID); ok {
+			return stored.WantsToast(kind)
+		}
+	}
+	return viewer.WantsToast(kind)
 }

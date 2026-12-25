@@ -1175,6 +1175,27 @@
   "konfigTitleQuit": [
     "|08[|15Q|08] |07Quit"
   ],
+  "konfigToastsHelp": [
+    "Which announcements you see while online. Pages always reach you."
+  ],
+  "konfigToastsHint": [
+    "Enter switches   Esc when done"
+  ],
+  "konfigToastsLabel": [
+    "Announcements"
+  ],
+  "konfigToastsLogoffs": [
+    "Logoffs"
+  ],
+  "konfigToastsLogons": [
+    "Logons"
+  ],
+  "konfigToastsPosts": [
+    "New Posts"
+  ],
+  "konfigToastsTitle": [
+    "Announcements"
+  ],
   "konfigTwitListHelp": [
     "Hide messages from selected authors."
   ],

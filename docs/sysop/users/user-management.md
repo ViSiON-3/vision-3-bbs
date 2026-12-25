@@ -37,6 +37,7 @@ The stock main menu's `K` key opens the User Konfig editor (`RUN:USERCONFIG`). I
 | Password | `passwordHash` (current password required) |
 | Listing Mode, File Columns | `fileListingMode`, `file_list_columns` |
 | More Prompts | `morePrompts`: whether long output pauses a screen at a time |
+| Announcements | `toastChoices`: which of the board's logon, logoff and post [announcements](users/login-sequence.md#toasts) the caller sees (`logon`, `logoff`, `post`; one that is missing was never chosen, and is on). Lists only the kinds the board sends; hidden when it sends none, or the caller is below `toastAnnounceLevel` |
 | Colours | `colorCodes`: the caller's own colour for each of `\|C1`–`\|C7`, picked in a box with a sample of each and **R** to go back to the default |
 | Theme | `theme`: the theme the caller sees after login, picked from the themes installed under `menus/`; blank is the board's. Choosing one redraws Konfig in it straight away; the board's own is marked `(default)`. Shown unless the sysop turned caller choice off (see [Callers' own themes](configuration/configuration.md#callers-own-themes)) |
 

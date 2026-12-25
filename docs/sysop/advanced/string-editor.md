@@ -248,8 +248,8 @@ The user settings form (**K** on the main menu, `RUN:USERCONFIG`) takes all
 of its text from `strings.json`: the title drawn when the menu set has no
 `KONFIG.ANS`, the key legend (blank by default, since the stock `KONFIG.ANS` shows how to quit; set `konfigLegend` if yours doesn't), the five section titles, each setting's name and
 help line, the values (`(default)`, `(not set)`, On/Off, `Auto (…)`), the
-status and error messages, the password prompts, the file-columns box, and the
-colours box (`konfigColor*`, with `konfigColorSlotNames` naming the seven
+status and error messages, the password prompts, the file-columns box, the
+announcements box (`konfigToasts*`), and the colours box (`konfigColor*`, with `konfigColorSlotNames` naming the seven
 [caller colours](#caller-colours-c1--c7) in order).
 They are the `konfig*` keys, listed under **Konfig:** in the editor, so the
 form can be reworded or translated like any other prompt. Names, titles and
