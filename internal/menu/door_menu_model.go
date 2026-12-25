@@ -13,13 +13,13 @@ type doorMenuEntry struct {
 	door                    config.DoorConfig
 }
 
-// buildDoorMenuEntries is shared by both input modes. Unknown category names
+// doorMenuGroups returns the doors the caller may see, by category. Unknown category names
 // join Other; known but inaccessible categories never leak through Other.
 // allows evaluates an ACS string for the caller. A door is listed when it is
 // not hidden and passes doorRulesPass, the rule the DOOR handler applies at
 // launch (doorAllowed); a category's own rules only decide whether the
 // category, and so its doors, appear in this menu.
-func buildDoorMenuEntries(doors map[string]config.DoorConfig, cfg config.ServerConfig, category string, level int, allows func(string) bool, otherName string) []doorMenuEntry {
+func doorMenuGroups(doors map[string]config.DoorConfig, cfg config.ServerConfig, level int, allows func(string) bool) map[string][]doorMenuEntry {
 	cats := map[string]config.DoorCategory{}
 	for _, cat := range cfg.DoorCategories {
 		cats[cat.Code] = cat
@@ -39,6 +39,17 @@ func buildDoorMenuEntries(doors map[string]config.DoorConfig, cfg config.ServerC
 		}
 		groups[group] = append(groups[group], doorMenuEntry{code: code, name: d.Name, description: d.Description, door: d})
 	}
+	return groups
+}
+
+// buildDoorMenuEntries is shared by both input modes: the categories, or the
+// doors of one category or of a board without any.
+func buildDoorMenuEntries(doors map[string]config.DoorConfig, cfg config.ServerConfig, category string, level int, allows func(string) bool, otherName string) []doorMenuEntry {
+	cats := map[string]config.DoorCategory{}
+	for _, cat := range cfg.DoorCategories {
+		cats[cat.Code] = cat
+	}
+	groups := doorMenuGroups(doors, cfg, level, allows)
 	var entries []doorMenuEntry
 	if len(cats) > 0 && category == "" {
 		for code, cat := range cats {

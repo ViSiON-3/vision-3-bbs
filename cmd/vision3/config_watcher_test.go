@@ -10,6 +10,7 @@ import (
 	"github.com/ViSiON-3/vision-3-bbs/internal/atomicfile"
 	"github.com/ViSiON-3/vision-3-bbs/internal/conference"
 	"github.com/ViSiON-3/vision-3-bbs/internal/config"
+	"github.com/ViSiON-3/vision-3-bbs/internal/doorstats"
 	"github.com/ViSiON-3/vision-3-bbs/internal/menu"
 	"github.com/ViSiON-3/vision-3-bbs/internal/scheduler"
 )
@@ -489,5 +490,63 @@ func TestWatcherStatErrorDoesNotCountAsRemoval(t *testing.T) {
 	}
 	if !cw.changed(path, true) {
 		t.Error("actual removal not reported after stat failure")
+	}
+}
+
+// TestConcurrentDoorReloadsKeepConfiguredTotals stalls the old read while a
+// newer file is ready. Applying the old result last would bring GONE back.
+func TestConcurrentDoorReloadsKeepConfiguredTotals(t *testing.T) {
+	dir := t.TempDir()
+	e := &menu.MenuExecutor{}
+	e.SetServerConfig(config.ServerConfig{DataDir: dir})
+	st := doorstats.Open(dir)
+	for _, code := range []string{"KEEP", "GONE"} {
+		if err := st.Record(doorstats.Launch{Door: code, UserID: 1, Start: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(data string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, "doors.json"), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`[{"code":"KEEP","name":"Old"},{"code":"GONE"}]`)
+	cw := &ConfigWatcher{rootConfigPath: dir, menuExecutor: e}
+	loaded, release, oldDone := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(oldDone)
+		cw.reloadDoorsFrom(func(path string) (map[string]config.DoorConfig, error) {
+			snapshot, err := config.LoadDoors(path)
+			close(loaded)
+			<-release
+			return snapshot, err
+		})
+	}()
+	<-loaded
+	var resume sync.Once
+	unblock := func() { resume.Do(func() { close(release); <-oldDone }) }
+	defer unblock()
+	write(`[{"code":"KEEP","name":"New"}]`)
+	started, newDone := make(chan struct{}), make(chan struct{})
+	go func() {
+		close(started)
+		cw.reloadDoors()
+		close(newDone)
+	}()
+	<-started
+	select {
+	case <-newDone:
+		t.Error("newer reload overtook the older snapshot")
+	case <-time.After(100 * time.Millisecond):
+	}
+	unblock()
+	<-newDone
+	if got := e.DoorRegistry(); len(got) != 1 || got["KEEP"].Name != "New" {
+		t.Fatalf("stale registry: %+v", got)
+	}
+	got, err := st.Doors()
+	if err != nil || len(got) != 1 || got["KEEP"].Launches != 1 {
+		t.Fatalf("after reload: %+v, %v", got, err)
 	}
 }

@@ -61,6 +61,10 @@ type DoorCtx struct {
 	// nil for every other door.
 	Menu []scripting.MenuItem
 
+	// Only the runner knows when setup succeeded and cleanup begins.
+	startedAt time.Time
+	playTime  time.Duration
+
 	// watch decides when the BBS must end the door. Set by executeDoor.
 	watch *doorWatch
 	// enterTrailer says the session's last reader took the CR of an Enter

@@ -824,5 +824,13 @@ func stringCatalog() []StringEntry {
 		{Label: "Konfig: Announcements: Logons", Key: "konfigToastsLogons", Description: "Switch for logon announcements. Plain text; 14 characters fit"},
 		{Label: "Konfig: Announcements: Logoffs", Key: "konfigToastsLogoffs", Description: "Switch for logoff announcements. Plain text; 14 characters fit"},
 		{Label: "Konfig: Announcements: Posts", Key: "konfigToastsPosts", Description: "Switch for post announcements. Plain text; 14 characters fit"},
+
+		// Generated door statistics menus
+		{Label: "Door Menu: Most Played", Key: "doorMenuMostPlayed", Description: "Heading of the most launched doors (DOORMENU:@MOSTPLAYED)"},
+		{Label: "Door Menu: Recent", Key: "doorMenuRecent", Description: "Heading of the doors launched last on the board (DOORMENU:@RECENT)"},
+		{Label: "Door Menu: My Recent", Key: "doorMenuMyRecent", Description: "Heading of the doors the caller launched last (DOORMENU:@MYRECENT)"},
+		{Label: "Door Menu: Longest", Key: "doorMenuLongest", Description: "Heading of the doors with the most play time (DOORMENU:@LONGEST)"},
+		{Label: "Door Menu: No Stats", Key: "doorMenuNoStats", Description: "Shown when a statistics door menu has nothing to list"},
+		{Label: "Door Menu: Never Played", Key: "doorMenuNeverPlayed", Description: "Last played (^LP) for a door nobody has launched"},
 	}
 }

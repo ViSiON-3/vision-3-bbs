@@ -127,6 +127,7 @@ type ServerConfig struct {
 	DoorMenuMode        string `json:"doorMenuMode,omitempty"`
 	DoorMenuSort        string `json:"doorMenuSort,omitempty"`
 	DoorMenuColumns     int    `json:"doorMenuColumns,omitempty"`
+	DoorMenuStatsLimit  int    `json:"doorMenuStatsLimit,omitempty"` // 0 is DefaultDoorMenuStatsLimit
 	LegacySSHAlgorithms bool   `json:"legacySSHAlgorithms"`
 	AllowNewUsers       bool   `json:"allowNewUsers"`
 

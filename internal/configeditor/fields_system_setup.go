@@ -139,6 +139,14 @@ func sysFieldsDefaults(cfg *config.ServerConfig) []fieldDef {
 			cfg.DoorMenuColumns = n
 			return nil
 		}, LookupItems: doorColumnItems(false)},
+		fieldDef{Label: "Door Stats Max", Help: "Doors listed by the most played, recent and longest door menus (1-100)", Type: ftInteger, Col: 3, Row: row + 3, Width: 3, Min: 1, Max: config.MaxDoorMenuStatsLimit, Get: func() string { return strconv.Itoa(cfg.DoorMenuStatsLimitOrDefault()) }, Set: func(v string) error {
+			n, err := strconv.Atoi(v)
+			if err != nil {
+				return err
+			}
+			cfg.DoorMenuStatsLimit = n
+			return nil
+		}},
 	)
 	return fields
 }

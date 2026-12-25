@@ -293,11 +293,17 @@ var StringFallbacks = map[string]string{
 	"cfgFileColumnsSaved":  "\r\n|10Column preferences saved.|07\r\n",
 
 	// Door access control
-	"doorMenuEmpty":    "|08No doors available.|07\r\n",
-	"doorMenuDenied":   "|14This door menu is not available.|07\r\n",
-	"doorMenuOther":    "Other",
-	"doorAccessDenied": "\r\n|14Access denied to door: |11%s|07\r\n",
-	"doorBusyFormat":   "\r\n|14Door is currently in use: |11%s|07\r\n",
+	"doorMenuEmpty":       "|08No doors available.|07\r\n",
+	"doorMenuDenied":      "|14This door menu is not available.|07\r\n",
+	"doorMenuOther":       "Other",
+	"doorMenuMostPlayed":  "Most Played",
+	"doorMenuRecent":      "Recently Played",
+	"doorMenuMyRecent":    "Your Recent Doors",
+	"doorMenuLongest":     "Most Time Played",
+	"doorMenuNoStats":     "|08No doors played yet.|07\r\n",
+	"doorMenuNeverPlayed": "Never",
+	"doorAccessDenied":    "\r\n|14Access denied to door: |11%s|07\r\n",
+	"doorBusyFormat":      "\r\n|14Door is currently in use: |11%s|07\r\n",
 
 	// Remote (rlogin) door notices. Without defaults an upgraded
 	// strings.json would connect and disconnect in total silence, leaving

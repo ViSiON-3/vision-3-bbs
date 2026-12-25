@@ -39,6 +39,22 @@ func (c *ServerConfig) DoorMenuColumnsFor(category string) int {
 	return max(1, n)
 }
 
+// The number of doors in the menus generated from launch statistics.
+const (
+	DefaultDoorMenuStatsLimit = 10
+	MaxDoorMenuStatsLimit     = 100
+)
+
+func validDoorMenuStatsLimit(n int) bool { return n >= 0 && n <= MaxDoorMenuStatsLimit }
+
+// DoorMenuStatsLimitOrDefault returns how many doors a statistics menu lists.
+func (c *ServerConfig) DoorMenuStatsLimitOrDefault() int {
+	if c.DoorMenuStatsLimit == 0 {
+		return DefaultDoorMenuStatsLimit
+	}
+	return c.DoorMenuStatsLimit
+}
+
 // ValidDoorMenuSort reports whether s names a supported ordering; empty inherits the default.
 func ValidDoorMenuSort(s string) bool {
 	switch s {
@@ -58,6 +74,9 @@ func (c *ServerConfig) ValidateDoorMenu() error {
 	}
 	if !validDoorMenuColumns(c.DoorMenuColumns) {
 		return fmt.Errorf("doorMenuColumns must be 1 to %d", MaxDoorMenuColumns)
+	}
+	if !validDoorMenuStatsLimit(c.DoorMenuStatsLimit) {
+		return fmt.Errorf("doorMenuStatsLimit must be 1 to %d", MaxDoorMenuStatsLimit)
 	}
 	seen := map[string]bool{}
 	for i := range c.DoorCategories {
@@ -99,6 +118,10 @@ func (c *ServerConfig) SanitizeDoorMenu() {
 	if !validDoorMenuColumns(c.DoorMenuColumns) {
 		slog.Warn("invalid doorMenuColumns; using 1", "value", c.DoorMenuColumns, "max", MaxDoorMenuColumns)
 		c.DoorMenuColumns = 0
+	}
+	if !validDoorMenuStatsLimit(c.DoorMenuStatsLimit) {
+		slog.Warn("invalid doorMenuStatsLimit; using the default", "value", c.DoorMenuStatsLimit, "default", DefaultDoorMenuStatsLimit, "max", MaxDoorMenuStatsLimit)
+		c.DoorMenuStatsLimit = 0
 	}
 	seen := map[string]bool{}
 	kept := make([]DoorCategory, 0, len(c.DoorCategories))

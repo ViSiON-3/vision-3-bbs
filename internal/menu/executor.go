@@ -53,6 +53,8 @@ type cmdCtx struct {
 	outputMode       ansi.OutputMode
 	termWidth        int
 	termHeight       int
+	// loginItem says the login sequence runs the command, not the caller.
+	loginItem bool
 }
 
 // RunnableFunc is the signature of a built-in command that a menu reaches with
@@ -117,11 +119,12 @@ type MenuExecutor struct {
 	// watcher's reload, a session), and unserialised, a rebuild that read
 	// the old half could store its result last. Readers take no lock: they
 	// load themeCfg.
-	themeMu   sync.Mutex
-	serverCfg atomic.Pointer[config.ServerConfig]
-	doorReg   atomic.Pointer[map[string]config.DoorConfig]
-	loginSeq  atomic.Pointer[[]config.LoginItem]
-	protocols atomic.Pointer[[]transfer.ProtocolConfig]
+	themeMu     sync.Mutex
+	serverCfg   atomic.Pointer[config.ServerConfig]
+	doorStatsMu sync.Mutex // serializes registry replacement, pruning and launch recording across caller views
+	doorReg     atomic.Pointer[map[string]config.DoorConfig]
+	loginSeq    atomic.Pointer[[]config.LoginItem]
+	protocols   atomic.Pointer[[]transfer.ProtocolConfig]
 
 	// slotDefaults is the board's default for each caller colour slot, as
 	// pipe codes, rebuilt with the theme and strings
@@ -251,6 +254,8 @@ func (e *MenuExecutor) SetDoorRegistry(doors map[string]config.DoorConfig) {
 	for k, v := range doors {
 		cloned[k] = v
 	}
+	e.doorStatsMu.Lock()
+	defer e.doorStatsMu.Unlock()
 	e.doorReg.Store(&cloned)
 }
 

@@ -38,7 +38,8 @@ func (e *MenuExecutor) executeCommandAction(action string, s ssh.Session, termin
 		parts := strings.SplitN(strings.TrimPrefix(action, "RUN:"), " ", 2)
 		runTarget := strings.ToUpper(parts[0])
 		if strings.HasPrefix(runTarget, "DOORMENU:") {
-			parts = []string{"DOORMENU", strings.TrimPrefix(runTarget, "DOORMENU:")}
+			// Keep what follows a space: DOORMENU:@RECENT 5.
+			parts = []string{"DOORMENU", strings.Join(append([]string{strings.TrimPrefix(runTarget, "DOORMENU:")}, parts[1:]...), " ")}
 			runTarget = "DOORMENU"
 		}
 		var runArgs string

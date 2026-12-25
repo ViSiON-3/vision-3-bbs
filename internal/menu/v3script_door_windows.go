@@ -102,7 +102,9 @@ func executeV3ScriptDoor(ctx *DoorCtx) error {
 	slog.Info("starting V3 script",
 		"node", ctx.NodeNumber, "door", ctx.DoorName, "script", ctx.Config.Script)
 
+	stopTiming := ctx.startPlay()
 	runErr := eng.Run(cfg.Script)
+	stopTiming()
 	// An answer counts only from a script that ran to its end. Taken here,
 	// before a disconnect is folded into a nil return below, so a script cut
 	// off after answering does not have that answer acted on.

@@ -318,6 +318,7 @@ func watchDoorProcess(ctx *DoorCtx, p *os.Process) (stop func()) {
 	if ctx.watch == nil || p == nil {
 		return func() {}
 	}
+	stopTiming := ctx.startPlay()
 	exited := make(chan struct{})
 	grace := doorHangupGrace
 	go func() {
@@ -333,6 +334,7 @@ func watchDoorProcess(ctx *DoorCtx, p *os.Process) (stop func()) {
 	var once sync.Once
 	return func() {
 		once.Do(func() {
+			stopTiming()
 			ctx.watch.freeze()
 			close(exited)
 		})

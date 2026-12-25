@@ -470,7 +470,7 @@ func runOpenDoor(c *cmdCtx, args string) (*user.User, string, error) {
 		ctx.User.CreatedAt = currentUser.CreatedAt
 
 		handOffSessionIH(s)
-		cmdErr := executeDoor(ctx)
+		cmdErr := runCallerDoor(ctx)
 		_ = getSessionIH(s)
 
 		// The BBS ended the door because the caller went idle, ran out of

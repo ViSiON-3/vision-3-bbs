@@ -100,7 +100,9 @@ func executeSyncJSDoor(ctx *DoorCtx) error {
 	slog.Info("starting Synchronet JS door",
 		"node", ctx.NodeNumber, "door", ctx.DoorName, "script", ctx.Config.Script)
 
+	stopTiming := ctx.startPlay()
 	runErr := eng.Run(cfg.Script)
+	stopTiming()
 
 	// Run the js.on_exit handlers while session input is still live. Closing
 	// the read interrupt first would make the input copier see EOF and cancel

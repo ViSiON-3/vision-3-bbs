@@ -96,7 +96,11 @@ func registerPlaceholderRunnables(registry map[string]RunnableFunc) { // Use loc
 		// Doors read directly from ssh.Session; reset shared InputHandler first
 		// so it does not race and steal door/menu keystrokes.
 		handOffSessionIH(s)
-		cmdErr := executeDoor(ctx)
+		run := runCallerDoor
+		if c.loginItem {
+			run = executeDoor
+		}
+		cmdErr := run(ctx)
 		_ = getSessionIH(s)
 
 		// The BBS ended the door because the caller went idle, ran out of
