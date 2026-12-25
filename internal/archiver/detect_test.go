@@ -1,8 +1,11 @@
 package archiver
 
 import (
+	"bytes"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -112,5 +115,51 @@ func TestDetectFileNotRegular(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("DetectFile blocked opening a FIFO")
+	}
+}
+
+// A typo in a hand-edited archivers.json must not make every file check read
+// (and allocate) that far: a signature past MaxMagicOffset is ignored, and
+// one at the limit still works.
+func TestDetectFileMagicOffsetLimit(t *testing.T) {
+	for _, tt := range []struct {
+		offset int
+		want   bool
+	}{
+		{MaxMagicOffset, true},
+		{MaxMagicOffset + 1, false},
+	} {
+		cfg := Config{Archivers: []Archiver{
+			{ID: "far", Extension: ".far", Magic: "464152", MagicOffset: tt.offset, Enabled: true},
+		}}
+		path := filepath.Join(t.TempDir(), "file.bin")
+		if err := os.WriteFile(path, append(make([]byte, tt.offset), "FAR"...), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok, err := cfg.DetectFile(path); err != nil || ok != tt.want {
+			t.Errorf("offset %d: got %v, %v; want %v", tt.offset, ok, err, tt.want)
+		}
+	}
+}
+
+// The sysop is told which archiver's signature is ignored, and only that one.
+func TestLoadConfigWarnsOfMagicOffset(t *testing.T) {
+	dir := t.TempDir()
+	data := `{"archivers": [
+		{"id": "good", "extension": ".goo", "magic": "41", "magicOffset": 4096, "enabled": true},
+		{"id": "typo", "extension": ".typ", "magic": "42", "magicOffset": 20000000, "enabled": true}
+	]}`
+	if err := os.WriteFile(filepath.Join(dir, "archivers.json"), []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var logged bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	defer slog.SetDefault(old)
+	if _, err := LoadConfig(dir); err != nil {
+		t.Fatal(err)
+	}
+	if got := logged.String(); !strings.Contains(got, "archiver=typo") || strings.Contains(got, "archiver=good") {
+		t.Errorf("warnings = %q", got)
 	}
 }

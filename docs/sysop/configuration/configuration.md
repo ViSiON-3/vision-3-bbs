@@ -995,7 +995,7 @@ If `archivers.json` is missing, built-in defaults are used (ZIP native via Go st
 - `extension` - Primary file extension including the dot (e.g., ".zip")
 - `extensions` - Additional file extensions for this format (e.g., `[".lzh"]` for LHA)
 - `magic` - Hex-encoded magic bytes for format detection, at `magicOffset` (e.g., "504B0304" for ZIP). The file viewer (**V** in file listings), upload processing (ZipLab) and `helper files import` / `reextract-diz` identify an archive by the signatures of the enabled archivers first and by extension only when none matches, so a ZIP named `NODELIST.Z75` is handled as a ZIP and an LHA file named `NODELIST.L75` as LHA. Invalid hex is ignored.
-- `magicOffset` - The byte in the file where `magic` starts; 0 (the default) for most formats. LHA's signature is the `-lh` of its method ID at offset 2.
+- `magicOffset` - The byte in the file where `magic` starts; 0 (the default) for most formats. LHA's signature is the `-lh` of its method ID at offset 2. The highest allowed is 4096; a signature with a higher or negative offset is ignored, with a warning in the log, and the format is then identified by extension only.
 - `native` - When `true`, Go's built-in `archive/zip` stdlib is used for core operations and external commands are ignored for basic pack/unpack. Currently only ZIP supports native mode.
 - `enabled` - Controls whether this archiver is active. Disabled archivers are skipped during detection and processing.
 - `pack` - Command to create an archive. Placeholders: `{ARCHIVE}`, `{FILES}`, `{WORKDIR}`
