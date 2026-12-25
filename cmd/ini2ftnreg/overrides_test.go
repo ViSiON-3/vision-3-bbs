@@ -2,13 +2,14 @@ package main
 
 import (
 	"encoding/json"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
 )
 
 // TestOverridesApplyToParsedNetworks covers the mechanism itself: only
-// non-empty fields are written, so an entry can correct one value and leave
+// specified fields are written, so an entry can correct one value and leave
 // the rest of the upstream record alone.
 func TestOverridesApplyToParsedNetworks(t *testing.T) {
 	networks := []Network{
@@ -73,6 +74,12 @@ func TestEveryOverrideMatchesAShippedNetwork(t *testing.T) {
 	zones := make(map[int]Network, len(shipped))
 	for _, n := range shipped {
 		zones[n.Zone] = n
+		if n.InfoURL != "" {
+			u, err := url.Parse(n.InfoURL)
+			if err != nil || u.Scheme == "" || u.Hostname() == "" {
+				t.Errorf("zone %d (%s) has malformed info_url %q", n.Zone, n.Name, n.InfoURL)
+			}
+		}
 	}
 
 	for _, o := range overrides {
@@ -95,6 +102,9 @@ func TestEveryOverrideMatchesAShippedNetwork(t *testing.T) {
 		if o.Reason == "" {
 			t.Errorf("override for zone %d (%s) has no reason recorded", o.Zone, n.Name)
 		}
+		if o.InfoURL != nil && n.InfoURL != *o.InfoURL {
+			t.Errorf("zone %d (%s) info_url: registry has %q, override says %q", o.Zone, n.Name, n.InfoURL, *o.InfoURL)
+		}
 		// The shipped registry is generated with these applied, so each value
 		// must already be present in it. A mismatch means registry.json was
 		// hand-edited and the next regeneration would undo the edit. Every
@@ -110,7 +120,6 @@ func TestEveryOverrideMatchesAShippedNetwork(t *testing.T) {
 			{"nodelist_url", o.NodelistURL, n.NodelistURL},
 			{"fileecho_list_url", o.FileEchoListURL, n.FileEchoListURL},
 			{"pack_url", o.PackURL, n.PackURL},
-			{"info_url", o.InfoURL, n.InfoURL},
 			{"hub_address", o.HubAddress, n.HubAddress},
 			{"hub_hostname", o.HubHostname, n.HubHostname},
 		} {
@@ -141,5 +150,20 @@ func TestOverrideRemovesNetwork(t *testing.T) {
 	}
 	if len(applied) != 1 {
 		t.Errorf("removal should be logged, got %v", applied)
+	}
+}
+
+func TestEmptyInfoURLClearsDeadLinkWhileOmittedURLSurvives(t *testing.T) {
+	overridesJSON = []byte(`[{"zone":454,"info_url":""},{"zone":39,"echolist_url":"areas.na"}]`)
+	t.Cleanup(resetOverrides)
+	got, _, err := applyOverrides([]Network{
+		{Zone: 454, InfoURL: "https://dead.example.org"},
+		{Zone: 39, InfoURL: "https://live.example.org"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[0].InfoURL != "" || got[1].InfoURL != "https://live.example.org" {
+		t.Fatalf("unexpected info URLs after regeneration: %+v", got)
 	}
 }

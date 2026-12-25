@@ -42,8 +42,8 @@
   {
     "zone": 39,
     "name": "AmigaNet",
-    "reason": "init-fidonet.ini has no nodelist field at all, so every nodelist_url is curated here; without an entry, regenerating drops it.",
-    "nodelist_url": "https://amiganet.fidoweb.net/amylist.zip"
+    "reason": "Both web downloads on amiganet.fidoweb.net are unreachable. Keep the hub filename and omit the optional nodelist lookup.",
+    "echolist_url": "AmigaNetEchomailAreas.na"
   },
   {
     "zone": 40,
@@ -64,10 +64,35 @@
     "nodelist_url": "https://www.dreamlandbbs.org/wp-content/uploads/2020/04/dorenet.zip"
   },
   {
+    "zone": 256,
+    "name": "DevNet",
+    "reason": "Upstream appends a QWK note to the website address.",
+    "info_url": "http://www.digitaldistortionbbs.com"
+  },
+  {
+    "zone": 316,
+    "name": "Whisper",
+    "reason": "The cr1mson.org page and pack return 404. Phoenix BBS mirrors the pack with wenmbone.na and a 2025 nodelist.",
+    "info_url": "",
+    "pack_url": "https://phoenix.bnbbbs.net/files/fidonet/infopack/whispnet.zip"
+  },
+  {
     "zone": 432,
     "name": "VKRadio",
     "reason": "init-fidonet.ini has no nodelist field at all, so every nodelist_url is curated here; without an entry, regenerating drops it.",
     "nodelist_url": "https://vkradio.com/vkradio.zip"
+  },
+  {
+    "zone": 440,
+    "name": "MusicNet",
+    "reason": "Upstream appends a QWK note to the website address.",
+    "info_url": "http://www.digitaldistortionbbs.com"
+  },
+  {
+    "zone": 454,
+    "name": "iLink",
+    "reason": "The techware.dynip.com information page is unreachable.",
+    "info_url": ""
   },
   {
     "zone": 618,
@@ -78,14 +103,16 @@
   {
     "zone": 911,
     "name": "Zer0net",
-    "reason": "init-fidonet.ini has no nodelist field at all, so every nodelist_url is curated here; without an entry, regenerating drops it.",
-    "nodelist_url": "https://jackphla.sh/files/zeronet/ZER0NET.ZIP"
+    "reason": "The zer0net.org website is unreachable. The network pack still supplies the nodelist.",
+    "nodelist_url": "https://jackphla.sh/files/zeronet/ZER0NET.ZIP",
+    "info_url": ""
   },
   {
     "zone": 954,
     "name": "HobbyNet",
-    "reason": "init-fidonet.ini has no nodelist field at all, so every nodelist_url is curated here; without an entry, regenerating drops it.",
-    "nodelist_url": "https://hobbynet.hobbyline.com/docs/HobbyNet.zip"
+    "reason": "The server requires mixed case for the pack containing both lists. The uppercase filename returns 404.",
+    "nodelist_url": "https://hobbynet.hobbyline.com/docs/HobbyNet.zip",
+    "pack_url": "https://hobbynet.hobbyline.com/docs/HobbyNet.zip"
   },
   {
     "zone": 1337,
