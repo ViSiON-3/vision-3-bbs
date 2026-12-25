@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ViSiON-3/vision-3-bbs/internal/archiver"
 	"github.com/ViSiON-3/vision-3-bbs/internal/uitext"
 )
 
@@ -161,7 +162,7 @@ func (m *Model) fieldsArchiver() []fieldDef {
 			Set: func(val string) error { a.Magic = val; return nil },
 		},
 		{
-			Label: "Magic Offset", Help: "Byte where the signature starts (0 for most; 2 for LHA)", Type: ftInteger, Col: 3, Row: 5, Width: 4, Min: 0, Max: 4096,
+			Label: "Magic Offset", Help: "Byte where the signature starts (0 for most; 2 for LHA)", Type: ftInteger, Col: 3, Row: 5, Width: 4, Min: 0, Max: archiver.MaxMagicOffset,
 			Get: func() string { return strconv.Itoa(a.MagicOffset) },
 			Set: func(val string) error {
 				n, err := strconv.Atoi(val)

@@ -20,6 +20,11 @@ import (
 	"strings"
 )
 
+// MaxMagicOffset is the furthest into a file an archiver's Magic may start.
+// DetectFile reads every file it checks up to the furthest signature, so
+// this bounds that read whatever archivers.json says.
+const MaxMagicOffset = 4096
+
 // Archiver defines how to handle a specific archive format.
 // Each archiver specifies detection (extension + optional magic bytes),
 // and commands for pack/unpack/test/view/comment operations.
@@ -46,7 +51,8 @@ type Archiver struct {
 	Magic string `json:"magic,omitempty"`
 
 	// MagicOffset is where in the file Magic sits: 0 for most formats, 2
-	// for LHA, whose "-lh" method ID follows a two-byte header.
+	// for LHA, whose "-lh" method ID follows a two-byte header. A signature
+	// whose offset is negative or past MaxMagicOffset is ignored.
 	MagicOffset int `json:"magicOffset,omitempty"`
 
 	// Native means this format is handled by Go's stdlib (currently only ZIP).
@@ -288,6 +294,13 @@ func LoadConfig(configPath string) (Config, error) {
 		return DefaultConfig(), nil
 	}
 
+	for _, a := range cfg.Archivers {
+		if a.Enabled && a.Magic != "" && !validMagicOffset(a.MagicOffset) {
+			slog.Warn("archiver magicOffset out of range; its signature is ignored",
+				"path", filePath, "archiver", a.ID, "magicOffset", a.MagicOffset, "max", MaxMagicOffset)
+		}
+	}
+
 	slog.Info("loaded archiver definitions", "count", len(cfg.Archivers), "path", filePath)
 	return cfg, nil
 }
@@ -356,19 +369,24 @@ func (c *Config) IsSupported(filename string) bool {
 	return ok
 }
 
+// validMagicOffset reports whether DetectFile looks for a signature at offset.
+func validMagicOffset(offset int) bool {
+	return offset >= 0 && offset <= MaxMagicOffset
+}
+
 // DetectFile identifies an enabled archive by its configured magic, at its
 // MagicOffset, falling back to its extension when no signature matches. It
 // reads only as far as the furthest valid signature ends; detection does not
-// validate the archive. Invalid hex signatures and negative offsets are
-// ignored. File open/read errors are returned without extension fallback so
-// callers can distinguish inaccessible files from unknowns. A file that
-// isn't a regular file (a FIFO, a device, a directory) is never opened and
-// is not an archive, whatever its name.
+// validate the archive. Invalid hex signatures and offsets that are negative
+// or past MaxMagicOffset are ignored. File open/read errors are returned
+// without extension fallback so callers can distinguish inaccessible files
+// from unknowns. A file that isn't a regular file (a FIFO, a device, a
+// directory) is never opened and is not an archive, whatever its name.
 func (c *Config) DetectFile(path string) (Archiver, bool, error) {
 	signatures := make([][]byte, len(c.Archivers))
 	maxSize := 0
 	for i, a := range c.Archivers {
-		if !a.Enabled || a.MagicOffset < 0 {
+		if !a.Enabled || !validMagicOffset(a.MagicOffset) {
 			continue
 		}
 		signature, err := hex.DecodeString(a.Magic)
