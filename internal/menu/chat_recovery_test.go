@@ -125,7 +125,7 @@ func TestChatJoinFallbackHeaderShowsLocal(t *testing.T) {
 }
 
 // A /join the service refuses leaves the caller in the room they were in:
-// they are rejoined to it, later posts still go to it, and the header keeps
+// later posts still go to it without a rollback join, and the header keeps
 // naming it.
 func TestChatJoinFailureKeepsCurrentRoom(t *testing.T) {
 	env := newMenuEnv(t)
@@ -149,39 +149,32 @@ func TestChatJoinFailureKeepsCurrentRoom(t *testing.T) {
 		t.Errorf("header = %q, want it still to name #lobby", h)
 	}
 	svc := net.chatted()[0]
-	chatcovEqual(t, "joins", svc.log("join"), []string{"lobby", "vault", "lobby"})
-	chatcovEqual(t, "leaves", svc.log("leave"), []string{"lobby", "lobby"})
+	chatcovEqual(t, "joins", svc.log("join"), []string{"lobby", "vault"})
+	chatcovEqual(t, "leaves", svc.log("leave"), []string{"lobby"})
 	chatcovEqual(t, "posts", svc.log("post"), []string{"lobby: still here"})
 }
 
-// If going back to the old room fails too, the caller is told, and chat stays
-// addressed to the old room rather than the one that was refused.
-func TestChatJoinFailureRejoinFails(t *testing.T) {
+func TestChatJoinCooldownDoesNotLeaveLobby(t *testing.T) {
 	env := newMenuEnv(t)
 	net := chatcovFakeNet(env)
 	net.events = nil
 	joins := 0
-	net.joinErr = func(string) error {
+	net.joinErr = func(room string) error {
 		joins++
-		// The initial join works; the /join and the rejoin of lobby fail;
-		// the next /join works again.
-		if joins == 2 || joins == 3 {
-			return errors.New("hub gone")
+		if joins > 1 && room != "den" {
+			return errors.New("one join every 2 seconds")
 		}
 		return nil
 	}
-
-	r := chatcovChat(env, env.caller, "\r\r/join vault\rstill here\r/topic lost\r/join den\rhi\r/q\r")
-	if !chatcovHas(r, "Could not join room: hub gone", "Could not rejoin #lobby: hub gone",
-		"You are not in a room. Use /JOIN <room> to join one.", "*** Joined #den") {
-		t.Errorf("failed rejoin not reported, or no-room state not shown:\n%s", chatcovText(r))
+	r := chatcovChat(env, env.caller, "\r\r/join LOBBY\r/join vault\rstill here\r/topic news\r/join den\rhi\r/q\r")
+	if !chatcovHas(r, "Could not join room: one join every 2 seconds", "*** Joined #den") || chatcovHas(r, chatNoRoomMsg) {
+		t.Fatalf("unexpected room switch: %s", chatcovText(r))
 	}
 	svc := net.chatted()[0]
-	// Nothing goes to lobby once the caller has left it, and the next /join
-	// does not try to leave a room they are not in.
-	chatcovEqual(t, "posts", svc.log("post"), []string{"den: hi"})
-	chatcovEqual(t, "topics", svc.log("topic"), nil)
-	chatcovEqual(t, "leaves", svc.log("leave"), []string{"lobby", "den"})
+	chatcovEqual(t, "joins", svc.log("join"), []string{"lobby", "vault", "den"})
+	chatcovEqual(t, "posts", svc.log("post"), []string{"lobby: still here", "den: hi"})
+	chatcovEqual(t, "topics", svc.log("topic"), []string{"lobby: news"})
+	chatcovEqual(t, "leaves", svc.log("leave"), []string{"den"})
 }
 
 // A room name the service would refuse is rejected before the caller leaves
@@ -198,7 +191,7 @@ func TestChatJoinNormalisesRoomName(t *testing.T) {
 	}
 	svc := net.chatted()[0]
 	chatcovEqual(t, "joins", svc.log("join"), []string{"lobby", "back-room"})
-	chatcovEqual(t, "leaves", svc.log("leave"), []string{"lobby", "back-room"})
+	chatcovEqual(t, "leaves", svc.log("leave"), []string{"back-room"})
 	chatcovEqual(t, "posts", svc.log("post"), []string{"back-room: hi"})
 }
 

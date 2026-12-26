@@ -205,15 +205,20 @@ func (r *chatSessionRegistry) dispatch(ev protocol.Event) {
 	}
 }
 
-// notifyReconnect sends a TypeSystem reconnect event to all active sessions.
-func (r *chatSessionRegistry) notifyReconnect() {
+// notifyReconnect tells each session whether its room was restored.
+func (r *chatSessionRegistry) notifyReconnect(refused map[chatMembership]string) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	for s := range r.sessions {
 		s.mu.Lock()
 		if !s.closed {
 			ev := chat.ChatEvent{Type: chat.TypeSystem, Reconnect: true, Text: "reconnected"}
-			if s.currentRoom != "" {
+			if reason, ok := refused[chatMembership{s.currentRoom, s.handle}]; ok {
+				ev = chat.ChatEvent{Type: chat.TypeSystem, Text: reason + ". Use /JOIN to choose a room."}
+				s.currentRoom, s.currentTopic = "", ""
+				s.currentUsers = nil
+				s.recovering = false
+			} else if s.currentRoom != "" {
 				ev.Topic = &chat.ChatTopic{Room: s.currentRoom, Topic: s.currentTopic}
 			}
 			select {
@@ -241,6 +246,9 @@ type ChatSession struct {
 	mu           sync.Mutex
 	closed       bool
 }
+
+// CurrentRoom reports the active room, or an empty string after a refused recovery.
+func (s *ChatSession) CurrentRoom() string { return s.room() }
 
 // room returns the session's current room. Join and Leave change it from
 // user goroutines while the SSE loop dispatches events, so it is read under
@@ -402,7 +410,7 @@ func membersOf(resp protocol.ChatJoinResponse) []chat.ChatUser {
 // Join implements chat.ChatService. It normalizes room, asks the hub to add
 // this handle to it, and on success records it as the current room so hub
 // events for that room are delivered here. It returns the hub's room list and
-// recent history; a non-2xx hub response is reported as an error.
+// recent history. A failed switch preserves the previous membership.
 func (s *ChatSession) Join(room string) ([]chat.RoomInfo, []chat.ChatMessage, error) {
 	if err := s.chatAllowed(); err != nil {
 		return nil, nil, err
@@ -443,12 +451,12 @@ func (s *ChatSession) Join(room string) ([]chat.RoomInfo, []chat.ChatMessage, er
 	// ChatService contract says.
 	respBytes, err := readBody(resp.Body, maxRespBytes)
 	if err != nil {
-		s.undoJoin(room)
+		s.releaseRoom(room)
 		return nil, nil, fmt.Errorf("join chat: %w", err)
 	}
 	var joinResp protocol.ChatJoinResponse
 	if err := json.Unmarshal(respBytes, &joinResp); err != nil {
-		s.undoJoin(room)
+		s.releaseRoom(room)
 		return nil, nil, fmt.Errorf("join chat: %w", err)
 	}
 	// Filtered before this session's lock is taken: the check reads the
@@ -457,14 +465,18 @@ func (s *ChatSession) Join(room string) ([]chat.RoomInfo, []chat.ChatMessage, er
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
-		s.undoJoin(room)
+		s.releaseRoom(room)
 		return nil, nil, fmt.Errorf("join chat: session closed")
 	}
+	oldRoom := s.currentRoom
 	s.currentRoom = room
 	s.currentUsers = users
 	s.currentTopic = roomTopic(joinResp.Rooms, room)
 	s.recovering = false
 	s.mu.Unlock()
+	if oldRoom != "" && oldRoom != room {
+		s.releaseRoom(oldRoom)
+	}
 	joinResp.History = s.leaf.chatAdmitsHistory(room, joinResp.History)
 
 	rooms := make([]chat.RoomInfo, len(joinResp.Rooms))
@@ -483,19 +495,16 @@ func (s *ChatSession) Join(room string) ([]chat.RoomInfo, []chat.ChatMessage, er
 	return rooms, msgs, nil
 }
 
-// undoJoin asks the hub to take this handle out of room after a Join that
-// the hub accepted but whose reply could not be used, unless another session
-// with this handle is in the room. Unlike Leave it leaves currentRoom alone,
-// since the session never switched to room. Best effort: a failure is only
-// logged. The caller holds the registry's membership lock.
-func (s *ChatSession) undoJoin(room string) {
-	if s.leaf.chatSessions.sharesRoom(s, room) {
+// releaseRoom drops an unused membership after switching rooms or failing
+// to read a join reply. The caller holds the registry's membership lock.
+func (s *ChatSession) releaseRoom(room string) {
+	if s.room() == room || s.leaf.chatSessions.isRetired() || s.leaf.chatSessions.sharesRoom(s, room) {
 		return
 	}
 	body, _ := json.Marshal(protocol.ChatLeaveRequest{Room: room, Handle: s.handle})
 	if err := s.leaf.signedPostCtx(context.Background(),
 		fmt.Sprintf("/v3net/v1/%s/chat/rooms/leave", s.leaf.cfg.Network), body); err != nil {
-		slog.Warn("leaf: could not undo a failed chat join", "network", s.leaf.cfg.Network, "room", room, "error", err)
+		slog.Warn("leaf: could not release chat membership", "network", s.leaf.cfg.Network, "room", room, "error", err)
 	}
 }
 
@@ -588,6 +597,10 @@ func (l *Leaf) chatPost(ctx context.Context, action string, body []byte) error {
 	return chatResponseError(resp, "chat "+action)
 }
 
+type chatCapacity string
+
+func (c chatCapacity) Error() string { return string(c) }
+
 type chatCooldown string
 
 func (c chatCooldown) Error() string { return string(c) }
@@ -597,6 +610,7 @@ func chatResponseError(resp *http.Response, operation string) error {
 	var detail struct {
 		Error      string `json:"error"`
 		RetryAfter int    `json:"retry_after"`
+		Code       string `json:"code"`
 	}
 	data, err := readBody(resp.Body, maxRespBytes)
 	if err == nil && json.Unmarshal(data, &detail) == nil && detail.Error != "" {
@@ -606,6 +620,9 @@ func chatResponseError(resp *http.Response, operation string) error {
 			}
 			return r
 		}, protocol.TrimField(detail.Error, 2048))
+		if resp.StatusCode == http.StatusTooManyRequests && detail.Code == "chat_capacity" {
+			return chatCapacity(message)
+		}
 		if resp.StatusCode == http.StatusTooManyRequests && detail.RetryAfter == 2 {
 			return chatCooldown(message)
 		}

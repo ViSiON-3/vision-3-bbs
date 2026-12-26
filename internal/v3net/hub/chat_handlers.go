@@ -119,12 +119,12 @@ func (h *Hub) handleChatJoin(w http.ResponseWriter, r *http.Request, network str
 
 	members, added, refusal := h.chatRooms.Join(network, room, nodeID, req.Handle)
 	if refusal != "" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusTooManyRequests)
 		if refusal == joinCooldown {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusTooManyRequests)
 			_ = json.NewEncoder(w).Encode(map[string]any{"error": refusal, "retry_after": 2})
 		} else {
-			jsonError(w, refusal, http.StatusTooManyRequests)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": refusal, "code": "chat_capacity"})
 		}
 		return
 	}

@@ -549,7 +549,7 @@ func TestSession_FullBufferAndClosedSessionDropEvents(t *testing.T) {
 	if len(alice.events) != cap(alice.events) {
 		t.Errorf("buffered %d events, want a full buffer of %d", len(alice.events), cap(alice.events))
 	}
-	reg.notifyReconnect() // full buffer: must not block either
+	reg.notifyReconnect(nil) // full buffer: must not block either
 
 	// A closed session that is somehow still routed to must not panic.
 	if err := alice.Close(); err != nil {
@@ -557,7 +557,7 @@ func TestSession_FullBufferAndClosedSessionDropEvents(t *testing.T) {
 	}
 	alice.deliver(msg)
 	reg.register(alice)
-	reg.notifyReconnect()
+	reg.notifyReconnect(nil)
 	reg.deregister(alice)
 }
 
@@ -567,7 +567,7 @@ func TestNotifyReconnect_TellsEverySession(t *testing.T) {
 	alice := newRoomSession(l, "alice", "lobby")
 	bob := newRoomSession(l, "bob", "")
 
-	l.chatSessions.notifyReconnect()
+	l.chatSessions.notifyReconnect(nil)
 
 	for _, s := range []*ChatSession{alice, bob} {
 		select {
@@ -898,4 +898,76 @@ func TestChatSessionNamesHubLimits(t *testing.T) {
 	check(s.Post("lobby", long), "room line limit")
 	check(s.SetTopic("lobby", long), "topic limit")
 	check(s.Private("bob", "", long), "private message limit")
+}
+
+func TestChatSwitchReleasesOnlyUnsharedMembership(t *testing.T) {
+	ts, _, _ := newTestHub(t, true)
+	board := subscribedLeaf(t, ts, "boardbbs")
+	first := join(t, board, "alice")
+	second := join(t, board, "alice")
+	if _, _, err := first.Join("other"); err == nil {
+		t.Fatal("expected join cooldown")
+	}
+	if err := first.Post("lobby", "still here"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(2 * time.Second)
+	if _, _, err := first.Join("other"); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Post("lobby", "still shared"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := second.Join("other"); err != nil {
+		t.Fatal(err)
+	}
+	rooms, err := first.Rooms()
+	if err != nil || len(rooms) != 1 || rooms[0].Name != "other" || rooms[0].UserCount != 1 {
+		t.Fatalf("memberships after switch: %+v, %v", rooms, err)
+	}
+}
+
+func TestChatFullRoomDoesNotStopReconnectedStream(t *testing.T) {
+	ts, _, _ := newTestHub(t, true)
+	board := subscribedLeaf(t, ts, "boardbbs")
+	peer := subscribedLeaf(t, ts, "peerbbs")
+	for i := 0; i < 200; i++ {
+		body, _ := json.Marshal(protocol.ChatJoinRequest{Handle: fmt.Sprintf("member%d", i), Room: "full"})
+		if err := peer.signedPostCtx(context.Background(), fmt.Sprintf("/v3net/v1/%s/chat/rooms/join", peer.cfg.Network), body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The hub has already removed the disconnected board's memberships.
+	lost := newRoomSession(board, "alice", "full", "alice")
+	defer lost.Close()
+	healthy := newRoomSession(board, "bob", "lobby")
+	defer healthy.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- board.connectSSE(ctx, true) }()
+	defer func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Error("stream did not stop")
+		}
+	}()
+	ev := awaitChat(t, lost, chat.TypeSystem)
+	if ev.Reconnect || !strings.Contains(ev.Text, "200 members") || lost.CurrentRoom() != "" || len(lost.Users()) != 0 {
+		t.Fatalf("refused membership: %+v room=%q", ev, lost.room())
+	}
+	if !awaitChat(t, healthy, chat.TypeSystem).Reconnect {
+		t.Fatal("unaffected room did not reconnect")
+	}
+	sender := join(t, peer, "carol")
+	if err := sender.Post("lobby", "live"); err != nil {
+		t.Fatal(err)
+	}
+	if ev := awaitChat(t, healthy, chat.TypeMessage); ev.Message == nil || ev.Message.Text != "live" {
+		t.Fatalf("unexpected event: %+v", ev)
+	}
+	if _, _, err := lost.Join("open"); err != nil {
+		t.Fatal(err)
+	}
 }

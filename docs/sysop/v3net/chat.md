@@ -101,7 +101,7 @@ accepts it, and the copy the hub sends back is dropped.
 
 | Command | Description |
 |---------|-------------|
-| `/join <room>` | Leave the current room and join another |
+| `/join <room>` | Switch rooms. A refused network join keeps you in your current room. Joining the current room does nothing. |
 | `/rooms` | List all rooms on the current network with user counts and topics |
 | `/topic <text>` | Set the topic for the current room |
 | `/msg <who> <text>` | Send a private message to someone in the room, named as the user list names them: `bob`, or `bob@Other BBS` for a caller on another board. `bob@<node-id>` reaches a caller elsewhere on the network |
@@ -248,8 +248,10 @@ have joined the room; the hub refuses it otherwise.
 When the event stream disconnects, chat keeps the intended room and blocks
 room posts and topic changes until membership is restored. Each distinct
 handle and room rejoins once, including when a caller has several active
-sessions. A failed recovery reports an error and retries with the event
-stream's backoff; the reconnected notice appears only after recovery succeeds.
+sessions. If the room or network fills up, the affected callers see the
+reason and can use `/join <room>` to try again or choose another room.
+Other rooms and the board's network event stream stay connected.
+Transport failures still retry with the event stream's backoff.
 Leaving a room or closing chat during recovery abandons that session's room
 intent. Other active sessions sharing the membership remain joined.
 
@@ -370,7 +372,8 @@ leaves reject unsigned replies from older hubs. This also affects lag checks.
 A [chat limit](v3net/central.md#chat-limits) refusal names the limit in the
 signed JSON `error` field. A join cooldown also includes `retry_after` in
 seconds. When restoring rooms after a disconnect, the leaf waits out
-that cooldown and retries the join once.
+that cooldown and retries the join once. A capacity refusal carries
+HTTP 429 with `code` set to `chat_capacity`.
 
 The public `/info` response advertises `chat_history.days` (7),
 `join_lines` (50) and `max_lines` (200 per history request). The signed subscription
