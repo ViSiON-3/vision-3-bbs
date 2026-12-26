@@ -893,7 +893,7 @@ func TestChatcovJoinFailureFallsBackToLocal(t *testing.T) {
 	net.joinErr = func(string) error { return errors.New("hub down") }
 
 	r := chatcovChat(env, env.caller, "\rstill here\r/q\r")
-	if r.next != "" || !chatcovHas(r, "*** Joined #lobby", "<Caller> still here") {
+	if r.next != "" || !chatcovHas(r, "*** Joined #lobby", "Network join failed: hub down", "<Caller> still here") {
 		t.Fatalf("fallback chat did not run (next=%q):\n%s", r.next, chatcovText(r))
 	}
 	chatcovEqual(t, "local history", chatcovLocalHistory(env, "lobby"), []string{"Caller: still here"})

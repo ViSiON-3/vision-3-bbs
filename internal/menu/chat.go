@@ -372,8 +372,7 @@ func chatRoomChoice(input string, rooms []chat.RoomInfo) (string, error) {
 // server for the header's Lag field.
 var chatLagInterval = 15 * time.Second
 
-// chatNoRoomMsg is shown when the caller is in no room, after a /JOIN whose
-// fallback rejoin of the previous room also failed.
+// chatNoRoomMsg is shown when recovery could not restore a membership.
 const chatNoRoomMsg = "You are not in a room. Use /JOIN <room> to join one."
 
 // chatContPrefix is the visual continuation-line prefix for word-wrapped messages (8 visible chars).
@@ -680,12 +679,10 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 		showChatLinesLocked(held)
 	}
 
-	// writeChatHistory shows a room's history, each line at the time it was
+	// writeChatHistoryLocked shows a room's history, each line at the time it was
 	// said, then the join notice, where the live room starts, as one redraw
 	// of the region rather than one per line.
-	writeChatHistory := func(room string, history []chat.ChatMessage) {
-		rawMu.Lock()
-		defer rawMu.Unlock()
+	writeChatHistoryLocked := func(room string, history []chat.ChatMessage) {
 		held := scrollback.len()
 		for _, msg := range history {
 			if !msg.IsSystem && hiddenLocked(msg.Handle, msg.Node) {
@@ -719,6 +716,7 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 		return nil, "", nil
 	}
 
+	var fallbackReason string
 	_, history, err := svc.Join(currentRoom)
 	if err != nil && entry == chatEntryNetwork {
 		// Network chat only: no room is no chat, rather than local chat
@@ -730,6 +728,7 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 		return nil, "", nil
 	}
 	if err != nil {
+		fallbackReason = chatText(err.Error())
 		slog.Info("chat join failed, falling back to local chat", "node", nodeNumber, "error", err)
 		svc.Close() //nolint:errcheck
 		dbPath := e.GetServerConfig().DataDir + "/chat.db"
@@ -760,10 +759,11 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 	_, pinging = svc.(chat.Pinger)
 	drawHeaderLocked()
 	drawStatusBarLocked()
+	writeChatHistoryLocked(currentRoom, history)
 	rawMu.Unlock()
-
-	// Show join notice and scrollback history.
-	writeChatHistory(currentRoom, history)
+	if fallbackReason != "" {
+		writeChatLine(fmt.Sprintf(e.Strings().ChatSystemPrefix, "Using local chat. Network join failed: "+fallbackReason))
+	}
 
 	// Draw initial input prompt. chatReadLine will manage it from here on.
 	chatPrompt := fmt.Sprintf("<%s> ", handle)
@@ -788,6 +788,15 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 			return nil
 		},
 	})()
+
+	// A network session can lose its membership while the caller is typing.
+	// Local chat only changes rooms in the input loop.
+	activeRoom := func(service chat.ChatService) string {
+		if session, ok := service.(interface{ CurrentRoom() string }); ok {
+			return session.CurrentRoom()
+		}
+		return currentRoom
+	}
 
 	// pumpEvents shows the events svc delivers until its Events channel is
 	// closed, then closes done. It runs on its own goroutine, one per
@@ -874,7 +883,16 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 					drawStatusBarLocked()
 					rawMu.Unlock()
 				} else if ev.Text != "" {
-					writeChatLine(fmt.Sprintf(e.Strings().ChatSystemPrefix, chatText(ev.Text)))
+					rawMu.Lock()
+					if currentRoom != "" && activeRoom(svc) == "" {
+						currentRoom, currentTopic = "", ""
+						currentUsers = nil
+						mentions = 0
+						drawHeaderLocked()
+						drawStatusBarLocked()
+					}
+					writeChatLineLocked(fmt.Sprintf(e.Strings().ChatSystemPrefix, chatText(ev.Text)))
+					rawMu.Unlock()
 				}
 			}
 		}
@@ -934,8 +952,8 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 
 	cleanup := func() {
 		stopLag()
-		if currentRoom != "" {
-			svc.Leave(currentRoom) //nolint:errcheck
+		if room := activeRoom(svc); room != "" {
+			svc.Leave(room) //nolint:errcheck
 		}
 		svc.Close() //nolint:errcheck
 		<-done
@@ -1037,54 +1055,37 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 				writeChatLine(fmt.Sprintf(e.Strings().ChatSystemPrefix, "Could not join room: "+nameErr.Error()))
 				continue
 			}
-			// Leave before joining rather than after: both services track a
-			// single current room, and Leave clears it whichever room is
-			// named, so leaving the old room second would drop the new one.
-			// If the join fails, go back to the old room instead.
-			oldRoom := currentRoom
-			if oldRoom != "" {
+			oldRoom := activeRoom(svc)
+			if newRoom == oldRoom {
+				continue
+			}
+			// Local joins cannot fail after normalization. The network session
+			// keeps its old membership until the hub accepts the new room.
+			if chatIsLocal(svc) && oldRoom != "" {
 				svc.Leave(oldRoom) //nolint:errcheck
 			}
 			_, joinHistory, joinErr := svc.Join(newRoom)
 			if joinErr != nil {
 				writeChatLine(fmt.Sprintf(e.Strings().ChatSystemPrefix, "Could not join room: "+chatText(joinErr.Error())))
-				rejoined := false
-				if oldRoom != "" {
-					if _, _, rejoinErr := svc.Join(oldRoom); rejoinErr != nil {
-						writeChatLine(fmt.Sprintf(e.Strings().ChatSystemPrefix, "Could not rejoin #"+chatText(oldRoom)+": "+chatText(rejoinErr.Error())))
-					} else {
-						rejoined = true
-					}
-				}
-				rawMu.Lock()
-				if !rejoined {
-					// In no room now: clear it so nothing is posted to a room
-					// the caller has left, until a /JOIN succeeds.
-					currentRoom = ""
-					currentTopic = ""
-				}
-				mentions = 0
-				currentUsers = svc.Users()
-				drawHeaderLocked()
-				drawStatusBarLocked()
-				rawMu.Unlock()
-				if !rejoined {
-					writeChatLine(fmt.Sprintf(e.Strings().ChatSystemPrefix, chatNoRoomMsg))
-				}
 				continue
 			}
 			rawMu.Lock()
+			// Recovery may have lost this membership since Join returned.
+			if session, ok := svc.(interface{ CurrentRoom() string }); ok && session.CurrentRoom() != newRoom {
+				rawMu.Unlock()
+				continue
+			}
 			currentRoom = newRoom
 			currentTopic = ""
 			mentions = 0
 			currentUsers = svc.Users()
 			drawHeaderLocked()
 			drawStatusBarLocked()
+			writeChatHistoryLocked(newRoom, joinHistory)
 			rawMu.Unlock()
 			if !chatIsLocal(svc) {
 				e.sendChatJoinAlert(c, currentNetwork, newRoom)
 			}
-			writeChatHistory(currentRoom, joinHistory)
 			continue
 		}
 
@@ -1259,9 +1260,8 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 				rawWriteLocked([]byte(fmt.Sprintf("\x1B[%d;1H\x1B[2K", row)))
 			}
 			drawStatusBarLocked()
+			writeChatHistoryLocked(currentRoom, newHistory)
 			rawMu.Unlock()
-
-			writeChatHistory(currentRoom, newHistory)
 
 			go pumpEvents(svc, done)
 			continue
@@ -1285,11 +1285,12 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 				writeChatLine(fmt.Sprintf(e.Strings().ChatSystemPrefix, e.Strings().ChatTopicUsage))
 				continue
 			}
-			if currentRoom == "" {
+			room := activeRoom(svc)
+			if room == "" {
 				writeChatLine(fmt.Sprintf(e.Strings().ChatSystemPrefix, chatNoRoomMsg))
 				continue
 			}
-			if topicErr := svc.SetTopic(currentRoom, arg); topicErr != nil {
+			if topicErr := svc.SetTopic(room, arg); topicErr != nil {
 				writeChatLine(fmt.Sprintf(e.Strings().ChatSystemPrefix, "Could not set topic: "+chatText(topicErr.Error())))
 			}
 			continue
@@ -1389,11 +1390,12 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 			trimmed = trimmed[1:]
 		}
 
-		if currentRoom == "" {
+		room := activeRoom(svc)
+		if room == "" {
 			writeChatLine(fmt.Sprintf(e.Strings().ChatSystemPrefix, chatNoRoomMsg))
 			continue
 		}
-		if postErr := svc.Post(currentRoom, trimmed); postErr != nil {
+		if postErr := svc.Post(room, trimmed); postErr != nil {
 			writeChatLine(fmt.Sprintf(e.Strings().ChatSystemPrefix, "Could not post: "+chatText(postErr.Error())))
 			continue
 		}

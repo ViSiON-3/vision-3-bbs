@@ -194,6 +194,7 @@ func (h *Hub) Close() error {
 
 func (h *Hub) close() error {
 	h.chatLimiter.Stop()
+	h.chatRooms.joinLimiter.Stop()
 	h.chatNodeLimiter.Stop()
 	h.centralLimiter.Stop()
 	h.activityLimiter.Stop()

@@ -197,32 +197,15 @@ func (l *Leaf) SendChatCtx(ctx context.Context, text, handle string) error {
 	if err != nil {
 		return fmt.Errorf("leaf: marshal chat join: %w", err)
 	}
-	joinPath := fmt.Sprintf("/v3net/v1/%s/chat/rooms/join", l.cfg.Network)
-	joinResp, err := l.signedPostWithResponse(ctx, joinPath, joinData)
-	if err != nil {
-		return fmt.Errorf("leaf: chat join: %w", err)
-	}
-	drainBody(joinResp.Body)  // drain for connection reuse
-	_ = joinResp.Body.Close() // read side
-	if joinResp.StatusCode/100 != 2 {
-		return fmt.Errorf("leaf: chat join returned %d", joinResp.StatusCode)
+	if err := l.chatPost(ctx, "join", joinData); err != nil {
+		return err
 	}
 
 	postData, err := json.Marshal(protocol.ChatPostRequest{Room: "lobby", Text: text, Handle: handle})
 	if err != nil {
 		return fmt.Errorf("leaf: marshal chat post: %w", err)
 	}
-	postPath := fmt.Sprintf("/v3net/v1/%s/chat/rooms/post", l.cfg.Network)
-	postResp, err := l.signedPostWithResponse(ctx, postPath, postData)
-	if err != nil {
-		return fmt.Errorf("leaf: chat post: %w", err)
-	}
-	drainBody(postResp.Body)  // drain for connection reuse
-	_ = postResp.Body.Close() // read side
-	if postResp.StatusCode/100 != 2 {
-		return fmt.Errorf("leaf: chat post returned %d", postResp.StatusCode)
-	}
-	return nil
+	return l.chatPost(ctx, "post", postData)
 }
 
 // SendLogon notifies the hub of a user logon.

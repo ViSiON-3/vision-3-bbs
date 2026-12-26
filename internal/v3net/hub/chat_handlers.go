@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/chat"
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/protocol"
@@ -98,6 +100,10 @@ func (h *Hub) handleChatJoin(w http.ResponseWriter, r *http.Request, network str
 		jsonError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	if utf8.RuneCountInString(req.Handle) > 40 || strings.Contains(req.Handle, "@") || strings.IndexFunc(req.Handle, unicode.IsControl) >= 0 {
+		jsonError(w, "handle limit is 40 characters, without @ or control characters", http.StatusBadRequest)
+		return
+	}
 	if req.Handle == "" {
 		jsonError(w, "handle required", http.StatusBadRequest)
 		return
@@ -111,7 +117,17 @@ func (h *Hub) handleChatJoin(w http.ResponseWriter, r *http.Request, network str
 		return
 	}
 
-	members, added := h.chatRooms.Join(network, room, nodeID, req.Handle)
+	members, added, refusal := h.chatRooms.Join(network, room, nodeID, req.Handle)
+	if refusal != "" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusTooManyRequests)
+		if refusal == joinCooldown {
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": refusal, "retry_after": 2})
+		} else {
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": refusal, "code": "chat_capacity"})
+		}
+		return
+	}
 	for i := range members {
 		members[i].BBS = h.subscriberBBSName(members[i].Node, network)
 	}
@@ -175,6 +191,10 @@ func (h *Hub) handleChatPost(w http.ResponseWriter, r *http.Request, network str
 		return
 	}
 
+	if utf8.RuneCountInString(req.Text) > 500 || strings.IndexFunc(req.Text, unicode.IsControl) >= 0 {
+		jsonError(w, "room line limit is 500 characters without control characters", http.StatusRequestEntityTooLarge)
+		return
+	}
 	handle := h.roomSender(network, room, nodeID, req.Handle)
 	if handle == "" {
 		jsonError(w, "not joined to room", http.StatusForbidden)
@@ -216,6 +236,10 @@ func (h *Hub) handleChatPrivate(w http.ResponseWriter, r *http.Request, network 
 	var req protocol.ChatPrivateRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		jsonError(w, "invalid JSON", http.StatusBadRequest)
+		return
+	}
+	if utf8.RuneCountInString(req.Text) > 500 {
+		jsonError(w, "private message limit is 500 characters", http.StatusRequestEntityTooLarge)
 		return
 	}
 	if req.ToHandle == "" {
@@ -316,7 +340,14 @@ func (h *Hub) handleChatTopic(w http.ResponseWriter, r *http.Request, network st
 		return
 	}
 
-	h.chatRooms.SetTopic(network, room, req.Topic)
+	if utf8.RuneCountInString(req.Topic) > 120 {
+		jsonError(w, "topic limit is 120 characters", http.StatusRequestEntityTooLarge)
+		return
+	}
+	if !h.chatRooms.SetTopic(network, room, nodeID, handle, req.Topic) {
+		jsonError(w, "not joined to room", http.StatusForbidden)
+		return
+	}
 	broadcastChatEvent(h.broadcaster, network, protocol.EventChatTopic, protocol.ChatTopicPayload{
 		Room: room, Topic: req.Topic, SetBy: handle,
 	})

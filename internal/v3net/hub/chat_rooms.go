@@ -2,9 +2,11 @@ package hub
 
 import (
 	"encoding/json"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/protocol"
 )
@@ -14,14 +16,23 @@ type roomState struct {
 	members map[string][]string // nodeID → []handle
 }
 
+func (rs *roomState) memberCount() int {
+	count := 0
+	for _, handles := range rs.members {
+		count += len(handles)
+	}
+	return count
+}
+
 // chatRooms is the in-memory ephemeral room registry, scoped per network.
 type chatRooms struct {
-	mu       sync.RWMutex
-	networks map[string]map[string]*roomState // network → room → state
+	joinLimiter *rateLimiter
+	mu          sync.RWMutex
+	networks    map[string]map[string]*roomState // network → room → state
 }
 
 func newChatRooms() *chatRooms {
-	return &chatRooms{networks: make(map[string]map[string]*roomState)}
+	return &chatRooms{joinLimiter: newRateLimiter(2 * time.Second), networks: make(map[string]map[string]*roomState)}
 }
 
 // roomsFor returns the room map for network, creating it if needed.
@@ -38,23 +49,42 @@ func (cr *chatRooms) roomsFor(network string) map[string]*roomState {
 // Join adds handle on nodeID to room and returns the room's members, with
 // their nodes and no BBS names. added is false if the handle was already a
 // member, as it is when the same user has chat open on two nodes of one BBS.
-func (cr *chatRooms) Join(network, room, nodeID, handle string) (members []protocol.ChatMember, added bool) {
+func (cr *chatRooms) Join(network, room, nodeID, handle string) (members []protocol.ChatMember, added bool, refusal string) {
 	cr.mu.Lock()
 	defer cr.mu.Unlock()
-	rooms := cr.roomsFor(network)
+	rooms := cr.networks[network]
 	rs := rooms[room]
-	if rs == nil {
-		rs = &roomState{members: make(map[string][]string)}
-		rooms[room] = rs
+	if rs != nil {
+		if slices.Contains(rs.members[nodeID], handle) {
+			return cr.membersLocked(network, room), false, ""
+		}
+		if rs.memberCount() >= 200 {
+			return nil, false, "room is full (200 members)"
+		}
+	} else if len(rooms) >= 200 {
+		return nil, false, "network has reached 200 live rooms"
 	}
-	for _, h := range rs.members[nodeID] {
-		if h == handle {
-			return cr.membersLocked(network, room), false
+	joined := 0
+	for _, state := range rooms {
+		if slices.Contains(state.members[nodeID], handle) {
+			joined++
 		}
 	}
+	if joined >= 10 {
+		return nil, false, "a handle can join at most 10 rooms on this network"
+	}
+	if !cr.joinLimiter.Allow(nodeID + "@" + handle) {
+		return nil, false, joinCooldown
+	}
+	if rs == nil {
+		rs = &roomState{members: make(map[string][]string)}
+		cr.roomsFor(network)[room] = rs
+	}
 	rs.members[nodeID] = append(rs.members[nodeID], handle)
-	return cr.membersLocked(network, room), true
+	return cr.membersLocked(network, room), true, ""
 }
+
+const joinCooldown = "one join every 2 seconds per handle on this board"
 
 // Leave removes a membership and reports whether one existed. Repeated
 // cleanup requests must not generate duplicate leave announcements.
@@ -90,16 +120,15 @@ func (cr *chatRooms) Leave(network, room, nodeID, handle string) bool {
 	return removed
 }
 
-func (cr *chatRooms) SetTopic(network, room, topic string) {
+func (cr *chatRooms) SetTopic(network, room, nodeID, handle, topic string) bool {
 	cr.mu.Lock()
 	defer cr.mu.Unlock()
-	rooms := cr.roomsFor(network)
-	rs := rooms[room]
-	if rs == nil {
-		rs = &roomState{members: make(map[string][]string)}
-		rooms[room] = rs
+	rs := cr.networks[network][room]
+	if rs == nil || !slices.Contains(rs.members[nodeID], handle) {
+		return false
 	}
 	rs.topic = topic
+	return true
 }
 
 func (cr *chatRooms) IsJoined(network, room, nodeID, handle string) bool {
@@ -127,14 +156,10 @@ func (cr *chatRooms) RoomList(network string) []protocol.ProtoChatRoomInfo {
 	rooms := cr.networks[network]
 	var list []protocol.ProtoChatRoomInfo
 	for name, rs := range rooms {
-		count := 0
-		for _, handles := range rs.members {
-			count += len(handles)
-		}
 		list = append(list, protocol.ProtoChatRoomInfo{
 			Name:      name,
 			Topic:     rs.topic,
-			UserCount: count,
+			UserCount: rs.memberCount(),
 		})
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })

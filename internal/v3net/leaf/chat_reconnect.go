@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/chat"
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/protocol"
@@ -92,8 +93,8 @@ func roomTopic(rooms []protocol.ProtoChatRoomInfo, room string) string {
 
 // recoverChat restores each unique room/handle before reading the new stream.
 // Requests use the stream context, signed HTTP path, and normal response
-// verification. Any failure ends this stream and the SSE loop retries with
-// backoff; no session is announced ready after a partial recovery.
+// verification. Capacity refusals affect only the refused membership.
+// Transport and verification failures still restart the stream with backoff.
 func (l *Leaf) recoverChat(ctx context.Context) error {
 	r := l.chatSessions
 	r.membership.Lock()
@@ -112,6 +113,7 @@ func (l *Leaf) recoverChat(ctx context.Context) error {
 	r.mu.Unlock()
 	snapshots := make(map[string]protocol.ChatJoinResponse)
 	restored := make(map[chatMembership]bool)
+	refused := make(map[chatMembership]string)
 	for key := range groups {
 		if !r.activeMembership(key) {
 			continue
@@ -120,6 +122,24 @@ func (l *Leaf) recoverChat(ctx context.Context) error {
 		r.rejoinEchoes[key] = true
 		r.mu.Unlock()
 		joined, err := l.rejoinChat(ctx, key)
+		// Several sessions may restore different rooms for the same handle.
+		// Retry only the signed cooldown response, once, while still wanted.
+		if _, ok := err.(chatCooldown); ok {
+			if !sleepCtx(ctx, 2*time.Second) {
+				return ctx.Err()
+			}
+			if !r.activeMembership(key) {
+				continue
+			}
+			joined, err = l.rejoinChat(ctx, key)
+		}
+		if _, ok := err.(chatCapacity); ok {
+			refused[key] = err.Error()
+			r.mu.Lock()
+			delete(r.rejoinEchoes, key)
+			r.mu.Unlock()
+			continue
+		}
 		if err != nil {
 			if ctx.Err() == nil {
 				r.recoveryFailed(err)
@@ -157,7 +177,7 @@ func (l *Leaf) recoverChat(ctx context.Context) error {
 	}
 	for s := range r.sessions {
 		s.mu.Lock()
-		if joined, ok := snapshots[s.currentRoom]; ok && !s.closed {
+		if joined, ok := snapshots[s.currentRoom]; ok && !s.closed && restored[chatMembership{s.currentRoom, s.handle}] {
 			s.currentUsers = s.leaf.chatAdmitsMembers(local[s.currentRoom], membersOf(joined))
 			s.currentTopic = roomTopic(joined.Rooms, s.currentRoom)
 			s.recovering = false
@@ -165,7 +185,7 @@ func (l *Leaf) recoverChat(ctx context.Context) error {
 		s.mu.Unlock()
 	}
 	r.mu.RUnlock()
-	r.notifyReconnect()
+	r.notifyReconnect(refused)
 	return nil
 }
 
@@ -184,7 +204,7 @@ func (l *Leaf) rejoinChat(ctx context.Context, key chatMembership) (protocol.Cha
 	}
 	defer func() { _ = resp.Body.Close() }() // read side
 	if resp.StatusCode/100 != 2 {
-		return joined, fmt.Errorf("restore chat %s: hub returned status %d", key.room, resp.StatusCode)
+		return joined, chatResponseError(resp, "restore chat "+key.room)
 	}
 	data, err := readBody(resp.Body, maxRespBytes)
 	if err != nil {

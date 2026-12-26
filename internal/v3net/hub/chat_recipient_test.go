@@ -38,9 +38,11 @@ func TestChatPrivateRecipientResolution(t *testing.T) {
 			registerLeaf(t, ts, other)
 			for _, room := range tc.bobRooms {
 				h.chatRooms.Join("testnet", room, bob.NodeID(), "bob")
+				expireJoins(h.chatRooms)
 			}
 			for _, room := range tc.otherRooms {
 				h.chatRooms.Join("testnet", room, other.NodeID(), "bob")
+				expireJoins(h.chatRooms)
 			}
 			if tc.foreign {
 				h.chatRooms.Join("foreign", "lobby", other.NodeID(), "bob")

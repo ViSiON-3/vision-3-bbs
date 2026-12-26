@@ -3,6 +3,7 @@ package leaf
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/chat"
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/protocol"
@@ -203,20 +205,27 @@ func (r *chatSessionRegistry) dispatch(ev protocol.Event) {
 	}
 }
 
-// notifyReconnect sends a TypeSystem reconnect event to all active sessions.
-func (r *chatSessionRegistry) notifyReconnect() {
+// notifyReconnect tells each session whether its room was restored.
+func (r *chatSessionRegistry) notifyReconnect(refused map[chatMembership]string) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	for s := range r.sessions {
 		s.mu.Lock()
 		if !s.closed {
-			ev := chat.ChatEvent{Type: chat.TypeSystem, Reconnect: true, Text: "reconnected"}
-			if s.currentRoom != "" {
-				ev.Topic = &chat.ChatTopic{Room: s.currentRoom, Topic: s.currentTopic}
-			}
-			select {
-			case s.events <- ev:
-			default:
+			if reason, ok := refused[chatMembership{s.currentRoom, s.handle}]; ok {
+				s.noticeLocked(reason + ". Use /JOIN to choose a room.")
+				s.currentRoom, s.currentTopic = "", ""
+				s.currentUsers = nil
+				s.recovering = false
+			} else {
+				ev := chat.ChatEvent{Type: chat.TypeSystem, Reconnect: true, Text: "reconnected"}
+				if s.currentRoom != "" {
+					ev.Topic = &chat.ChatTopic{Room: s.currentRoom, Topic: s.currentTopic}
+				}
+				select {
+				case s.events <- ev:
+				default:
+				}
 			}
 		}
 		s.mu.Unlock()
@@ -239,6 +248,9 @@ type ChatSession struct {
 	mu           sync.Mutex
 	closed       bool
 }
+
+// CurrentRoom reports the active room, or an empty string after a refused recovery.
+func (s *ChatSession) CurrentRoom() string { return s.room() }
 
 // room returns the session's current room. Join and Leave change it from
 // user goroutines while the SSE loop dispatches events, so it is read under
@@ -400,7 +412,7 @@ func membersOf(resp protocol.ChatJoinResponse) []chat.ChatUser {
 // Join implements chat.ChatService. It normalizes room, asks the hub to add
 // this handle to it, and on success records it as the current room so hub
 // events for that room are delivered here. It returns the hub's room list and
-// recent history; a non-2xx hub response is reported as an error.
+// recent history. A failed switch preserves the previous membership.
 func (s *ChatSession) Join(room string) ([]chat.RoomInfo, []chat.ChatMessage, error) {
 	if err := s.chatAllowed(); err != nil {
 		return nil, nil, err
@@ -434,19 +446,19 @@ func (s *ChatSession) Join(room string) ([]chat.RoomInfo, []chat.ChatMessage, er
 	}
 	defer func() { _ = resp.Body.Close() }() // read side
 	if resp.StatusCode/100 != 2 {
-		return nil, nil, fmt.Errorf("join chat: hub returned status %d", resp.StatusCode)
+		return nil, nil, chatResponseError(resp, "chat join")
 	}
 	// The hub has joined us to the room and announced it. If its reply can't
 	// be read, leave again so the error means "not in the room", as the
 	// ChatService contract says.
 	respBytes, err := readBody(resp.Body, maxRespBytes)
 	if err != nil {
-		s.undoJoin(room)
+		s.releaseRoom(room)
 		return nil, nil, fmt.Errorf("join chat: %w", err)
 	}
 	var joinResp protocol.ChatJoinResponse
 	if err := json.Unmarshal(respBytes, &joinResp); err != nil {
-		s.undoJoin(room)
+		s.releaseRoom(room)
 		return nil, nil, fmt.Errorf("join chat: %w", err)
 	}
 	// Filtered before this session's lock is taken: the check reads the
@@ -455,14 +467,18 @@ func (s *ChatSession) Join(room string) ([]chat.RoomInfo, []chat.ChatMessage, er
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
-		s.undoJoin(room)
+		s.releaseRoom(room)
 		return nil, nil, fmt.Errorf("join chat: session closed")
 	}
+	oldRoom := s.currentRoom
 	s.currentRoom = room
 	s.currentUsers = users
 	s.currentTopic = roomTopic(joinResp.Rooms, room)
 	s.recovering = false
 	s.mu.Unlock()
+	if oldRoom != "" && oldRoom != room {
+		s.releaseRoom(oldRoom)
+	}
 	joinResp.History = s.leaf.chatAdmitsHistory(room, joinResp.History)
 
 	rooms := make([]chat.RoomInfo, len(joinResp.Rooms))
@@ -481,19 +497,16 @@ func (s *ChatSession) Join(room string) ([]chat.RoomInfo, []chat.ChatMessage, er
 	return rooms, msgs, nil
 }
 
-// undoJoin asks the hub to take this handle out of room after a Join that
-// the hub accepted but whose reply could not be used, unless another session
-// with this handle is in the room. Unlike Leave it leaves currentRoom alone,
-// since the session never switched to room. Best effort: a failure is only
-// logged. The caller holds the registry's membership lock.
-func (s *ChatSession) undoJoin(room string) {
-	if s.leaf.chatSessions.sharesRoom(s, room) {
+// releaseRoom drops an unused membership after switching rooms or failing
+// to read a join reply. The caller holds the registry's membership lock.
+func (s *ChatSession) releaseRoom(room string) {
+	if s.room() == room || s.leaf.chatSessions.isRetired() || s.leaf.chatSessions.sharesRoom(s, room) {
 		return
 	}
 	body, _ := json.Marshal(protocol.ChatLeaveRequest{Room: room, Handle: s.handle})
 	if err := s.leaf.signedPostCtx(context.Background(),
 		fmt.Sprintf("/v3net/v1/%s/chat/rooms/leave", s.leaf.cfg.Network), body); err != nil {
-		slog.Warn("leaf: could not undo a failed chat join", "network", s.leaf.cfg.Network, "room", room, "error", err)
+		slog.Warn("leaf: could not release chat membership", "network", s.leaf.cfg.Network, "room", room, "error", err)
 	}
 }
 
@@ -552,8 +565,7 @@ func (s *ChatSession) Post(room, text string) error {
 	}
 	// The text goes as signed, so the hub's check that they match holds.
 	body, _ := json.Marshal(protocol.ChatPostRequest{Room: room, Text: signed.Text, Handle: s.handle, Origin: s.origin, Signed: signed})
-	return s.leaf.signedPostCtx(context.Background(),
-		fmt.Sprintf("/v3net/v1/%s/chat/rooms/post", s.leaf.cfg.Network), body)
+	return s.leaf.chatPost(context.Background(), "post", body)
 }
 
 // Private implements chat.ChatService by asking the hub to deliver text
@@ -571,26 +583,53 @@ func (s *ChatSession) Private(handle, node, text string) error {
 		return fmt.Errorf("private chat: %w", err)
 	}
 	body, _ := json.Marshal(protocol.ChatPrivateRequest{ToHandle: signed.ToHandle, ToNode: signed.ToNode, Text: signed.Text, Handle: s.handle, Signed: signed})
-	resp, err := s.leaf.signedPostWithResponse(context.Background(),
-		fmt.Sprintf("/v3net/v1/%s/chat/rooms/private", s.leaf.cfg.Network), body)
+	return s.leaf.chatPost(context.Background(), "private", body)
+}
+
+func (l *Leaf) chatPost(ctx context.Context, action string, body []byte) error {
+	resp, err := l.signedPostWithResponse(ctx, fmt.Sprintf("/v3net/v1/%s/chat/rooms/%s", l.cfg.Network, action), body)
 	if err != nil {
-		return err
+		return fmt.Errorf("chat %s: %w", action, err)
 	}
-	defer func() { _ = resp.Body.Close() }() // read side
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode/100 == 2 {
+		drainBody(resp.Body)
 		return nil
 	}
-	data, err := readBody(resp.Body, maxRespBytes)
-	if err != nil {
-		return fmt.Errorf("private chat: hub returned %d: %w", resp.StatusCode, err)
-	}
+	return chatResponseError(resp, "chat "+action)
+}
+
+type chatCapacity string
+
+func (c chatCapacity) Error() string { return string(c) }
+
+type chatCooldown string
+
+func (c chatCooldown) Error() string { return string(c) }
+
+func chatResponseError(resp *http.Response, operation string) error {
+	message := fmt.Sprintf("%s returned %d", operation, resp.StatusCode)
 	var detail struct {
-		Error string `json:"error"`
+		Error      string `json:"error"`
+		RetryAfter int    `json:"retry_after"`
+		Code       string `json:"code"`
 	}
-	if json.Unmarshal(data, &detail) == nil && detail.Error != "" {
-		return fmt.Errorf("private chat: hub returned %d: %s", resp.StatusCode, protocol.TrimField(detail.Error, 2048))
+	data, err := readBody(resp.Body, maxRespBytes)
+	if err == nil && json.Unmarshal(data, &detail) == nil && detail.Error != "" {
+		message += ": " + strings.Map(func(r rune) rune {
+			if unicode.IsControl(r) {
+				return ' '
+			}
+			return r
+		}, protocol.TrimField(detail.Error, 2048))
+		if resp.StatusCode == http.StatusTooManyRequests && detail.Code == "chat_capacity" {
+			return chatCapacity(message)
+		}
+		if resp.StatusCode == http.StatusTooManyRequests && detail.RetryAfter == 2 {
+			return chatCooldown(message)
+		}
 	}
-	return fmt.Errorf("private chat: hub returned %d", resp.StatusCode)
+	return errors.New(message)
 }
 
 // SetTopic implements chat.ChatService by asking the hub to change room's
@@ -600,8 +639,7 @@ func (s *ChatSession) SetTopic(room, topic string) error {
 		return err
 	}
 	body, _ := json.Marshal(protocol.ChatTopicRequest{Room: room, Topic: topic, Handle: s.handle})
-	return s.leaf.signedPostCtx(context.Background(),
-		fmt.Sprintf("/v3net/v1/%s/chat/rooms/topic", s.leaf.cfg.Network), body)
+	return s.leaf.chatPost(context.Background(), "topic", body)
 }
 
 // Rooms implements chat.ChatService, fetching the network's active rooms

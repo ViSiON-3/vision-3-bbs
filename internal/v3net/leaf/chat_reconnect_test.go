@@ -38,6 +38,7 @@ func TestChatReconnectRestoresMembership(t *testing.T) {
 	}
 	side := board.NewChatSession("alice")
 	defer side.Close()
+	time.Sleep(2 * time.Second) // Same handle, new room.
 	if _, _, err := side.Join("side"); err != nil {
 		t.Fatal(err)
 	}
@@ -146,10 +147,11 @@ type chatJoinCounter struct {
 }
 
 func (c *chatJoinCounter) RoundTrip(req *http.Request) (*http.Response, error) {
-	if strings.HasSuffix(req.URL.Path, "/chat/rooms/join") {
+	resp, err := c.next.RoundTrip(req)
+	if err == nil && resp.StatusCode == 200 && strings.HasSuffix(req.URL.Path, "/chat/rooms/join") {
 		c.joins.Add(1)
 	}
-	return c.next.RoundTrip(req)
+	return resp, err
 }
 
 func waitChatConnected(t *testing.T, l *Leaf) {
@@ -341,7 +343,7 @@ func TestChatReconnectLoopRetriesRecovery(t *testing.T) {
 				if !failed {
 					t.Fatal("ready without observing transient failure")
 				}
-				if joins.calls.Load() != 2 || streams.calls.Load() < 3 {
+				if joins.calls.Load() != 2+joins.cooldowns.Load() || joins.cooldowns.Load() > 1 || streams.calls.Load() < 3 {
 					t.Fatalf("join attempts %d; streams %d", joins.calls.Load(), streams.calls.Load())
 				}
 				if err := alice.Post("lobby", "recovered by loop"); err != nil {
@@ -369,13 +371,20 @@ func (o *chatStreamObserver) RoundTrip(req *http.Request) (*http.Response, error
 	return resp, err
 }
 
-type chatFailFirstRejoin struct{ calls atomic.Int32 }
+type chatFailFirstRejoin struct{ calls, cooldowns atomic.Int32 }
 
 func (f *chatFailFirstRejoin) RoundTrip(req *http.Request) (*http.Response, error) {
-	if strings.HasSuffix(req.URL.Path, "/chat/rooms/join") && f.calls.Add(1) == 1 {
+	if !strings.HasSuffix(req.URL.Path, "/chat/rooms/join") {
+		return http.DefaultTransport.RoundTrip(req)
+	}
+	if f.calls.Add(1) == 1 {
 		return nil, errors.New("temporary rejoin failure")
 	}
-	return http.DefaultTransport.RoundTrip(req)
+	resp, err := http.DefaultTransport.RoundTrip(req)
+	if err == nil && resp.StatusCode == http.StatusTooManyRequests {
+		f.cooldowns.Add(1)
+	}
+	return resp, err
 }
 
 func TestChatRecoveryClosesEarlierGroupWhileLaterGroupWaits(t *testing.T) {
@@ -474,6 +483,7 @@ func TestChatRecoveryExistingMembershipDoesNotHideLaterJoin(t *testing.T) {
 		t.Fatal(err)
 	}
 	awaitChat(t, bob, chat.TypeLeave)
+	time.Sleep(2 * time.Second)
 	if _, _, err := alice.Join("lobby"); err != nil {
 		t.Fatal(err)
 	}
