@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -129,6 +130,16 @@ func (h *Hub) denyChat(w http.ResponseWriter, network, node, handle, room string
 		_, staff = h.chatRole(network, node)
 	}
 	reason := protocol.ChatRefusal(list, node, handle, room, joining, staff, time.Now())
+	if room == "" && strings.TrimSpace(handle) == "" && reason == "" {
+		// Without an attributed sender, any muted or banned caller on
+		// this node could be using the legacy private-message endpoint.
+		for _, m := range list {
+			if m.Action == "mute" || m.Action == "ban" {
+				reason = "sender handle required: " + m.Description()
+				break
+			}
+		}
+	}
 	if reason == "" {
 		return false
 	}
@@ -209,8 +220,8 @@ func (h *Hub) handleChatModerate(w http.ResponseWriter, r *http.Request, network
 		}
 	}
 	// A ban removed the caller, so the live membership list alone cannot
-	// identify the rooms to notify when it is lifted.
-	if m.Action == "unban" || m.Action == "node-unban" {
+	// identify the rooms to notify on replacement or removal.
+	if m.Sanction() == "ban" || m.Sanction() == "node-ban" {
 		prior, err := h.sanctions(network, m.Node, "")
 		if err != nil {
 			jsonError(w, "cannot read sanctions", 500)
@@ -218,7 +229,9 @@ func (h *Hub) handleChatModerate(w http.ResponseWriter, r *http.Request, network
 		}
 		for _, old := range prior {
 			if old.Action == m.Sanction() && old.Targets(m.Node, m.Handle) {
-				m.Rooms = old.Rooms
+				m.Rooms = append(m.Rooms, old.Rooms...)
+				slices.Sort(m.Rooms)
+				m.Rooms = slices.Compact(m.Rooms)
 			}
 		}
 	}
@@ -226,6 +239,10 @@ func (h *Hub) handleChatModerate(w http.ResponseWriter, r *http.Request, network
 		jsonError(w, "caller is not in that room", 404)
 		return
 	}
+	// Join snapshots and removal events share this order even when
+	// the stream queues events while a leaf is restoring memberships.
+	h.chatModerationSeq++
+	m.ModerationSeq = h.chatModerationSeq
 	if err := h.storeModeration(network, m); err != nil {
 		jsonError(w, "cannot save sanction", 500)
 		return
@@ -234,6 +251,7 @@ func (h *Hub) handleChatModerate(w http.ResponseWriter, r *http.Request, network
 	broadcastChatEvent(h.broadcaster, network, protocol.EventChatModeration, m)
 	for _, leave := range leaves {
 		if h.chatRooms.Leave(network, leave.Room, leave.Node, leave.Handle) {
+			leave.ModerationSeq = m.ModerationSeq
 			broadcastChatEvent(h.broadcaster, network, protocol.EventChatLeave, leave)
 		}
 	}

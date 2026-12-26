@@ -106,7 +106,7 @@ func (h *Hub) handleChatJoin(w http.ResponseWriter, r *http.Request, network str
 		jsonError(w, "handle limit is 40 characters, without @ or control characters", http.StatusBadRequest)
 		return
 	}
-	if req.Handle == "" {
+	if strings.TrimSpace(req.Handle) == "" {
 		jsonError(w, "handle required", http.StatusBadRequest)
 		return
 	}
@@ -147,10 +147,11 @@ func (h *Hub) handleChatJoin(w http.ResponseWriter, r *http.Request, network str
 
 	history, _ := h.chatStore.RoomHistory(network, room, chatReplayLines)
 	resp := protocol.ChatJoinResponse{
-		Rooms:   h.chatRooms.RoomList(network),
-		History: history,
-		Users:   handlesOf(members),
-		Members: members,
+		ModerationSeq: h.chatModerationSeq,
+		Rooms:         h.chatRooms.RoomList(network),
+		History:       history,
+		Users:         handlesOf(members),
+		Members:       members,
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(resp) // best-effort response write
@@ -281,6 +282,10 @@ func (h *Hub) handleChatPrivate(w http.ResponseWriter, r *http.Request, network 
 	if req.Signed != nil {
 		fromHandle = req.Signed.Handle
 	}
+	// A legacy display-name fallback cannot establish who is sending.
+	if h.denyChat(w, network, nodeID, fromHandle, "", false, false) {
+		return
+	}
 	if fromHandle == "" {
 		fromHandle = h.chatRooms.AnyHandleForNode(network, nodeID)
 	}
@@ -288,9 +293,6 @@ func (h *Hub) handleChatPrivate(w http.ResponseWriter, r *http.Request, network 
 		fromHandle = bbsName
 	}
 
-	if h.denyChat(w, network, nodeID, fromHandle, "", false, false) {
-		return
-	}
 	if req.ToNode == "" {
 		var targets []string
 		for _, node := range h.chatRooms.nodesForHandle(network, req.ToHandle) {

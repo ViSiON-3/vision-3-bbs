@@ -72,3 +72,80 @@ func TestChatSanctionCacheUsesSignedSnapshotAndReversals(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestChatDelayedRemovalDoesNotUndoNewMembership(t *testing.T) {
+	ts, _, ks := newTestHub(t, true)
+	b := subscribedLeaf(t, ts, "beta")
+	op, _ := setupLeaf(t, ts.URL, &mockJAMWriter{})
+	op.cfg.Keystore = ks
+	offerChat(op)
+	ctx := context.Background()
+	if err := op.checkHubKey(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := op.subscribe(ctx); err != nil {
+		t.Fatal(err)
+	}
+	mod := op.NewChatSession("admin")
+	defer mod.Close()
+	mod.SetChatStaff(true)
+	events := watchEvents(t, op)
+	s := join(t, b, "Bob")
+	change := protocol.ChatModeration{Action: "kick", Node: s.NodeID(), Handle: "Bob", Room: "lobby"}
+	if err := mod.Moderate(change); err != nil {
+		t.Fatal(err)
+	}
+	next := func(kind string) protocol.Event {
+		t.Helper()
+		timeout := time.After(5 * time.Second)
+		for {
+			select {
+			case ev := <-events:
+				if ev.Type == kind {
+					return ev
+				}
+			case <-timeout:
+				t.Fatal("missing " + kind)
+			}
+		}
+	}
+	kick := next(protocol.EventChatModeration)
+	leave := next(protocol.EventChatLeave)
+	change.Action, change.Room = "ban", ""
+	if err := mod.Moderate(change); err != nil {
+		t.Fatal(err)
+	}
+	ban := next(protocol.EventChatModeration)
+	change.Action = "unban"
+	if err := mod.Moderate(change); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(2 * time.Second)
+	if err := b.recoverChat(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range []protocol.Event{kick, leave, ban} {
+		b.chatSessions.dispatch(ev)
+		if s.CurrentRoom() != "lobby" || len(s.Users()) != 1 {
+			t.Errorf("%s undid recovery", ev.Type)
+		}
+	}
+	b.sseConnected.Store(true)
+	if err := s.Post("lobby", "restored"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Join("lobby"); err != nil {
+		t.Fatal(err)
+	}
+	b.chatSessions.dispatch(kick)
+	if s.CurrentRoom() != "lobby" {
+		t.Fatal("old kick undid explicit join")
+	}
+	past := time.Now().Add(-time.Minute)
+	change.Action, change.By, change.Until = "node-ban", "network", &past
+	raw, _ := json.Marshal(change)
+	b.chatSessions.dispatch(protocol.Event{Type: protocol.EventChatModeration, Data: raw})
+	if s.CurrentRoom() != "lobby" {
+		t.Fatal("expired ban removed membership")
+	}
+}

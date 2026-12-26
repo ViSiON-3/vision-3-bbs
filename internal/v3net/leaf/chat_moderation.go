@@ -93,6 +93,26 @@ func (s *ChatSession) sanctionError(room string, joining bool) error {
 	return nil
 }
 
+// supersededBan prevents a queued ban from repopulating the cache after
+// the hub has already accepted the target back. The caller holds r.mu.
+func (r *chatSessionRegistry) supersededBan(m protocol.ChatModeration) bool {
+	if m.ModerationSeq == 0 || (m.Action != "ban" && m.Action != "node-ban") {
+		return false
+	}
+	for s := range r.sessions {
+		if !m.Targets(r.nodeID, s.handle) {
+			continue
+		}
+		s.mu.Lock()
+		superseded := !s.closed && s.currentRoom != "" && s.joinedSeq >= m.ModerationSeq
+		s.mu.Unlock()
+		if superseded {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *chatSessionRegistry) moderated(ev protocol.Event) {
 	var m protocol.ChatModeration
 	if json.Unmarshal(ev.Data, &m) != nil || m.By != "network" {
@@ -108,10 +128,14 @@ func (r *chatSessionRegistry) moderated(ev protocol.Event) {
 		r.sanctions = slices.DeleteFunc(r.sanctions, func(old protocol.ChatModeration) bool {
 			return !old.Active(now) || (old.Action == action && old.Room == m.Room && old.Node == m.Node && old.HandleKey() == m.HandleKey())
 		})
-		if m.Action == action && m.Active(now) {
+		if m.Action == action && m.Active(now) && !r.supersededBan(m) {
 			r.sanctions = append(r.sanctions, m)
 		}
 	}
+	if !m.Active(now) {
+		return
+	}
+	removal := m.Action == "ban" || m.Action == "node-ban" || m.Action == "kick"
 	subject := m.BBS
 	if subject == "" {
 		subject = m.Node
@@ -126,10 +150,14 @@ func (r *chatSessionRegistry) moderated(ev protocol.Event) {
 	announcement.Reason = ""
 	for s := range r.sessions {
 		s.mu.Lock()
+		if removal && s.currentRoom != "" && m.ModerationSeq != 0 && m.ModerationSeq <= s.joinedSeq {
+			s.mu.Unlock()
+			continue
+		}
 		target := m.Node != "" && m.Targets(r.nodeID, s.handle) && (m.Room == "" || m.Room == s.currentRoom)
 		if !s.closed && (target || (s.currentRoom != "" && slices.Contains(m.Rooms, s.currentRoom))) {
 			if target {
-				if m.Action == "ban" || m.Action == "node-ban" || m.Action == "kick" {
+				if removal {
 					s.currentRoom, s.currentTopic = "", ""
 					s.currentUsers = nil
 					s.recovering = false

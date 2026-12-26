@@ -177,6 +177,8 @@ read:
 	apply("ban", nil)
 	_, _, err := bob.Join("lobby")
 	refused(err)
+	until = time.Now().Add(time.Hour)
+	apply("ban", &until)
 	apply("unban", nil)
 	other := b.NewChatSession("Carol")
 	defer other.Close()
@@ -187,6 +189,7 @@ read:
 	}
 	_, _, err = other.Join("lobby")
 	refused(err)
+	apply("node-ban", &until)
 	apply("node-unban", nil)
 	fresh := b.NewChatSession("Joe")
 	defer fresh.Close()

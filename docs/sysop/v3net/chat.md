@@ -180,8 +180,8 @@ Bob for the network, use `/moderate mute Bob 30m flooding` or the equivalent
 | `/moderate node-ban 0123456789abcdef spam` | Bar a whole board from chat only |
 | `/moderate node-unban 0123456789abcdef` | Restore that board's chat access |
 
-Use a unique name in the room or a full `handle@node-id`. Quote an explicit
-target with spaces, for example `/moderate unban "Bob Smith@0123456789abcdef"`.
+The displayed name in the room takes precedence over a node ID. Quote a
+full `handle@node-id` to force an explicit target or include spaces, for example `/moderate unban "Bob Smith@0123456789abcdef"`.
 Use the board's 16-digit hexadecimal node ID for board bans.
 
 Mutes take a duration such as `15m` or `2h`, up to `168h`. Bans, board
@@ -190,6 +190,11 @@ before the reason. Reasons are optional, visible to subscriber boards
 and limited to 240 characters. Times in notices are UTC.
 
 ### Private Message Delivery
+
+During a caller mute or ban, older boards must identify the sender of
+private messages. The hub refuses messages with no sender handle from
+that board until the restriction ends. Other callers can still send
+messages with their own handles.
 
 The hub sends a private message only to authenticated event streams belonging
 to the destination BBS on that network. Other BBSes, including a separate
@@ -320,7 +325,7 @@ screen. An explicit room join still fetches recent history in the usual way.
 | Room line | 500 characters, no control characters |
 | Private message | 500 characters |
 | Network topic | 120 characters |
-| Network handle | 1–40 characters, no `@` or control characters |
+| Network handle | 1–40 characters, at least one non-space character, no `@` or control characters |
 | Network joins | One new membership every 2 seconds per `handle@node`, up to 10 rooms at once per network |
 | Network capacity | 200 live rooms per network, 200 members per room |
 | Input area | grows to 5 rows |

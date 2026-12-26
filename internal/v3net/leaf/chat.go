@@ -249,6 +249,7 @@ type ChatSession struct {
 	handle       string
 	origin       string // sent with posts to recognise their echo; see ownPost
 	currentRoom  string
+	joinedSeq    uint64 // Latest hub moderation included in the join reply.
 	currentUsers []chat.ChatUser
 	currentTopic string
 	recovering   bool
@@ -324,6 +325,10 @@ func (s *ChatSession) deliver(ev protocol.Event) {
 			return // drop malformed event rather than corrupting the user list
 		}
 		s.mu.Lock()
+		if p.ModerationSeq != 0 && p.ModerationSeq <= s.joinedSeq {
+			s.mu.Unlock()
+			return
+		}
 		s.currentUsers = removeMember(s.currentUsers, p.Handle, p.Node)
 		s.mu.Unlock()
 		ce = chat.ChatEvent{Type: chat.TypeLeave, Leave: &chat.ChatLeave{Room: p.Room, Handle: p.Handle, BBS: p.BBS, Node: p.Node},
@@ -484,6 +489,7 @@ func (s *ChatSession) Join(room string) ([]chat.RoomInfo, []chat.ChatMessage, er
 	}
 	oldRoom := s.currentRoom
 	s.currentRoom = room
+	s.joinedSeq = joinResp.ModerationSeq
 	s.currentUsers = users
 	s.currentTopic = roomTopic(joinResp.Rooms, room)
 	s.recovering = false

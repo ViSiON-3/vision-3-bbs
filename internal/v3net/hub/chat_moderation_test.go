@@ -160,3 +160,39 @@ func TestChatModerationRejectsInvalidScopeAndExpiry(t *testing.T) {
 		t.Fatalf("expired mute: %d", code)
 	}
 }
+
+func TestChatLegacyPrivateCannotBorrowAnotherIdentity(t *testing.T) {
+	for _, action := range []string{"mute", "ban"} {
+		t.Run(action, func(t *testing.T) {
+			h, ts, op, k := softwareHub(t)
+			registerLeaf(t, ts, k)
+			base := ts.URL + "/v3net/v1/testnet/chat/"
+			until := time.Now().Add(time.Hour)
+			data, _ := json.Marshal(protocol.ChatModeration{Action: action, Node: k.NodeID(), Handle: "Bob", Until: &until, Reason: "quiet"})
+			if code := sendSigned(t, op, "POST", base+"moderate", string(data), nil); code != 204 {
+				t.Fatal(code)
+			}
+			body := fmt.Sprintf(`{"to_node":%q,"to_handle":"admin","text":"hi"}`, op.NodeID())
+			for _, handle := range []string{"", "Alice"} {
+				if handle != "" {
+					h.chatRooms.Join("testnet", "lobby", k.NodeID(), handle)
+				}
+				resetChatLimits(h)
+				if code := sendSigned(t, k, "POST", base+"rooms/private", body, nil); code != 403 {
+					t.Errorf("legacy send with %q joined: %d", handle, code)
+				}
+			}
+			resetChatLimits(h)
+			if code := sendSigned(t, k, "POST", base+"rooms/private", strings.Replace(body, "{", `{"handle":"Alice",`, 1), nil); code != 204 {
+				t.Errorf("named unaffected caller: %d", code)
+			}
+		})
+	}
+}
+
+func TestChatWhitespaceHandleCannotJoin(t *testing.T) {
+	_, ts, k := setupChatTest(t)
+	if code := sendSigned(t, k, "POST", ts.URL+"/v3net/v1/testnet/chat/rooms/join", `{"room":"lobby","handle":" \u2003 "}`, nil); code != 400 {
+		t.Errorf("blank handle: %d", code)
+	}
+}

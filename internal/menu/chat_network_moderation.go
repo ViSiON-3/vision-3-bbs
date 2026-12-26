@@ -1,6 +1,7 @@
 package menu
 
 import (
+	"encoding/hex"
 	"fmt"
 	"strings"
 	"time"
@@ -54,23 +55,31 @@ func chatModerate(svc chat.ChatService, staff bool, action, arg, room string) st
 		if action == "kick" {
 			m.Room = room
 		}
+		// A displayed board name can itself look like a node ID. Quoting
+		// the complete target explicitly selects the node-ID form.
+		if !strings.HasPrefix(arg, `"`) {
+			found, left := chatFindWho(arg, svc.Users(), chatNodeOf(svc))
+			if len(found) > 1 {
+				return "Name one caller as handle@node-id."
+			}
+			if len(found) == 1 {
+				m.Handle, m.Node, arg = found[0].Handle, found[0].Node, left
+				break
+			}
+		}
 		first, rest, _ := strings.Cut(arg, " ")
 		if strings.HasPrefix(arg, `"`) {
 			quoted, tail, ok := strings.Cut(arg[1:], `"`)
-			if !ok || !strings.Contains(quoted, "@") {
+			if !ok {
 				return "Quote a complete handle@node-id."
 			}
 			first, rest = quoted, strings.TrimSpace(tail)
 		}
-		if handle, node, explicit := protocol.ParseChatTarget(first); explicit && len(node) == 16 {
-			m.Handle, m.Node, arg = handle, node, rest
-		} else {
-			found, left := chatFindWho(arg, svc.Users(), chatNodeOf(svc))
-			if len(found) != 1 {
-				return "Name one caller as handle@node-id."
-			}
-			m.Handle, m.Node, arg = found[0].Handle, found[0].Node, left
+		handle, node, explicit := protocol.ParseChatTarget(first)
+		if _, err := hex.DecodeString(node); !explicit || len(node) != 16 || err != nil {
+			return "Name one caller as handle@node-id."
 		}
+		m.Handle, m.Node, arg = handle, strings.ToLower(node), rest
 	default:
 		return moderationHelp
 	}

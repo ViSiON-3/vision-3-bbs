@@ -103,10 +103,11 @@ type ChatMember struct {
 // list the same memberships of the joined room; Users, the bare handles, is
 // kept for leaves that predate Members.
 type ChatJoinResponse struct {
-	Rooms   []ProtoChatRoomInfo `json:"rooms"`
-	History []ChatMsgPayload    `json:"history"` // up to 50 recent messages
-	Users   []string            `json:"users"`   // handles currently in joined room
-	Members []ChatMember        `json:"members,omitempty"`
+	ModerationSeq uint64              `json:"moderation_seq,omitempty"`
+	Rooms         []ProtoChatRoomInfo `json:"rooms"`
+	History       []ChatMsgPayload    `json:"history"` // up to 50 recent messages
+	Users         []string            `json:"users"`   // handles currently in joined room
+	Members       []ChatMember        `json:"members,omitempty"`
 }
 
 // ChatRoomListResponse is returned by GET /chat/rooms.
@@ -130,10 +131,11 @@ type ChatJoinPayload struct {
 
 // ChatLeavePayload is the data for a "chat_leave" SSE event.
 type ChatLeavePayload struct {
-	Moderated bool   `json:"moderated,omitempty"` // The moderation event already announced this removal.
-	Room      string `json:"room"`
-	Handle    string `json:"handle"`
-	BBS       string `json:"bbs"`
+	ModerationSeq uint64 `json:"moderation_seq,omitempty"`
+	Moderated     bool   `json:"moderated,omitempty"` // The moderation event already announced this removal.
+	Room          string `json:"room"`
+	Handle        string `json:"handle"`
+	BBS           string `json:"bbs"`
 	// Node is the leaving node's ID, so a leaf can take the right member
 	// out of its list when boards share a handle. Empty from hubs that
 	// predate the field.

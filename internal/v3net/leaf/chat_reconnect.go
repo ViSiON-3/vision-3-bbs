@@ -112,7 +112,7 @@ func (l *Leaf) recoverChat(ctx context.Context) error {
 	}
 	r.mu.Unlock()
 	snapshots := make(map[string]protocol.ChatJoinResponse)
-	restored := make(map[chatMembership]bool)
+	restored := make(map[chatMembership]uint64)
 	refused := make(map[chatMembership]string)
 	for key := range groups {
 		if !r.activeMembership(key) {
@@ -146,7 +146,7 @@ func (l *Leaf) recoverChat(ctx context.Context) error {
 			}
 			return err
 		}
-		restored[key] = true
+		restored[key] = joined.ModerationSeq
 		if !r.activeMembership(key) {
 			continue
 		}
@@ -177,7 +177,9 @@ func (l *Leaf) recoverChat(ctx context.Context) error {
 	}
 	for s := range r.sessions {
 		s.mu.Lock()
-		if joined, ok := snapshots[s.currentRoom]; ok && !s.closed && restored[chatMembership{s.currentRoom, s.handle}] {
+		seq, restoredMember := restored[chatMembership{s.currentRoom, s.handle}]
+		if joined, ok := snapshots[s.currentRoom]; ok && !s.closed && restoredMember {
+			s.joinedSeq = seq
 			s.currentUsers = s.leaf.chatAdmitsMembers(local[s.currentRoom], membersOf(joined))
 			s.currentTopic = roomTopic(joined.Rooms, s.currentRoom)
 			s.recovering = false

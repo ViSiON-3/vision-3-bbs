@@ -15,15 +15,16 @@ const EventChatModeration = "chat_moderation"
 // ChatModeration is a moderation request or active sanction. Only the hub
 // supplies By, BBS and the rooms whose members should receive an announcement.
 type ChatModeration struct {
-	Action string     `json:"action"`
-	Handle string     `json:"handle,omitempty"`
-	Node   string     `json:"node,omitempty"`
-	Room   string     `json:"room,omitempty"`
-	Until  *time.Time `json:"until,omitempty"`
-	Reason string     `json:"reason,omitempty"`
-	By     string     `json:"by,omitempty"`
-	BBS    string     `json:"bbs,omitempty"`
-	Rooms  []string   `json:"rooms,omitempty"`
+	ModerationSeq uint64     `json:"moderation_seq,omitempty"`
+	Action        string     `json:"action"`
+	Handle        string     `json:"handle,omitempty"`
+	Node          string     `json:"node,omitempty"`
+	Room          string     `json:"room,omitempty"`
+	Until         *time.Time `json:"until,omitempty"`
+	Reason        string     `json:"reason,omitempty"`
+	By            string     `json:"by,omitempty"`
+	BBS           string     `json:"bbs,omitempty"`
+	Rooms         []string   `json:"rooms,omitempty"`
 }
 
 // Sanction returns the persistent action a change sets or clears.
