@@ -27,6 +27,7 @@ const (
 	SB   byte = 250 // Subnegotiation Begin
 	SE   byte = 240 // Subnegotiation End
 
+	OptBinary   byte = 0  // Binary transmission (RFC 856)
 	OptEcho     byte = 1  // Echo option
 	OptSGA      byte = 3  // Suppress Go Ahead
 	OptTermType byte = 24 // Terminal Type (RFC 1091)
@@ -70,6 +71,11 @@ type TelnetConn struct {
 	sbOption byte   // option byte for current subnegotiation
 	sbData   []byte // accumulated subnegotiation data
 	lastCR   bool   // previous data byte was CR (for CR NUL stripping)
+
+	// Binary transmission (RFC 856), per direction, on once the client asks
+	// for it and we agree. Used only by the goroutine that reads.
+	clientBinary bool // the client sends binary: a NUL after a CR is data
+	serverBinary bool // the client takes what we send as binary
 
 	closed int32 // atomic flag
 
@@ -223,6 +229,9 @@ func (tc *TelnetConn) processNegotiationBytes(data []byte) {
 				tc.willTermType = tc.state == stateWill
 				tc.termTypeAnswered = true
 			}
+			if b == OptBinary {
+				tc.answerBinary(tc.state)
+			}
 			tc.state = stateData
 
 		case stateSB:
@@ -256,6 +265,31 @@ func (tc *TelnetConn) processNegotiationBytes(data []byte) {
 				tc.state = stateData
 			}
 		}
+	}
+}
+
+// answerBinary agrees to the client's request to turn binary transmission on
+// or off. Left unanswered, a client such as SyncTERM keeps treating the
+// connection as text, and pads or drops bytes after each CR in a file
+// transfer. Only a change is answered, so the two sides can't loop (RFC 854).
+func (tc *TelnetConn) answerBinary(state telnetState) {
+	on := state == stateWill || state == stateDo
+	mode, yes, no := &tc.clientBinary, DO, DONT
+	if state == stateDo || state == stateDont {
+		mode, yes, no = &tc.serverBinary, WILL, WONT
+	}
+	if *mode == on {
+		return
+	}
+	*mode = on
+	reply := no
+	if on {
+		reply = yes
+	}
+	tc.writeMu.Lock()
+	defer tc.writeMu.Unlock()
+	if _, err := tc.conn.Write([]byte{IAC, reply, OptBinary}); err != nil {
+		slog.Debug("telnet binary reply failed", "error", err)
 	}
 }
 
@@ -397,9 +431,11 @@ func (tc *TelnetConn) Read(p []byte) (int, error) {
 					// pair, including a telnet command or an escaped 0xFF.
 					tc.lastCR = false
 					tc.state = stateIAC
-				} else if tc.lastCR && b == 0x00 {
+				} else if tc.lastCR && b == 0x00 && !tc.clientBinary {
 					// RFC 854: NVT clients send Enter as CR NUL. Drop the
-					// NUL so it doesn't surface as a phantom keypress.
+					// NUL so it doesn't surface as a phantom keypress. A
+					// client sending binary means the NUL, and a ZMODEM
+					// upload fails its CRC without it.
 					tc.lastCR = false
 				} else {
 					tc.lastCR = b == '\r'
@@ -431,6 +467,9 @@ func (tc *TelnetConn) Read(p []byte) (int, error) {
 
 			case stateWill, stateWont, stateDo, stateDont:
 				// Consume the option byte and return to data state
+				if b == OptBinary {
+					tc.answerBinary(tc.state)
+				}
 				tc.state = stateData
 
 			case stateSB:
