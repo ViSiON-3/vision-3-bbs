@@ -971,3 +971,20 @@ func TestChatFullRoomDoesNotStopReconnectedStream(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestChatCapacityNoticeSurvivesFullBuffer(t *testing.T) {
+	l, _ := setupLeaf(t, "http://hub.invalid", &mockJAMWriter{})
+	offerChat(l)
+	s := newRoomSession(l, "alice", "full")
+	defer s.Close()
+	for i := 0; i < cap(s.events); i++ {
+		s.events <- chat.ChatEvent{Type: chat.TypeMessage}
+	}
+	l.chatSessions.notifyReconnect(map[chatMembership]string{{room: "full", handle: "alice"}: "room is full"})
+	for len(s.events) > 0 {
+		if ev := <-s.events; ev.Type == chat.TypeSystem && strings.Contains(ev.Text, "room is full") {
+			return
+		}
+	}
+	t.Fatal("full buffer dropped the capacity refusal")
+}

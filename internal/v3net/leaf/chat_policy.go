@@ -115,20 +115,26 @@ func (s *ChatSession) endWith(reason string) {
 		return
 	}
 	if reason != "" {
-		ev := chat.ChatEvent{Type: chat.TypeSystem, Text: reason}
-		select {
-		case s.events <- ev:
-		default:
-			select {
-			case <-s.events:
-			default:
-			}
-			select {
-			case s.events <- ev:
-			default:
-			}
-		}
+		s.noticeLocked(reason)
 	}
 	s.closed = true
 	close(s.events)
+}
+
+// noticeLocked makes room for a membership loss or shutdown notice without
+// blocking the stream. The caller holds s.mu and the channel is open.
+func (s *ChatSession) noticeLocked(reason string) {
+	ev := chat.ChatEvent{Type: chat.TypeSystem, Text: reason}
+	select {
+	case s.events <- ev:
+	default:
+		select {
+		case <-s.events:
+		default:
+		}
+		select {
+		case s.events <- ev:
+		default:
+		}
+	}
 }

@@ -212,18 +212,20 @@ func (r *chatSessionRegistry) notifyReconnect(refused map[chatMembership]string)
 	for s := range r.sessions {
 		s.mu.Lock()
 		if !s.closed {
-			ev := chat.ChatEvent{Type: chat.TypeSystem, Reconnect: true, Text: "reconnected"}
 			if reason, ok := refused[chatMembership{s.currentRoom, s.handle}]; ok {
-				ev = chat.ChatEvent{Type: chat.TypeSystem, Text: reason + ". Use /JOIN to choose a room."}
+				s.noticeLocked(reason + ". Use /JOIN to choose a room.")
 				s.currentRoom, s.currentTopic = "", ""
 				s.currentUsers = nil
 				s.recovering = false
-			} else if s.currentRoom != "" {
-				ev.Topic = &chat.ChatTopic{Room: s.currentRoom, Topic: s.currentTopic}
-			}
-			select {
-			case s.events <- ev:
-			default:
+			} else {
+				ev := chat.ChatEvent{Type: chat.TypeSystem, Reconnect: true, Text: "reconnected"}
+				if s.currentRoom != "" {
+					ev.Topic = &chat.ChatTopic{Room: s.currentRoom, Topic: s.currentTopic}
+				}
+				select {
+				case s.events <- ev:
+				default:
+				}
 			}
 		}
 		s.mu.Unlock()

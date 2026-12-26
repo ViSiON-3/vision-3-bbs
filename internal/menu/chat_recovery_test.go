@@ -262,3 +262,24 @@ func TestChatProbeTimeoutClosesSessionAfterRooms(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 }
+
+// lostSwitchSession models a capacity refusal between a successful join
+// and the input loop drawing the new room.
+type lostSwitchSession struct{ chat.ChatService }
+
+func (s lostSwitchSession) CurrentRoom() string { return "" }
+
+func TestChatRefusedRecoveryDoesNotAnnounceLostRoom(t *testing.T) {
+	env := newMenuEnv(t)
+	net := chatcovFakeNet(env)
+	net.events = nil
+	info := net.leaf()
+	create := info.NewSession
+	info.NewSession = func(handle string) chat.ChatService { return lostSwitchSession{create(handle)} }
+	env.e.ChatLeaves = chatcovLeaves{info}
+	r := chatcovChat(env, env.caller, "\r\r/join den\rhi\r/q\r")
+	if chatcovHas(r, "*** Joined #den") || chatcovHas(r, "Room: den") || !chatcovHas(r, chatNoRoomMsg) {
+		t.Fatalf("announced unavailable room or omitted notice: %s", chatcovText(r))
+	}
+	chatcovEqual(t, "joins", net.chatted()[0].log("join"), []string{"lobby", "den"})
+}

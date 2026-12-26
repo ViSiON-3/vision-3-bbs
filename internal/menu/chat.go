@@ -1074,6 +1074,11 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 				continue
 			}
 			rawMu.Lock()
+			// Recovery may have lost this membership since Join returned.
+			if session, ok := svc.(interface{ CurrentRoom() string }); ok && session.CurrentRoom() != newRoom {
+				rawMu.Unlock()
+				continue
+			}
 			currentRoom = newRoom
 			currentTopic = ""
 			mentions = 0
