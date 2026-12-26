@@ -679,12 +679,10 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 		showChatLinesLocked(held)
 	}
 
-	// writeChatHistory shows a room's history, each line at the time it was
+	// writeChatHistoryLocked shows a room's history, each line at the time it was
 	// said, then the join notice, where the live room starts, as one redraw
 	// of the region rather than one per line.
-	writeChatHistory := func(room string, history []chat.ChatMessage) {
-		rawMu.Lock()
-		defer rawMu.Unlock()
+	writeChatHistoryLocked := func(room string, history []chat.ChatMessage) {
 		held := scrollback.len()
 		for _, msg := range history {
 			if !msg.IsSystem && hiddenLocked(msg.Handle, msg.Node) {
@@ -761,10 +759,8 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 	_, pinging = svc.(chat.Pinger)
 	drawHeaderLocked()
 	drawStatusBarLocked()
+	writeChatHistoryLocked(currentRoom, history)
 	rawMu.Unlock()
-
-	// Show join notice and scrollback history.
-	writeChatHistory(currentRoom, history)
 	if fallbackReason != "" {
 		writeChatLine(fmt.Sprintf(e.Strings().ChatSystemPrefix, "Using local chat. Network join failed: "+fallbackReason))
 	}
@@ -1085,11 +1081,11 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 			currentUsers = svc.Users()
 			drawHeaderLocked()
 			drawStatusBarLocked()
+			writeChatHistoryLocked(newRoom, joinHistory)
 			rawMu.Unlock()
 			if !chatIsLocal(svc) {
 				e.sendChatJoinAlert(c, currentNetwork, newRoom)
 			}
-			writeChatHistory(newRoom, joinHistory)
 			continue
 		}
 
@@ -1264,9 +1260,8 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 				rawWriteLocked([]byte(fmt.Sprintf("\x1B[%d;1H\x1B[2K", row)))
 			}
 			drawStatusBarLocked()
+			writeChatHistoryLocked(currentRoom, newHistory)
 			rawMu.Unlock()
-
-			writeChatHistory(currentRoom, newHistory)
 
 			go pumpEvents(svc, done)
 			continue
