@@ -228,6 +228,7 @@ func TestSignedChatRejoinSigned(t *testing.T) {
 	if err := alice.Leave("lobby"); err != nil {
 		t.Fatal(err)
 	}
+	time.Sleep(2 * time.Second) // Wait out the join cooldown.
 	if _, err := r.alpha.rejoinChat(context.Background(), chatMembership{room: "lobby", handle: "Alice"}); err != nil {
 		t.Fatal(err)
 	}

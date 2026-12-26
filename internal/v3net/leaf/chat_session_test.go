@@ -3,6 +3,7 @@ package leaf
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -288,17 +289,14 @@ func TestChatSession_JoinLeaveWhileStreaming(t *testing.T) {
 	bobLeaf := subscribedLeaf(t, ts, "bobbbs")
 	watchEvents(t, aliceLeaf)
 
-	alice := aliceLeaf.NewChatSession("alice")
-	defer alice.Close()
-	bob := bobLeaf.NewChatSession("bob")
-	defer bob.Close()
-
 	// Bob's joins and leaves keep chat events flowing to alice's stream
 	// while she changes room herself.
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		for i := 0; i < 20; i++ {
+			bob := bobLeaf.NewChatSession(fmt.Sprintf("bob%d", i))
+			defer bob.Close()
 			if _, _, err := bob.Join("lobby"); err != nil {
 				t.Errorf("bob join: %v", err)
 				return
@@ -310,6 +308,8 @@ func TestChatSession_JoinLeaveWhileStreaming(t *testing.T) {
 		}
 	}()
 	for i := 0; i < 20; i++ {
+		alice := aliceLeaf.NewChatSession(fmt.Sprintf("alice%d", i))
+		defer alice.Close()
 		if _, _, err := alice.Join("lobby"); err != nil {
 			t.Fatalf("alice join: %v", err)
 		}
@@ -872,4 +872,30 @@ func TestChatPolicyIgnoresUnsignedDiscovery(t *testing.T) {
 	if p := l.ChatHistoryPolicy(); p != (protocol.ChatHistoryPolicy{Days: 13, JoinLines: 25, MaxLines: 95}) {
 		t.Fatalf("lost verified policy: %+v", p)
 	}
+}
+
+func TestChatSessionNamesHubLimits(t *testing.T) {
+	ts, _, _ := newTestHub(t, true)
+	l := subscribedLeaf(t, ts, "alicebbs")
+	bad := l.NewChatSession("a@b")
+	defer bad.Close()
+	check := func(err error, want string) {
+		t.Helper()
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("got %v, want %q", err, want)
+		}
+	}
+	_, _, err := bad.Join("lobby")
+	check(err, "handle limit")
+	s := l.NewChatSession("alice")
+	defer s.Close()
+	if _, _, err = s.Join("lobby"); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = s.Join("other")
+	check(err, "2 seconds")
+	long := strings.Repeat("a", 501)
+	check(s.Post("lobby", long), "room line limit")
+	check(s.SetTopic("lobby", long), "topic limit")
+	check(s.Private("bob", "", long), "private message limit")
 }

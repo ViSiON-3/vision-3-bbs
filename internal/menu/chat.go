@@ -719,6 +719,7 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 		return nil, "", nil
 	}
 
+	var fallbackReason string
 	_, history, err := svc.Join(currentRoom)
 	if err != nil && entry == chatEntryNetwork {
 		// Network chat only: no room is no chat, rather than local chat
@@ -730,6 +731,7 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 		return nil, "", nil
 	}
 	if err != nil {
+		fallbackReason = chatText(err.Error())
 		slog.Info("chat join failed, falling back to local chat", "node", nodeNumber, "error", err)
 		svc.Close() //nolint:errcheck
 		dbPath := e.GetServerConfig().DataDir + "/chat.db"
@@ -764,6 +766,9 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 
 	// Show join notice and scrollback history.
 	writeChatHistory(currentRoom, history)
+	if fallbackReason != "" {
+		writeChatLine(fmt.Sprintf(e.Strings().ChatSystemPrefix, "Using local chat. Network join failed: "+fallbackReason))
+	}
 
 	// Draw initial input prompt. chatReadLine will manage it from here on.
 	chatPrompt := fmt.Sprintf("<%s> ", handle)

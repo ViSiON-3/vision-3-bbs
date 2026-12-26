@@ -146,6 +146,7 @@ func TestChatNetworkIsolation(t *testing.T) {
 	// ks2 on "testnet2" — hub may not know this network, so join directly to chatRooms
 	// Instead: test via chatRooms directly
 	cr := newChatRooms()
+	t.Cleanup(cr.joinLimiter.Stop)
 	cr.Join("testnet", "lobby", "node1", "alice")
 	cr.Join("testnet2", "lobby", "node2", "bob")
 

@@ -285,7 +285,12 @@ screen. An explicit room join still fetches recent history in the usual way.
 
 | Limit | Value |
 |-------|-------|
-| Message length | 500 characters |
+| Room line | 500 characters, no control characters |
+| Private message | 500 characters |
+| Network topic | 120 characters |
+| Network handle | 1–40 characters, no `@` or control characters |
+| Network joins | One new membership every 2 seconds per `handle@node`, up to 10 rooms at once per network |
+| Network capacity | 200 live rooms per network, 200 members per room |
 | Input area | grows to 5 rows |
 | Scrollback | 500 display lines per session |
 | Lag measurement | every 15 seconds, a `GET` of the network's room list with a node signature |
@@ -361,6 +366,11 @@ Any active subscriber on the network may read them, even outside the room.
 Unsigned requests receive HTTP 401. Upgrade hubs and leaves together.
 Older leaves cannot read these endpoints on an upgraded hub, and upgraded
 leaves reject unsigned replies from older hubs. This also affects lag checks.
+
+A [chat limit](v3net/central.md#chat-limits) refusal names the limit in the
+signed JSON `error` field. A join cooldown also includes `retry_after` in
+seconds. When restoring rooms after a disconnect, the leaf waits out
+that cooldown and retries the join once.
 
 The public `/info` response advertises `chat_history.days` (7),
 `join_lines` (50) and `max_lines` (200 per history request). The signed subscription

@@ -648,6 +648,28 @@ and follow in their own releases; until then a complaint about a caller on
 another board goes to that board's sysop or the hub's operator by other
 means.
 
+### Chat Limits
+
+The hub checks every network chat request. Lengths count Unicode code
+points, so a multibyte character counts once. The leaf shows the caller
+which limit the hub refused.
+
+| Request | Limit | HTTP refusal |
+|---------|-------|--------------|
+| Room line | 500 characters, no control characters | 413 |
+| Topic | 120 characters | 413 |
+| Private message | 500 characters | 413 |
+| Handle on join | 1–40 characters, no `@` or control characters | 400 |
+| New membership | One every 2 seconds per `handle@node` | 429 |
+| Simultaneous rooms | 10 per `handle@node` on a network | 429 |
+| Live rooms | 200 per network | 429 |
+| Members | 200 per room | 429 |
+
+Two sessions using the same handle on the same board in the same room
+share one membership. Repeating that join does not restart the timer.
+Leaving frees a place immediately, but the two-second timer still runs.
+The last member to leave removes the room.
+
 ### Chat Retention and Access
 
 The hub advertises its policy in `/info`. The notice uses only the copy

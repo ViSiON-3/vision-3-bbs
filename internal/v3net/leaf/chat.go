@@ -3,6 +3,7 @@ package leaf
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/chat"
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/protocol"
@@ -434,7 +436,7 @@ func (s *ChatSession) Join(room string) ([]chat.RoomInfo, []chat.ChatMessage, er
 	}
 	defer func() { _ = resp.Body.Close() }() // read side
 	if resp.StatusCode/100 != 2 {
-		return nil, nil, fmt.Errorf("join chat: hub returned status %d", resp.StatusCode)
+		return nil, nil, chatResponseError(resp, "chat join")
 	}
 	// The hub has joined us to the room and announced it. If its reply can't
 	// be read, leave again so the error means "not in the room", as the
@@ -552,8 +554,7 @@ func (s *ChatSession) Post(room, text string) error {
 	}
 	// The text goes as signed, so the hub's check that they match holds.
 	body, _ := json.Marshal(protocol.ChatPostRequest{Room: room, Text: signed.Text, Handle: s.handle, Origin: s.origin, Signed: signed})
-	return s.leaf.signedPostCtx(context.Background(),
-		fmt.Sprintf("/v3net/v1/%s/chat/rooms/post", s.leaf.cfg.Network), body)
+	return s.leaf.chatPost(context.Background(), "post", body)
 }
 
 // Private implements chat.ChatService by asking the hub to deliver text
@@ -571,26 +572,45 @@ func (s *ChatSession) Private(handle, node, text string) error {
 		return fmt.Errorf("private chat: %w", err)
 	}
 	body, _ := json.Marshal(protocol.ChatPrivateRequest{ToHandle: signed.ToHandle, ToNode: signed.ToNode, Text: signed.Text, Handle: s.handle, Signed: signed})
-	resp, err := s.leaf.signedPostWithResponse(context.Background(),
-		fmt.Sprintf("/v3net/v1/%s/chat/rooms/private", s.leaf.cfg.Network), body)
+	return s.leaf.chatPost(context.Background(), "private", body)
+}
+
+func (l *Leaf) chatPost(ctx context.Context, action string, body []byte) error {
+	resp, err := l.signedPostWithResponse(ctx, fmt.Sprintf("/v3net/v1/%s/chat/rooms/%s", l.cfg.Network, action), body)
 	if err != nil {
-		return err
+		return fmt.Errorf("chat %s: %w", action, err)
 	}
-	defer func() { _ = resp.Body.Close() }() // read side
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode/100 == 2 {
+		drainBody(resp.Body)
 		return nil
 	}
-	data, err := readBody(resp.Body, maxRespBytes)
-	if err != nil {
-		return fmt.Errorf("private chat: hub returned %d: %w", resp.StatusCode, err)
-	}
+	return chatResponseError(resp, "chat "+action)
+}
+
+type chatCooldown string
+
+func (c chatCooldown) Error() string { return string(c) }
+
+func chatResponseError(resp *http.Response, operation string) error {
+	message := fmt.Sprintf("%s returned %d", operation, resp.StatusCode)
 	var detail struct {
-		Error string `json:"error"`
+		Error      string `json:"error"`
+		RetryAfter int    `json:"retry_after"`
 	}
-	if json.Unmarshal(data, &detail) == nil && detail.Error != "" {
-		return fmt.Errorf("private chat: hub returned %d: %s", resp.StatusCode, protocol.TrimField(detail.Error, 2048))
+	data, err := readBody(resp.Body, maxRespBytes)
+	if err == nil && json.Unmarshal(data, &detail) == nil && detail.Error != "" {
+		message += ": " + strings.Map(func(r rune) rune {
+			if unicode.IsControl(r) {
+				return ' '
+			}
+			return r
+		}, protocol.TrimField(detail.Error, 2048))
+		if resp.StatusCode == http.StatusTooManyRequests && detail.RetryAfter == 2 {
+			return chatCooldown(message)
+		}
 	}
-	return fmt.Errorf("private chat: hub returned %d", resp.StatusCode)
+	return errors.New(message)
 }
 
 // SetTopic implements chat.ChatService by asking the hub to change room's
@@ -600,8 +620,7 @@ func (s *ChatSession) SetTopic(room, topic string) error {
 		return err
 	}
 	body, _ := json.Marshal(protocol.ChatTopicRequest{Room: room, Topic: topic, Handle: s.handle})
-	return s.leaf.signedPostCtx(context.Background(),
-		fmt.Sprintf("/v3net/v1/%s/chat/rooms/topic", s.leaf.cfg.Network), body)
+	return s.leaf.chatPost(context.Background(), "topic", body)
 }
 
 // Rooms implements chat.ChatService, fetching the network's active rooms

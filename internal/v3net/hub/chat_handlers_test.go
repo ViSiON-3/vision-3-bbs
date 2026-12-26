@@ -497,6 +497,7 @@ func TestChatHistory_LimitAndValidation(t *testing.T) {
 
 func TestChatRooms_MembershipBookkeeping(t *testing.T) {
 	cr := newChatRooms()
+	t.Cleanup(cr.joinLimiter.Stop)
 
 	// Operations on unknown networks and rooms are no-ops.
 	cr.Leave("nonet", "lobby", "node1", "alice")
@@ -540,17 +541,13 @@ func TestChatRooms_MembershipBookkeeping(t *testing.T) {
 		t.Errorf("HandleForNode(node1) = %q, want carol", got)
 	}
 
-	// A topic set on a room with no members creates the room.
-	cr.SetTopic("net", "empty", "placeholder")
-	rooms := cr.RoomList("net")
-	if len(rooms) != 2 || rooms[0].Name != "empty" || rooms[0].Topic != "placeholder" || rooms[0].UserCount != 0 {
-		t.Errorf("unexpected room list after SetTopic: %+v", rooms)
-	}
-
 	// The room and then the network disappear once the last member leaves.
 	cr.Leave("net", "lobby", "node1", "carol")
 	cr.Leave("net", "lobby", "node2", "bob")
-	if rooms := cr.RoomList("net"); len(rooms) != 1 || rooms[0].Name != "empty" {
+	if cr.SetTopic("net", "lobby", "node2", "bob", "late") {
+		t.Fatal("stale topic resurrected room")
+	}
+	if rooms := cr.RoomList("net"); len(rooms) != 0 {
 		t.Errorf("lobby should be removed when empty, got %+v", rooms)
 	}
 }

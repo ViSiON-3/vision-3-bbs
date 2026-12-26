@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/chat"
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/protocol"
@@ -120,6 +121,17 @@ func (l *Leaf) recoverChat(ctx context.Context) error {
 		r.rejoinEchoes[key] = true
 		r.mu.Unlock()
 		joined, err := l.rejoinChat(ctx, key)
+		// Several sessions may restore different rooms for the same handle.
+		// Retry only the signed cooldown response, once, while still wanted.
+		if _, ok := err.(chatCooldown); ok {
+			if !sleepCtx(ctx, 2*time.Second) {
+				return ctx.Err()
+			}
+			if !r.activeMembership(key) {
+				continue
+			}
+			joined, err = l.rejoinChat(ctx, key)
+		}
 		if err != nil {
 			if ctx.Err() == nil {
 				r.recoveryFailed(err)
@@ -184,7 +196,7 @@ func (l *Leaf) rejoinChat(ctx context.Context, key chatMembership) (protocol.Cha
 	}
 	defer func() { _ = resp.Body.Close() }() // read side
 	if resp.StatusCode/100 != 2 {
-		return joined, fmt.Errorf("restore chat %s: hub returned status %d", key.room, resp.StatusCode)
+		return joined, chatResponseError(resp, "restore chat "+key.room)
 	}
 	data, err := readBody(resp.Body, maxRespBytes)
 	if err != nil {
