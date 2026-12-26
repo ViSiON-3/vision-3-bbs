@@ -121,6 +121,7 @@ func (l *Leaf) connectSSE(ctx context.Context, reconnect bool) error {
 	}
 
 	slog.Info("leaf: SSE connected", "network", l.cfg.Network)
+	l.refreshChatSanctions(streamCtx)
 	l.sseConnected.Store(true)
 	defer l.sseConnected.Store(false)
 	// The hub dropped this board's presence when its last stream closed;
@@ -168,8 +169,8 @@ func (l *Leaf) connectSSE(ctx context.Context, reconnect bool) error {
 				l.dispatchAlertEvent(ev)
 				l.dispatchRosterEvent(ctx, ev)
 				l.dispatchMessageEvent(ev)
-				l.onEvent(ev)
 				l.chatSessions.dispatch(ev)
+				l.onEvent(ev)
 				l.dispatchNALEvent(ctx, ev)
 			}
 			eventType, id, sig, data = "", "", "", nil

@@ -93,7 +93,7 @@ func roomTopic(rooms []protocol.ProtoChatRoomInfo, room string) string {
 
 // recoverChat restores each unique room/handle before reading the new stream.
 // Requests use the stream context, signed HTTP path, and normal response
-// verification. Capacity refusals affect only the refused membership.
+// verification. Capacity and sanction refusals affect only that membership.
 // Transport and verification failures still restart the stream with backoff.
 func (l *Leaf) recoverChat(ctx context.Context) error {
 	r := l.chatSessions
@@ -133,7 +133,7 @@ func (l *Leaf) recoverChat(ctx context.Context) error {
 			}
 			joined, err = l.rejoinChat(ctx, key)
 		}
-		if _, ok := err.(chatCapacity); ok {
+		if _, ok := err.(chatJoinRefusal); ok {
 			refused[key] = err.Error()
 			r.mu.Lock()
 			delete(r.rejoinEchoes, key)

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -45,7 +46,10 @@ type chatSessionRegistry struct {
 	// one membership per handle on a node, so a session leaving a room must
 	// not tell the hub while another session with its handle is still there,
 	// and that check must not race a join by the other session.
-	membership sync.Mutex
+	membership       sync.Mutex
+	sanctions        []protocol.ChatModeration // protected by mu
+	sanctionsChecked time.Time
+	sanctionsVersion uint64
 }
 
 // newChatSessionRegistry returns an empty registry for the leaf whose node ID
@@ -124,6 +128,10 @@ func (r *chatSessionRegistry) sharesRoom(s *ChatSession, room string) bool {
 
 // dispatch applies leaf-side filtering and delivers events to matching sessions.
 func (r *chatSessionRegistry) dispatch(ev protocol.Event) {
+	if ev.Type == protocol.EventChatModeration {
+		r.moderated(ev)
+		return
+	}
 	if r.skipRejoinEcho(ev) {
 		return
 	}
@@ -247,6 +255,7 @@ type ChatSession struct {
 	events       chan chat.ChatEvent
 	mu           sync.Mutex
 	closed       bool
+	staff        atomic.Bool
 }
 
 // CurrentRoom reports the active room, or an empty string after a refused recovery.
@@ -318,7 +327,7 @@ func (s *ChatSession) deliver(ev protocol.Event) {
 		s.currentUsers = removeMember(s.currentUsers, p.Handle, p.Node)
 		s.mu.Unlock()
 		ce = chat.ChatEvent{Type: chat.TypeLeave, Leave: &chat.ChatLeave{Room: p.Room, Handle: p.Handle, BBS: p.BBS, Node: p.Node},
-			Silent: s.leaf.chatSessions.isBlocked(p.Handle, p.Node)}
+			Silent: p.Moderated || s.leaf.chatSessions.isBlocked(p.Handle, p.Node)}
 	case protocol.EventChatTopic:
 		var p protocol.ChatTopicPayload
 		if err := json.Unmarshal(ev.Data, &p); err != nil {
@@ -434,6 +443,9 @@ func (s *ChatSession) Join(room string) ([]chat.RoomInfo, []chat.ChatMessage, er
 	s.leaf.chatSessions.mu.Lock()
 	delete(s.leaf.chatSessions.rejoinEchoes, chatMembership{room, s.handle})
 	s.leaf.chatSessions.mu.Unlock()
+	if err := s.sanctionError(room, true); err != nil {
+		return nil, nil, err
+	}
 	signed, err := s.leaf.signChat(protocol.ChatSignedJoin, s.handle, func(c *protocol.ChatSigned) { c.Room = room })
 	if err != nil {
 		return nil, nil, fmt.Errorf("join chat: %w", err)
@@ -559,12 +571,15 @@ func (s *ChatSession) Post(room, text string) error {
 	if err != nil {
 		return err
 	}
+	if err := s.sanctionError(room, false); err != nil {
+		return err
+	}
 	signed, err := s.leaf.signChat(protocol.ChatSignedLine, s.handle, func(c *protocol.ChatSigned) { c.Room, c.Text = room, text })
 	if err != nil {
 		return fmt.Errorf("chat post: %w", err)
 	}
 	// The text goes as signed, so the hub's check that they match holds.
-	body, _ := json.Marshal(protocol.ChatPostRequest{Room: room, Text: signed.Text, Handle: s.handle, Origin: s.origin, Signed: signed})
+	body, _ := json.Marshal(protocol.ChatPostRequest{Staff: s.staff.Load(), Room: room, Text: signed.Text, Handle: s.handle, Origin: s.origin, Signed: signed})
 	return s.leaf.chatPost(context.Background(), "post", body)
 }
 
@@ -574,6 +589,9 @@ func (s *ChatSession) Post(room, text string) error {
 // targets, including explicit handle@node choices.
 func (s *ChatSession) Private(handle, node, text string) error {
 	if err := s.chatAllowed(); err != nil {
+		return err
+	}
+	if err := s.sanctionError("", false); err != nil {
 		return err
 	}
 	signed, err := s.leaf.signChat(protocol.ChatSignedPrivate, s.handle, func(c *protocol.ChatSigned) {
@@ -599,9 +617,9 @@ func (l *Leaf) chatPost(ctx context.Context, action string, body []byte) error {
 	return chatResponseError(resp, "chat "+action)
 }
 
-type chatCapacity string
+type chatJoinRefusal string
 
-func (c chatCapacity) Error() string { return string(c) }
+func (c chatJoinRefusal) Error() string { return string(c) }
 
 type chatCooldown string
 
@@ -622,8 +640,8 @@ func chatResponseError(resp *http.Response, operation string) error {
 			}
 			return r
 		}, protocol.TrimField(detail.Error, 2048))
-		if resp.StatusCode == http.StatusTooManyRequests && detail.Code == "chat_capacity" {
-			return chatCapacity(message)
+		if (resp.StatusCode == http.StatusTooManyRequests && detail.Code == "chat_capacity") || (resp.StatusCode == http.StatusForbidden && detail.Code == "chat_sanction") {
+			return chatJoinRefusal(message)
 		}
 		if resp.StatusCode == http.StatusTooManyRequests && detail.RetryAfter == 2 {
 			return chatCooldown(message)
@@ -638,7 +656,10 @@ func (s *ChatSession) SetTopic(room, topic string) error {
 	if err := s.chatReady(); err != nil {
 		return err
 	}
-	body, _ := json.Marshal(protocol.ChatTopicRequest{Room: room, Topic: topic, Handle: s.handle})
+	if err := s.sanctionError(room, false); err != nil {
+		return err
+	}
+	body, _ := json.Marshal(protocol.ChatTopicRequest{Staff: s.staff.Load(), Room: room, Topic: topic, Handle: s.handle})
 	return s.leaf.chatPost(context.Background(), "topic", body)
 }
 

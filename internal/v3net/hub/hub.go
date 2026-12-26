@@ -28,6 +28,7 @@ type Hub struct {
 	proposals         *ProposalStore
 	accessRequests    *AccessRequestStore
 	areaSubscriptions *AreaSubscriptionStore
+	chatPolicyMu      sync.RWMutex // Orders moderation changes against chat writes.
 	chatStore         *ChatHistoryStore
 	chatRooms         *chatRooms
 	central           *CentralStore

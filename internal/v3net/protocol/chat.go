@@ -29,6 +29,7 @@ type ChatLeaveRequest struct {
 // can tell that session's own echo apart from other sessions of the same
 // handle on the node.
 type ChatPostRequest struct {
+	Staff  bool   `json:"staff,omitempty"` // Local SysOp, subject to the hub checking the board’s role.
 	Room   string `json:"room"`
 	Text   string `json:"text"`
 	Handle string `json:"handle,omitempty"`
@@ -56,6 +57,7 @@ type ChatPrivateRequest struct {
 // ChatTopicRequest sets the topic for a room. Handle names the user setting
 // it, as for ChatPostRequest.
 type ChatTopicRequest struct {
+	Staff  bool   `json:"staff,omitempty"` // Local SysOp, subject to the hub checking the board’s role.
 	Room   string `json:"room"`
 	Topic  string `json:"topic"`
 	Handle string `json:"handle,omitempty"`
@@ -128,9 +130,10 @@ type ChatJoinPayload struct {
 
 // ChatLeavePayload is the data for a "chat_leave" SSE event.
 type ChatLeavePayload struct {
-	Room   string `json:"room"`
-	Handle string `json:"handle"`
-	BBS    string `json:"bbs"`
+	Moderated bool   `json:"moderated,omitempty"` // The moderation event already announced this removal.
+	Room      string `json:"room"`
+	Handle    string `json:"handle"`
+	BBS       string `json:"bbs"`
 	// Node is the leaving node's ID, so a leaf can take the right member
 	// out of its list when boards share a handle. Empty from hubs that
 	// predate the field.

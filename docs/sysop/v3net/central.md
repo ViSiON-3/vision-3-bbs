@@ -610,8 +610,8 @@ also refuses unsigned replies from older hubs. Local chat is unaffected.
 ### Moderation
 
 Three parties have a say, and none overrides another's ground: a caller
-over what they see, you over your own callers and your board, the hub's
-operator over the network. Where two apply, the stricter wins.
+over what they see, you over your own callers and your board, the hub operator
+and coordinator over the network. Where two apply, the stricter wins.
 
 **Callers** have `/mute`, `/block`, `/unblock` and `/ignored`, described
 under [Mute, Block and Ignore](v3net/chat.md#mute-block-and-ignore). A
@@ -638,15 +638,44 @@ other Twit entries are.
   caller with that handle. It is your shield against a known abuser while
   the hub's operator is away, and costs the hub nothing.
 
-You cannot mute or ban a caller on another board for anyone but your own
-callers; that is the hub operator's, and the lever for it is a report.
+**Network moderators** are the hub operator and the network coordinator.
+Use the [network moderation commands](v3net/chat.md#network-moderation)
+as a SysOp on the board that runs the hub or on the coordinator's board.
+The board must be an active subscriber with network chat enabled. The hub
+checks the signing node against its own key and the coordinator ID in the
+network area list. A SysOp on another board cannot impose sanctions.
 
-**Reports and network-wide sanctions** (`/report`, hub-side mute, ban,
-kick and room lock, with the network told why a voice stopped) are the
-remaining parts of [#672](https://github.com/ViSiON-3/vision-3-bbs/issues/672)
-and follow in their own releases; until then a complaint about a caller on
-another board goes to that board's sysop or the hub's operator by other
-means.
+| Action | Effect on this network | Lift with |
+|---|---|---|
+| Mute | The caller can join and read. Room posts, topic changes and private sends stop for up to seven days. | Unmute or expiry |
+| Ban | The hub removes the caller from all rooms and refuses joins and sends. | Unban or expiry |
+| Kick | The caller leaves the current room. They can rejoin subject to the usual join limit. | No sanction remains |
+| Lock | Anyone can join and read. Only SysOps on the operator, coordinator or an area manager's board can post or change the topic. Private messages still work. | Unlock or expiry |
+| Board chat ban | All callers on that node lose network chat access. The subscription and other network features stay active. | Board chat unban or expiry |
+
+A caller sanction matches the handle without regard to case on one
+specific node. The board vouches for its handles. A caller using a different
+handle can be a reason to contact the board's SysOp. Lifting one restriction
+leaves any others in force. After removal, use `/join` once access returns.
+
+The hub advertises `central.moderation`. Under `/v3net/v1/{network}/chat/`,
+`POST moderate` accepts a signed request with `action`, the applicable
+`handle`, `node` and `room`, an optional `reason` of up to 240 characters
+and an RFC 3339 `until` for timed actions. Mutes require an expiry.
+The hub logs the signing node, target, action, expiry and reason. It
+enforces sanctions even for older boards and replies with HTTP 403 and
+the reason when a sanction blocks a request.
+
+The hub stores active rules in `chat_sanctions` in its SQLite database.
+Any active subscriber can read them with a signed `GET sanctions`.
+Leaves refresh their cache when the event stream opens and apply signed
+`chat_moderation` events as they arrive. **Keep reasons suitable for
+other boards to read.** The affected caller sees the reason, and the
+room sees a short announcement. Expired rules stop applying immediately.
+
+For now, contact a board's SysOp or the hub operator directly to report
+a problem. The separate [report command](https://github.com/ViSiON-3/vision-3-bbs/issues/1066)
+is still planned.
 
 ### Chat Limits
 
@@ -684,8 +713,7 @@ hub, the replay window is seven days. The hub deletes expired room and
 private messages at startup and daily. Private messages never appear
 in a room transcript. See [Private Message Delivery](v3net/chat.md#private-message-delivery). Mute
 and block controls, a sysop's bar and block list are under
-[Moderation](#moderation); reports and network-wide sanctions are later
-parts of #672.
+[Moderation](#moderation), along with network sanctions.
 
 ## Activity Alerts
 

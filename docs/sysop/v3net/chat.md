@@ -107,6 +107,7 @@ accepts it, and the copy the hub sends back is dropped.
 | `/msg <who> <text>` | Send a private message to someone in the room, named as the user list names them: `bob`, or `bob@Other BBS` for a caller on another board. `bob@<node-id>` reaches a caller elsewhere on the network |
 | `/mute <who>` | Hide that caller's lines, private messages and join/leave notices for this session; `/unmute <who>` undoes it. Nobody is told |
 | `/block <who>` | As `/mute`, kept on your Twit List (as `handle@node-id` for a caller on another board); `/unblock <who>` takes them off |
+| `/moderate` | Show [network moderation](#network-moderation) commands in a SysOp session |
 | `/ignored` | List who you mute this session and what your Twit List holds |
 | `/users` | Refresh the user list in the status bar |
 | `/network` | Switch to a different network mid-session (only networks the caller may chat on are listed; in `RUN:CHAT LOCAL` there is none, and it says so) |
@@ -158,6 +159,35 @@ A sysop has two controls of their own, described under
 after which that caller's `/network`, joins and posts are refused with
 `Your SysOp has turned network chat off for you`, and a board-wide block
 list for callers on other boards.
+
+### Network Moderation
+
+Use these commands in network chat as the hub operator or coordinator.
+The [moderation rules](v3net/central.md#moderation) explain which boards
+can act. A plain `/mute Bob` still hides Bob only on your screen. To mute
+Bob for the network, use `/moderate mute Bob 30m flooding` or the equivalent
+`/mute @network Bob 30m flooding`. The same shortcut works for every action.
+
+| Example | Result |
+|---|---|
+| `/moderate mute Bob 30m flooding` | Make Bob read-only for 30 minutes |
+| `/moderate unmute Bob` | Lift that mute early |
+| `/moderate kick Bob room rules` | Remove Bob from this room once |
+| `/moderate ban Bob for 24h repeated abuse` | Remove Bob from all rooms and bar network chat for a day |
+| `/moderate unban Bob@0123456789abcdef` | Allow Bob on that node back into chat |
+| `/lock @network cooling off` | Restrict posting and topic changes in this room |
+| `/unlock @network` | Reopen this room for posting |
+| `/moderate node-ban 0123456789abcdef spam` | Bar a whole board from chat only |
+| `/moderate node-unban 0123456789abcdef` | Restore that board's chat access |
+
+Use a unique name in the room or a full `handle@node-id`. Quote an explicit
+target with spaces, for example `/moderate unban "Bob Smith@0123456789abcdef"`.
+Use the board's 16-digit hexadecimal node ID for board bans.
+
+Mutes take a duration such as `15m` or `2h`, up to `168h`. Bans, board
+bans and locks last until lifted unless you include `for <duration>`
+before the reason. Reasons are optional, visible to subscriber boards
+and limited to 240 characters. Times in notices are UTC.
 
 ### Private Message Delivery
 
@@ -248,7 +278,7 @@ have joined the room; the hub refuses it otherwise.
 When the event stream disconnects, chat keeps the intended room and blocks
 room posts and topic changes until membership is restored. Each distinct
 handle and room rejoins once, including when a caller has several active
-sessions. If the room or network fills up, the affected callers see the
+sessions. If a sanction or a capacity limit prevents a rejoin, affected callers see the
 reason and can use `/join <room>` to try again or choose another room.
 Other rooms and the board's network event stream stay connected.
 Transport failures still retry with the event stream's backoff.
