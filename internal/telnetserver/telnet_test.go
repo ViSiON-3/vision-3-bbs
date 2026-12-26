@@ -327,3 +327,43 @@ func TestSetReadInterrupt_UnblocksRead(t *testing.T) {
 		t.Fatal("Read was not interrupted")
 	}
 }
+
+func TestRead_BinaryKeepsCRNUL(t *testing.T) {
+	// A client sending binary means the NUL after a CR: dropping it broke the
+	// CRC of a ZMODEM upload. Once it turns binary off, CR NUL is Enter again.
+	in := []byte{IAC, WILL, OptBinary, '\r', 0x00, 'a', IAC, WONT, OptBinary, '\r', 0x00, 'b'}
+	fc := newFakeConn(in)
+	if got, want := drainRead(t, NewTelnetConn(fc)), []byte{'\r', 0x00, 'a', '\r', 'b'}; !bytes.Equal(got, want) {
+		t.Errorf("decoded payload = %q, want %q", got, want)
+	}
+	if got, want := fc.w.Bytes(), []byte{IAC, DO, OptBinary, IAC, DONT, OptBinary}; !bytes.Equal(got, want) {
+		t.Errorf("replies = %v, want %v", got, want)
+	}
+}
+
+func TestBinaryAnsweredOncePerChange(t *testing.T) {
+	// Repeats are not answered, or two sides confirming each other would loop.
+	// The request normally arrives with the opening negotiation.
+	in := []byte{IAC, DO, OptBinary, IAC, DO, OptBinary, IAC, WILL, OptBinary, IAC, WILL, OptBinary, IAC, DONT, OptBinary, IAC, DONT, OptBinary}
+	want := []byte{IAC, WILL, OptBinary, IAC, DO, OptBinary, IAC, WONT, OptBinary}
+
+	fc := newFakeConn(in)
+	NewTelnetConn(fc).processNegotiationBytes(in)
+	if got := fc.w.Bytes(); !bytes.Equal(got, want) {
+		t.Errorf("replies while negotiating = %v, want %v", got, want)
+	}
+	fc = newFakeConn(in)
+	drainRead(t, NewTelnetConn(fc))
+	if got := fc.w.Bytes(); !bytes.Equal(got, want) {
+		t.Errorf("replies while reading = %v, want %v", got, want)
+	}
+}
+
+func TestBinaryRefusalNotAnswered(t *testing.T) {
+	// Binary starts off, so a client declining it needs no reply.
+	fc := newFakeConn([]byte{IAC, WONT, OptBinary, IAC, DONT, OptBinary})
+	drainRead(t, NewTelnetConn(fc))
+	if fc.w.Len() != 0 {
+		t.Errorf("replies = %v, want none", fc.w.Bytes())
+	}
+}
