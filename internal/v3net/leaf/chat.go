@@ -184,8 +184,8 @@ func (r *chatSessionRegistry) dispatch(ev protocol.Event) {
 			if ev.Type == protocol.EventChatMessage && s.ownPost(msg.Origin, msg.FromNode, msg.FromHandle) {
 				continue
 			}
-			// room() takes and releases s.mu before deliver takes it again.
-			if s.room() == msg.Room {
+			// Membership events can race the join response. Route them under the session lock.
+			if ev.Type == protocol.EventChatJoin || ev.Type == protocol.EventChatLeave || s.room() == msg.Room {
 				s.deliver(ev)
 			}
 		}
@@ -245,19 +245,21 @@ func (r *chatSessionRegistry) notifyReconnect(refused map[chatMembership]string)
 // anything that changes state); incoming chat events reach the session
 // through the leaf's chatSessionRegistry and are delivered on Events.
 type ChatSession struct {
-	leaf         *Leaf
-	handle       string
-	origin       string // sent with posts to recognise their echo; see ownPost
-	currentRoom  string
-	joinedSeq    uint64 // This handle’s accepted join.
-	membersSeq   uint64 // The room snapshot may include later joins during recovery.
-	currentUsers []chat.ChatUser
-	currentTopic string
-	recovering   bool
-	events       chan chat.ChatEvent
-	mu           sync.Mutex
-	closed       bool
-	staff        atomic.Bool
+	leaf           *Leaf
+	handle         string
+	origin         string // sent with posts to recognise their echo; see ownPost
+	currentRoom    string
+	joinedSeq      uint64 // This handle’s accepted join.
+	membersSeq     uint64 // The room snapshot may include later joins during recovery.
+	currentUsers   []chat.ChatUser
+	joiningRoom    string
+	pendingMembers []memberChange
+	currentTopic   string
+	recovering     bool
+	events         chan chat.ChatEvent
+	mu             sync.Mutex
+	closed         bool
+	staff          atomic.Bool
 }
 
 // CurrentRoom reports the active room, or an empty string after a refused recovery.
@@ -284,6 +286,46 @@ func (s *ChatSession) ownPost(origin, fromNode, fromHandle string) bool {
 	return fromNode != "" && fromNode == s.leaf.chatSessions.nodeID && fromHandle == s.handle
 }
 
+type memberChange struct {
+	user  chat.ChatUser
+	seq   uint64
+	leave bool
+}
+
+// updateMember returns whether to announce the change in the current room.
+// A same-room rejoin still needs live updates in case the request fails.
+func (s *ChatSession) updateMember(room string, change memberChange) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return false
+	}
+	if room != "" && room == s.joiningRoom {
+		s.pendingMembers = append(s.pendingMembers, change)
+	}
+	return room == s.currentRoom && s.applyMemberLocked(change)
+}
+
+// applyMemberLocked skips events already reflected in the hub snapshot.
+func (s *ChatSession) applyMemberLocked(change memberChange) bool {
+	if change.seq != 0 && change.seq <= s.membersSeq {
+		return false
+	}
+	u := change.user
+	if change.leave {
+		s.currentUsers = removeMember(s.currentUsers, u.Handle, u.Node)
+		return true
+	}
+	// The snapshot counts our own join. Other boards can share our handle.
+	ownEcho := u.Handle == s.handle && u.Node != "" && u.Node == s.leaf.chatSessions.nodeID
+	if !ownEcho && !slices.ContainsFunc(s.currentUsers, func(other chat.ChatUser) bool {
+		return u.Node != "" && other.Node == u.Node && other.Handle == u.Handle
+	}) {
+		s.currentUsers = append(s.currentUsers, u)
+	}
+	return true
+}
+
 // deliver converts a protocol.Event into a chat.ChatEvent and sends it
 // to the session's events channel (non-blocking; drops if full).
 func (s *ChatSession) deliver(ev protocol.Event) {
@@ -306,20 +348,9 @@ func (s *ChatSession) deliver(ev protocol.Event) {
 		if err := json.Unmarshal(ev.Data, &p); err != nil {
 			return // drop malformed event rather than corrupting the user list
 		}
-		// The list from Join already counts this session, and the hub also
-		// broadcasts that join, so skip the echo of our own join. It is
-		// matched on node as well as handle: users on other BBSes can share
-		// a handle, and the hub lists each of them.
-		ownEcho := p.Handle == s.handle && p.Node != "" && p.Node == s.leaf.chatSessions.nodeID
-		s.mu.Lock()
-		if p.ModerationSeq != 0 && p.ModerationSeq <= s.membersSeq {
-			s.mu.Unlock()
+		if !s.updateMember(p.Room, memberChange{user: chat.ChatUser{Handle: p.Handle, Node: p.Node, BBS: p.BBS}, seq: p.ModerationSeq}) {
 			return
 		}
-		if !ownEcho && !slices.ContainsFunc(s.currentUsers, func(u chat.ChatUser) bool { return p.Node != "" && u.Node == p.Node && u.Handle == p.Handle }) {
-			s.currentUsers = append(s.currentUsers, chat.ChatUser{Handle: p.Handle, Node: p.Node, BBS: p.BBS})
-		}
-		s.mu.Unlock()
 		// A caller on the sysop's block list is counted, since they are in
 		// the room, but not announced: the event is silent.
 		ce = chat.ChatEvent{Type: chat.TypeJoin, Join: &chat.ChatJoin{Room: p.Room, Handle: p.Handle, BBS: p.BBS, Node: p.Node},
@@ -329,13 +360,9 @@ func (s *ChatSession) deliver(ev protocol.Event) {
 		if err := json.Unmarshal(ev.Data, &p); err != nil {
 			return // drop malformed event rather than corrupting the user list
 		}
-		s.mu.Lock()
-		if p.ModerationSeq != 0 && p.ModerationSeq <= s.membersSeq {
-			s.mu.Unlock()
+		if !s.updateMember(p.Room, memberChange{user: chat.ChatUser{Handle: p.Handle, Node: p.Node}, seq: p.ModerationSeq, leave: true}) {
 			return
 		}
-		s.currentUsers = removeMember(s.currentUsers, p.Handle, p.Node)
-		s.mu.Unlock()
 		ce = chat.ChatEvent{Type: chat.TypeLeave, Leave: &chat.ChatLeave{Room: p.Room, Handle: p.Handle, BBS: p.BBS, Node: p.Node},
 			Silent: p.Moderated || s.leaf.chatSessions.isBlocked(p.Handle, p.Node)}
 	case protocol.EventChatTopic:
@@ -461,6 +488,16 @@ func (s *ChatSession) Join(room string) ([]chat.RoomInfo, []chat.ChatMessage, er
 		return nil, nil, fmt.Errorf("join chat: %w", err)
 	}
 	body, _ := json.Marshal(protocol.ChatJoinRequest{Room: room, Handle: s.handle, Signed: signed})
+	// SSE can deliver later joins and leaves before the HTTP snapshot arrives.
+	s.mu.Lock()
+	s.joiningRoom = room
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		s.joiningRoom = ""
+		s.pendingMembers = nil
+		s.mu.Unlock()
+	}()
 	resp, err := s.leaf.signedPostWithResponse(context.Background(),
 		fmt.Sprintf("/v3net/v1/%s/chat/rooms/join", s.leaf.cfg.Network), body)
 	if err != nil {
@@ -497,6 +534,10 @@ func (s *ChatSession) Join(room string) ([]chat.RoomInfo, []chat.ChatMessage, er
 	s.joinedSeq = joinResp.ModerationSeq
 	s.membersSeq = joinResp.ModerationSeq
 	s.currentUsers = users
+	for _, change := range s.pendingMembers {
+		s.applyMemberLocked(change)
+	}
+	s.joiningRoom = ""
 	s.currentTopic = roomTopic(joinResp.Rooms, room)
 	s.recovering = false
 	s.mu.Unlock()

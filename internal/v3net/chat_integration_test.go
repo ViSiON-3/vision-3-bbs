@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -394,5 +395,69 @@ func TestChatReportAcrossBoards(t *testing.T) {
 	wantLine(t, gina, from, "barrier")
 	if len(g) != 0 || len(b) != 0 || len(a) != 0 {
 		t.Fatal("duplicate or third-board notice")
+	}
+}
+
+// Hold the hub snapshot until Alpha has processed both changes over SSE.
+func TestChatSimultaneousJoinPreservesMembershipChanges(t *testing.T) {
+	h, ts, _, _, _, _, _ := setupIntegration(t)
+	ready, release, seen := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	markSeen := sync.OnceFunc(func() { close(seen) })
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
+	mux := h.Mux()
+	link := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/rooms/join") {
+			mux.ServeHTTP(w, r)
+			return
+		}
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, r)
+		close(ready)
+		<-release
+		for k, v := range rec.Header() {
+			w.Header()[k] = v
+		}
+		w.WriteHeader(rec.Code)
+		_, _ = w.Write(rec.Body.Bytes())
+	}))
+	t.Cleanup(link.Close)
+	alpha := startChatBoard(t, link.URL, "Alpha", newActivityBoard(t, "Alpha", false, false).ks, func(ev protocol.Event) {
+		var payload protocol.ChatJoinPayload
+		if ev.Type == protocol.EventChatJoin && json.Unmarshal(ev.Data, &payload) == nil && payload.Handle == "Bob" {
+			markSeen()
+		}
+	})
+	beta := startChatBoard(t, ts.URL, "Beta", newActivityBoard(t, "Beta", false, false).ks, nil)
+	carol := joinLobby(t, beta, "Carol")
+	a := alpha.NewChatSession("Alice")
+	defer a.Close()
+	done := make(chan error, 1)
+	go func() { _, _, err := a.Join("lobby"); done <- err }()
+	select {
+	case <-ready:
+	case <-time.After(5 * time.Second):
+		t.Fatal("join timeout")
+	}
+	if err := carol.Leave("lobby"); err != nil {
+		t.Fatal(err)
+	}
+	b := joinLobby(t, beta, "Bob")
+	select {
+	case <-seen:
+	case <-time.After(5 * time.Second):
+		t.Fatal("join event not processed")
+	}
+	unblock()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Post("lobby", "hello"); err != nil {
+		t.Fatal(err)
+	}
+	bob := chat.ChatUser{Handle: "Bob", Node: b.NodeID(), BBS: "Beta"}
+	wantLine(t, a, bob, "hello")
+	if users := a.Users(); len(users) != 2 || !slices.Contains(users, bob) || !slices.Contains(users, chat.ChatUser{Handle: "Alice", Node: a.NodeID(), BBS: "Alpha"}) {
+		t.Fatalf("Alice received Bob's message but sees %v, Bob sees %v", a.Users(), b.Users())
 	}
 }
