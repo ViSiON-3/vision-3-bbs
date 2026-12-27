@@ -22,11 +22,21 @@ import (
 	// Remove main import main "github.com/ViSiON-3/vision-3-bbs"
 )
 
+// TerminalCapabilities records positive replies at login. Zero values mean
+// unsupported or unknown. The snapshot is immutable after registration.
+type TerminalCapabilities struct {
+	CTerm, RIP                                              string
+	Fonts, BrightBG, Palette, FontSelect, PaletteExt, Evdev bool
+	Sixel, PPM, JXL, Sound                                  bool
+	Mouse, CellHeight, CellWidth                            int
+}
+
 // BbsSession represents one caller's connection to the BBS: the SSH channel
 // and terminal it talks through, the logged-in user (nil until login), and the
 // node, menu and activity details shown to other callers. Fields that change
 // while the session runs are guarded by Mutex.
 type BbsSession struct {
+	Capabilities TerminalCapabilities
 	ID           int // Unique identifier for the session/node
 	Conn         gossh.Conn
 	Channel      gossh.Channel // Store the SSH channel for direct I/O

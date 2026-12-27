@@ -343,6 +343,34 @@ func generateDoorDropIni(ctx *DoorCtx, dir, filename, tempDir string) error {
 		}
 	}
 
+	// In DOS terminal mode dosemu redraws a text screen instead of passing through terminal commands.
+	if node := ctx.Executor.nodeSession(ctx.NodeNumber); node != nil && (!isDOS || useFossil) {
+		c := node.Capabilities
+		w.ascii("TERM_CTERM", c.CTerm)
+		w.ascii("TERM_RIP", c.RIP)
+		for _, feature := range []struct {
+			key     string
+			enabled bool
+		}{
+			{"TERM_DOORWAY", c.CTerm != ""},
+			{"TERM_FONTS_LOADABLE", c.Fonts}, {"TERM_BRIGHT_BG", c.BrightBG},
+			{"TERM_PALETTE", c.Palette}, {"TERM_FONT_SELECT", c.FontSelect},
+			{"TERM_PALETTE_EXT", c.PaletteExt}, {"TERM_KEYS_EVDEV", c.Evdev},
+			{"TERM_SIXEL", c.Sixel}, {"TERM_PPM", c.PPM}, {"TERM_JXL", c.JXL}, {"TERM_SNDFILE", c.Sound},
+		} {
+			if feature.enabled {
+				w.num(feature.key, 1)
+			}
+		}
+		if c.Mouse > 0 {
+			w.num("TERM_MOUSE", c.Mouse)
+		}
+		if c.CellWidth > 0 && c.CellHeight > 0 {
+			w.num("TERM_CELL_WIDTH", c.CellWidth)
+			w.num("TERM_CELL_HEIGHT", c.CellHeight)
+		}
+	}
+
 	w.section("session")
 	w.num("TIME_LEFT", ctx.TimeLeftMin*60)
 	w.path("TEMP_DIR", tempDir)

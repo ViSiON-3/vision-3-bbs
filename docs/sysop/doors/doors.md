@@ -505,10 +505,26 @@ ViSiON/3 writes these keys:
 | `[system]` | `SYS_SOFTWARE`, `SYS_VENDOR` (`VISION3`), `SYS_VERSION`, `SYS_NAME`, `SYS_OP`, `SYS_NODE_NUM`, `SYS_NODE_COUNT`, `SYS_QWKID`, `SYS_LOCATION` |
 | `[comm]` | `COMM_TYPE`, `COMM_CHARSET`, plus `COMM_HANDLE` or `COMM_PORT` where the type needs one |
 | `[user]` | `USER_ALIAS`, `USER_NUMBER`, `USER_KEY`, `USER_ROLE`, `USER_REALNAME`, `USER_LOCATION`, `USER_IP`, `USER_PROTOCOL` |
-| `[terminal]` | `TERM_COLS`, `TERM_ROWS`, `TERM_TYPE` (`ansi`), `TERM_CHARSET`, `TERM_TERMINFO` |
+| `[terminal]` | `TERM_COLS`, `TERM_ROWS`, `TERM_TYPE` (`ansi`), `TERM_CHARSET`, `TERM_TERMINFO`, plus the detected capabilities below |
 | `[session]` | `TIME_LEFT` (seconds), `TEMP_DIR`, `LOCAL_DISPLAY` (`0`), `IDLE_LIMIT` (seconds) |
 | `[door]` | `DOOR_CODE`, `DOOR_NAME` (the door's **Code** and **Name**) |
 | `[x-vision3]` | `X_VISION3_LEVEL` (the user's access level) |
+
+**Terminal detection.** At login ViSiON/3 queries Telnet callers and SSH callers with a PTY. It waits up to 750 ms total for replies, saves the results for that connection, and reuses them for each door. No board settings are required. The terminal name alone never enables a feature. Clients that identify as CTerm receive a second set of queries for CTerm and SyncTERM features.
+
+These optional keys appear in `[terminal]` when detected for native and serial DOS doors. DOS terminal mode omits them because dosemu redraws a text screen. A missing key means the door should use the format's default.
+
+| Feature | Keys |
+| --- | --- |
+| CTerm revision and DoorWay support | `TERM_CTERM`, `TERM_DOORWAY` |
+| RIPscrip version | `TERM_RIP` (for example `1.54` or `3.00`). `TERM_TYPE` stays `ansi` |
+| Graphics | `TERM_SIXEL`, `TERM_PPM` (CTerm pixel support from 1.316), `TERM_JXL` |
+| Fonts and colors | `TERM_FONTS_LOADABLE`, `TERM_FONT_SELECT`, `TERM_BRIGHT_BG`, `TERM_PALETTE`, `TERM_PALETTE_EXT` |
+| Input | `TERM_MOUSE` (`1` for cells, `2` for pixels too), `TERM_KEYS_EVDEV` |
+| Character size in pixels | `TERM_CELL_WIDTH`, `TERM_CELL_HEIGHT` |
+| Audio file playback | `TERM_SNDFILE` |
+
+For RIPscrip, enable the desired RIP mode in the client's connection settings before connecting. A client with RIP disabled can still report Sixel or JPEG XL support. The door chooses what to display.
 
 Optional keys with nothing to report are left out: `SYS_QWKID` needs an explicit `qwkID` in `config.json`, `TERM_TERMINFO` is written only when the caller's client sent a terminal type, and `TEMP_DIR` is written only when the file is in a per-node directory (any DOS door, or a native door as described below).
 
