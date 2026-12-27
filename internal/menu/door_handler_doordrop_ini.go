@@ -19,7 +19,7 @@ import (
 // DOORDROP.INI is Synchronet's named-value drop file, version 1.0:
 // https://github.com/SynchronetBBS/sbbs/blob/master/docs/doordrop_ini.md
 //
-// SYS_FTN_ADDR is the one key the spec defines that this writer leaves out:
+// Omit SYS_FTN_ADDR because the spec requires a primary address:
 // it lists the primary address first, and FTN networks here are configured
 // with no primary among them.
 
@@ -275,6 +275,7 @@ func generateDoorDropIni(ctx *DoorCtx, dir, filename, tempDir string) error {
 		w.line("SYS_QWKID=" + id)
 	}
 	w.text("SYS_LOCATION", cfg.BBSLocation)
+	w.line("SYS_DATE_FORMAT=mdy")
 
 	w.section("comm")
 	switch {
@@ -384,6 +385,23 @@ func generateDoorDropIni(ctx *DoorCtx, dir, filename, tempDir string) error {
 	w.section("door")
 	w.ascii("DOOR_CODE", ctx.Config.Code)
 	w.text("DOOR_NAME", ctx.Config.Name)
+
+	quiet := false
+	if sess := ctx.Executor.nodeSession(ctx.NodeNumber); sess != nil {
+		sess.Mutex.RLock()
+		quiet = sess.Invisible
+		sess.Mutex.RUnlock()
+	}
+	// The defaults allow pauses and activity announcements.
+	if ctx.User.MorePromptsOff || quiet {
+		w.section("preferences")
+		if ctx.User.MorePromptsOff {
+			w.line("PREF_PAUSE=0")
+		}
+		if quiet {
+			w.line("PREF_QUIET=1")
+		}
+	}
 
 	w.section("x-" + strings.ToLower(doorDropIniVendor))
 	w.num("X_"+doorDropIniVendor+"_LEVEL", ctx.User.AccessLevel)

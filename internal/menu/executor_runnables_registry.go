@@ -90,6 +90,7 @@ func registerPlaceholderRunnables(registry map[string]RunnableFunc) { // Use loc
 			nodeNumber, sessionStartTime, outputMode,
 			doorConfig, doorName)
 		ctx.User.CreatedAt = currentUser.CreatedAt
+		ctx.User.MorePromptsOff = !currentUser.MorePromptsOn()
 		ctx.UserManager = userManager
 		ctx.CurrentUser = currentUser
 

@@ -468,6 +468,7 @@ func runOpenDoor(c *cmdCtx, args string) (*user.User, string, error) {
 			nodeNumber, sessionStartTime, outputMode,
 			doorConfig, upperInput)
 		ctx.User.CreatedAt = currentUser.CreatedAt
+		ctx.User.MorePromptsOff = !currentUser.MorePromptsOn()
 
 		handOffSessionIH(s)
 		cmdErr := runCallerDoor(ctx)
