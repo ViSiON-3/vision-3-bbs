@@ -87,6 +87,8 @@ func (h *Hub) checkSignedChat(sc *protocol.ChatSigned, nodeID, network, kind str
 
 // handleChatJoin: POST /v3net/v1/{network}/chat/rooms/join
 func (h *Hub) handleChatJoin(w http.ResponseWriter, r *http.Request, network string) {
+	h.chatPolicyMu.Lock()
+	defer h.chatPolicyMu.Unlock()
 	nodeID := r.Header.Get(headerNodeID)
 	bbsName := h.subscriberBBSName(nodeID, network)
 
@@ -104,7 +106,7 @@ func (h *Hub) handleChatJoin(w http.ResponseWriter, r *http.Request, network str
 		jsonError(w, "handle limit is 40 characters, without @ or control characters", http.StatusBadRequest)
 		return
 	}
-	if req.Handle == "" {
+	if strings.TrimSpace(req.Handle) == "" {
 		jsonError(w, "handle required", http.StatusBadRequest)
 		return
 	}
@@ -117,6 +119,9 @@ func (h *Hub) handleChatJoin(w http.ResponseWriter, r *http.Request, network str
 		return
 	}
 
+	if h.denyChat(w, network, nodeID, req.Handle, room, true, false) {
+		return
+	}
 	members, added, refusal := h.chatRooms.Join(network, room, nodeID, req.Handle)
 	if refusal != "" {
 		w.Header().Set("Content-Type", "application/json")
@@ -135,17 +140,20 @@ func (h *Hub) handleChatJoin(w http.ResponseWriter, r *http.Request, network str
 	// A handle already in the room is not announced again: leaves add one
 	// user-list entry per join event, so a repeat would list it twice.
 	if added {
+		h.chatModerationSeq++
 		broadcastChatEvent(h.broadcaster, network, protocol.EventChatJoin, protocol.ChatJoinPayload{
-			Room: room, Handle: req.Handle, BBS: bbsName, Node: nodeID, Signed: req.Signed,
+			ModerationSeq: h.chatModerationSeq,
+			Room:          room, Handle: req.Handle, BBS: bbsName, Node: nodeID, Signed: req.Signed,
 		})
 	}
 
 	history, _ := h.chatStore.RoomHistory(network, room, chatReplayLines)
 	resp := protocol.ChatJoinResponse{
-		Rooms:   h.chatRooms.RoomList(network),
-		History: history,
-		Users:   handlesOf(members),
-		Members: members,
+		ModerationSeq: h.chatModerationSeq,
+		Rooms:         h.chatRooms.RoomList(network),
+		History:       history,
+		Users:         handlesOf(members),
+		Members:       members,
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(resp) // best-effort response write
@@ -153,6 +161,8 @@ func (h *Hub) handleChatJoin(w http.ResponseWriter, r *http.Request, network str
 
 // handleChatLeave: POST /v3net/v1/{network}/chat/rooms/leave
 func (h *Hub) handleChatLeave(w http.ResponseWriter, r *http.Request, network string) {
+	h.chatPolicyMu.Lock()
+	defer h.chatPolicyMu.Unlock()
 	nodeID := r.Header.Get(headerNodeID)
 	bbsName := h.subscriberBBSName(nodeID, network)
 
@@ -168,8 +178,10 @@ func (h *Hub) handleChatLeave(w http.ResponseWriter, r *http.Request, network st
 	}
 
 	if h.chatRooms.Leave(network, room, nodeID, req.Handle) {
+		h.chatModerationSeq++
 		broadcastChatEvent(h.broadcaster, network, protocol.EventChatLeave, protocol.ChatLeavePayload{
-			Room: room, Handle: req.Handle, BBS: bbsName, Node: nodeID,
+			ModerationSeq: h.chatModerationSeq,
+			Room:          room, Handle: req.Handle, BBS: bbsName, Node: nodeID,
 		})
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -177,6 +189,8 @@ func (h *Hub) handleChatLeave(w http.ResponseWriter, r *http.Request, network st
 
 // handleChatPost: POST /v3net/v1/{network}/chat/rooms/post
 func (h *Hub) handleChatPost(w http.ResponseWriter, r *http.Request, network string) {
+	h.chatPolicyMu.RLock()
+	defer h.chatPolicyMu.RUnlock()
 	nodeID := r.Header.Get(headerNodeID)
 	bbsName := h.subscriberBBSName(nodeID, network)
 
@@ -193,6 +207,9 @@ func (h *Hub) handleChatPost(w http.ResponseWriter, r *http.Request, network str
 
 	if utf8.RuneCountInString(req.Text) > 500 || strings.IndexFunc(req.Text, unicode.IsControl) >= 0 {
 		jsonError(w, "room line limit is 500 characters without control characters", http.StatusRequestEntityTooLarge)
+		return
+	}
+	if h.denyChat(w, network, nodeID, req.Handle, room, false, req.Staff) {
 		return
 	}
 	handle := h.roomSender(network, room, nodeID, req.Handle)
@@ -230,6 +247,8 @@ func (h *Hub) handleChatPost(w http.ResponseWriter, r *http.Request, network str
 
 // handleChatPrivate: POST /v3net/v1/{network}/chat/rooms/private
 func (h *Hub) handleChatPrivate(w http.ResponseWriter, r *http.Request, network string) {
+	h.chatPolicyMu.RLock()
+	defer h.chatPolicyMu.RUnlock()
 	nodeID := r.Header.Get(headerNodeID)
 	bbsName := h.subscriberBBSName(nodeID, network)
 
@@ -257,6 +276,23 @@ func (h *Hub) handleChatPrivate(w http.ResponseWriter, r *http.Request, network 
 		jsonError(w, "signed message does not match the request", http.StatusUnprocessableEntity)
 		return
 	}
+	// The node vouches for its own users, so the handle need not be joined
+	// to a room: users can send private messages from outside any room.
+	fromHandle := req.Handle
+	if req.Signed != nil {
+		fromHandle = req.Signed.Handle
+	}
+	// A legacy display-name fallback cannot establish who is sending.
+	if h.denyChat(w, network, nodeID, fromHandle, "", false, false) {
+		return
+	}
+	if fromHandle == "" {
+		fromHandle = h.chatRooms.AnyHandleForNode(network, nodeID)
+	}
+	if fromHandle == "" {
+		fromHandle = bbsName
+	}
+
 	if req.ToNode == "" {
 		var targets []string
 		for _, node := range h.chatRooms.nodesForHandle(network, req.ToHandle) {
@@ -282,16 +318,6 @@ func (h *Hub) handleChatPrivate(w http.ResponseWriter, r *http.Request, network 
 	if sub := h.subscribers.Get(req.ToNode, network); sub == nil || sub.Status != "active" {
 		jsonError(w, "target node not found or inactive", http.StatusNotFound)
 		return
-	}
-
-	// The node vouches for its own users, so the handle need not be joined
-	// to a room: users can send private messages from outside any room.
-	fromHandle := req.Handle
-	if fromHandle == "" {
-		fromHandle = h.chatRooms.AnyHandleForNode(network, nodeID)
-	}
-	if fromHandle == "" {
-		fromHandle = bbsName
 	}
 
 	// As for room posts, only a valid request takes the rate-limit token.
@@ -322,6 +348,8 @@ func (h *Hub) handleChatPrivate(w http.ResponseWriter, r *http.Request, network 
 
 // handleChatTopic: POST /v3net/v1/{network}/chat/rooms/topic
 func (h *Hub) handleChatTopic(w http.ResponseWriter, r *http.Request, network string) {
+	h.chatPolicyMu.RLock()
+	defer h.chatPolicyMu.RUnlock()
 	nodeID := r.Header.Get(headerNodeID)
 
 	var req protocol.ChatTopicRequest
@@ -332,6 +360,9 @@ func (h *Hub) handleChatTopic(w http.ResponseWriter, r *http.Request, network st
 	room, err := chat.NormalizeRoom(req.Room)
 	if err != nil {
 		jsonError(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if h.denyChat(w, network, nodeID, req.Handle, room, false, req.Staff) {
 		return
 	}
 	handle := h.roomSender(network, room, nodeID, req.Handle)

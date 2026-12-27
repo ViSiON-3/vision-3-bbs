@@ -717,6 +717,7 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 	}
 
 	var fallbackReason string
+	setChatStaff(svc, e.isSysOpOrAbove(currentUser))
 	_, history, err := svc.Join(currentRoom)
 	if err != nil && entry == chatEntryNetwork {
 		// Network chat only: no room is no chat, rather than local chat
@@ -1038,6 +1039,9 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 			for _, line := range strings.Split(e.Strings().ChatHelp, "\n") {
 				writeChatLine(strings.TrimRight(line, "\r"))
 			}
+			if onNetwork && e.isSysOpOrAbove(currentUser) {
+				writeChatLine(moderationHelp)
+			}
 			continue
 		}
 
@@ -1217,6 +1221,7 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 			}
 
 			// Join the new room.
+			setChatStaff(newSvc, e.isSysOpOrAbove(currentUser))
 			_, newHistory, joinErr := newSvc.Join(newRoom)
 			if joinErr != nil && netOnly {
 				newSvc.Close() //nolint:errcheck
@@ -1296,6 +1301,11 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 			continue
 		}
 
+		if action, rest, ok := moderationCommand(upper, arg); ok {
+			result := chatModerate(svc, e.isSysOpOrAbove(currentUser), action, rest, activeRoom(svc))
+			writeChatLine(fmt.Sprintf(e.Strings().ChatSystemPrefix, chatText(result)))
+			continue
+		}
 		if upper == "/MUTE" || upper == "/UNMUTE" || upper == "/BLOCK" || upper == "/UNBLOCK" {
 			if arg == "" {
 				writeChatLine(fmt.Sprintf(e.Strings().ChatSystemPrefix, "Usage: "+strings.ToLower(upper)+" <who>"))

@@ -28,6 +28,8 @@ type Hub struct {
 	proposals         *ProposalStore
 	accessRequests    *AccessRequestStore
 	areaSubscriptions *AreaSubscriptionStore
+	chatModerationSeq uint64       // Protected by chatPolicyMu, scoped to this hub process.
+	chatPolicyMu      sync.RWMutex // Orders moderation changes against chat writes.
 	chatStore         *ChatHistoryStore
 	chatRooms         *chatRooms
 	central           *CentralStore

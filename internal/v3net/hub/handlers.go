@@ -274,6 +274,8 @@ func (h *Hub) handleEvents(w http.ResponseWriter, r *http.Request) {
 	// The board is off the network: its callers are no longer online here.
 	h.dropPresence(nodeID, network)
 	// Clean up chat room presence for the disconnected node.
+	h.chatPolicyMu.Lock()
+	defer h.chatPolicyMu.Unlock()
 	removed := h.chatRooms.HandleDisconnect(network, nodeID)
 	sub := h.subscribers.Get(nodeID, network)
 	bbsName := nodeID
@@ -281,8 +283,9 @@ func (h *Hub) handleEvents(w http.ResponseWriter, r *http.Request) {
 		bbsName = sub.BBSName
 	}
 	for _, pair := range removed {
+		h.chatModerationSeq++
 		broadcastChatEvent(h.broadcaster, network, protocol.EventChatLeave,
-			protocol.ChatLeavePayload{Room: pair[0], Handle: pair[1], BBS: bbsName, Node: nodeID})
+			protocol.ChatLeavePayload{ModerationSeq: h.chatModerationSeq, Room: pair[0], Handle: pair[1], BBS: bbsName, Node: nodeID})
 	}
 }
 

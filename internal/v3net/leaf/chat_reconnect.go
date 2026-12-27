@@ -53,7 +53,7 @@ func (r *chatSessionRegistry) skipRejoinEcho(ev protocol.Event) bool {
 		return false
 	}
 	var p protocol.ChatJoinPayload
-	if json.Unmarshal(ev.Data, &p) != nil || p.Node != r.nodeID {
+	if json.Unmarshal(ev.Data, &p) != nil || p.Node != r.nodeID || p.ModerationSeq != 0 {
 		return false
 	}
 	key := chatMembership{p.Room, p.Handle}
@@ -93,7 +93,7 @@ func roomTopic(rooms []protocol.ProtoChatRoomInfo, room string) string {
 
 // recoverChat restores each unique room/handle before reading the new stream.
 // Requests use the stream context, signed HTTP path, and normal response
-// verification. Capacity refusals affect only the refused membership.
+// verification. Capacity and sanction refusals affect only that membership.
 // Transport and verification failures still restart the stream with backoff.
 func (l *Leaf) recoverChat(ctx context.Context) error {
 	r := l.chatSessions
@@ -112,7 +112,7 @@ func (l *Leaf) recoverChat(ctx context.Context) error {
 	}
 	r.mu.Unlock()
 	snapshots := make(map[string]protocol.ChatJoinResponse)
-	restored := make(map[chatMembership]bool)
+	restored := make(map[chatMembership]uint64)
 	refused := make(map[chatMembership]string)
 	for key := range groups {
 		if !r.activeMembership(key) {
@@ -133,7 +133,7 @@ func (l *Leaf) recoverChat(ctx context.Context) error {
 			}
 			joined, err = l.rejoinChat(ctx, key)
 		}
-		if _, ok := err.(chatCapacity); ok {
+		if _, ok := err.(chatJoinRefusal); ok {
 			refused[key] = err.Error()
 			r.mu.Lock()
 			delete(r.rejoinEchoes, key)
@@ -146,7 +146,7 @@ func (l *Leaf) recoverChat(ctx context.Context) error {
 			}
 			return err
 		}
-		restored[key] = true
+		restored[key] = joined.ModerationSeq
 		if !r.activeMembership(key) {
 			continue
 		}
@@ -177,7 +177,10 @@ func (l *Leaf) recoverChat(ctx context.Context) error {
 	}
 	for s := range r.sessions {
 		s.mu.Lock()
-		if joined, ok := snapshots[s.currentRoom]; ok && !s.closed && restored[chatMembership{s.currentRoom, s.handle}] {
+		seq, restoredMember := restored[chatMembership{s.currentRoom, s.handle}]
+		if joined, ok := snapshots[s.currentRoom]; ok && !s.closed && restoredMember {
+			s.joinedSeq = seq
+			s.membersSeq = joined.ModerationSeq
 			s.currentUsers = s.leaf.chatAdmitsMembers(local[s.currentRoom], membersOf(joined))
 			s.currentTopic = roomTopic(joined.Rooms, s.currentRoom)
 			s.recovering = false

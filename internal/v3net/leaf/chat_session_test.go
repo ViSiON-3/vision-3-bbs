@@ -155,7 +155,7 @@ func TestChatSession_TopicPrivateAndLeave(t *testing.T) {
 		t.Fatalf("Leave: %v", err)
 	}
 	left := awaitEvent[protocol.ChatLeavePayload](t, events, protocol.EventChatLeave, nil)
-	if left != (protocol.ChatLeavePayload{Room: "lobby", Handle: "alice", BBS: "alicebbs", Node: alice.NodeID()}) {
+	if left != (protocol.ChatLeavePayload{ModerationSeq: 2, Room: "lobby", Handle: "alice", BBS: "alicebbs", Node: alice.NodeID()}) {
 		t.Errorf("hub announced leave %+v", left)
 	}
 	if alice.currentRoom != "" {
@@ -987,4 +987,28 @@ func TestChatCapacityNoticeSurvivesFullBuffer(t *testing.T) {
 		}
 	}
 	t.Fatal("full buffer dropped the capacity refusal")
+}
+
+func TestChatQueuedJoinsCannotResurrectOrDuplicateKickedMember(t *testing.T) {
+	ts, _, _ := newTestHub(t, true)
+	s := newRoomSession(subscribedLeaf(t, ts, "observer"), "observer", "lobby")
+	s.membersSeq = 3
+	join := func(node string, seq uint64) {
+		s.deliver(chatEvent(t, protocol.EventChatJoin, protocol.ChatJoinPayload{Room: "lobby", Node: node, Handle: "Bob", ModerationSeq: seq}))
+	}
+	leave := chatEvent(t, protocol.EventChatLeave, protocol.ChatLeavePayload{Room: "lobby", Node: "a", Handle: "Bob", Moderated: true, ModerationSeq: 3})
+	join("a", 2)
+	s.deliver(leave)
+	if users := s.Users(); len(users) != 0 {
+		t.Errorf("pre-kick join resurrected Bob: %v", users)
+	}
+	join("a", 4)
+	join("b", 5)
+	s.membersSeq = 5
+	s.deliver(leave)
+	join("a", 4)
+	join("a", 0)
+	if users := s.Users(); len(users) != 2 || users[0].Node != "a" || users[1].Node != "b" {
+		t.Errorf("want one Bob per board, got %v", users)
+	}
 }

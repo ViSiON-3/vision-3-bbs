@@ -131,9 +131,9 @@ func chatConsentNoticeText(handle, board string, width int, net ChatLeafInfo) st
 	}
 	w("")
 	w("|03  Who moderates|07")
-	w("|07  Your SysOp decides whether this board takes part and can turn chat off")
-	w("|07  for you; the hub's operator decides which boards may. The hub limits how")
-	w("|07  fast anyone can post. /mute hides someone this session, /block for good.")
+	w("|07  Use /mute or /block to hide callers. Your SysOp can turn chat off for you.")
+	w("|07  The hub operator and network coordinator can mute or ban callers,")
+	w("|07  remove them from a room, lock rooms or ban a board from network chat.")
 	w("|08  Turn chat off any time in Preferences (V3Net Central, or V3Net Sharing")
 	w("|08  in Konfig); leave a room with /q.|07")
 	w("")

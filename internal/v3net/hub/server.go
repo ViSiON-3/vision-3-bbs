@@ -44,7 +44,11 @@ func (h *Hub) newMux() http.Handler {
 
 		h.signResponses(h.authMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch {
-			// Core endpoints.
+			case path == "/v3net/v1/"+network+"/chat/moderate" && r.Method == http.MethodPost:
+				h.handleChatModerate(w, r, network)
+			case path == "/v3net/v1/"+network+"/chat/sanctions" && r.Method == http.MethodGet:
+				h.handleChatSanctions(w, network)
+				// Core endpoints.
 			case strings.HasSuffix(path, "/messages") && r.Method == http.MethodGet:
 				h.handleGetMessages(w, r)
 			case strings.HasSuffix(path, "/messages") && r.Method == http.MethodPost:
