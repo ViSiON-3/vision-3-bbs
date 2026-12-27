@@ -462,3 +462,116 @@ func TestBinaryReplyCannotStallNegotiationDrain(t *testing.T) {
 		t.Fatal("binary reply outlived negotiation timeout")
 	}
 }
+
+type failedReplyConn struct{ *fakeConn }
+
+func (c failedReplyConn) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
+
+func TestBinaryReplyFailurePreservesDataAndError(t *testing.T) {
+	tc := NewTelnetConn(failedReplyConn{newFakeConn([]byte{'x', IAC, WILL, OptBinary, 'y', IAC, IAC})})
+	buf := make([]byte, 8)
+	n, err := tc.Read(buf)
+	if string(buf[:n]) != "x" || err != io.ErrClosedPipe {
+		t.Errorf("prefix %q, error %v", buf[:n], err)
+	}
+	if tc.clientBinary {
+		t.Error("failed negotiation enabled binary")
+	}
+	if got := drainRead(t, tc); !bytes.Equal(got, []byte{'y', IAC}) {
+		t.Errorf("suffix %q", got)
+	}
+}
+
+func TestInterruptedBinaryDisableKeepsBufferedText(t *testing.T) {
+	server, peer := net.Pipe()
+	defer server.Close()
+	defer peer.Close()
+	observed := &observedWriteConn{server, make(chan struct{}, 1)}
+	tc := NewTelnetConn(observed)
+	tc.clientBinary = true
+	interrupt := make(chan struct{})
+	tc.SetReadInterrupt(interrupt)
+	done := make(chan error, 1)
+	go func() { _, err := tc.Read(make([]byte, 16)); done <- err }()
+	if _, err := peer.Write([]byte{IAC, WONT, OptBinary, 'a', '\r', 0, 'b'}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-observed.started:
+	case <-time.After(time.Second):
+		t.Fatal("missing reply")
+	}
+	close(interrupt)
+	if err := <-done; err != io.EOF {
+		t.Fatal(err)
+	}
+	if tc.clientBinary {
+		t.Error("WONT left binary enabled")
+	}
+	tc.SetReadInterrupt(nil)
+	_ = peer.Close()
+	if got := drainRead(t, tc); string(got) != "a\rb" {
+		t.Errorf("buffered text %q", got)
+	}
+}
+
+func TestBinaryReplyWakeAndLateInterrupt(t *testing.T) {
+	for _, busy := range []bool{false, true} {
+		for _, wake := range []bool{false, true} {
+			server, peer := net.Pipe()
+			observed := &observedWriteConn{server, make(chan struct{}, 1)}
+			tc := NewTelnetConn(observed)
+			if busy {
+				tc.writer <- struct{}{}
+			}
+			done := make(chan error, 1)
+			go func() { _, err := tc.Read(make([]byte, 3)); done <- err }()
+			if _, err := peer.Write([]byte{IAC, WILL, OptBinary}); err != nil {
+				t.Fatal(err)
+			}
+			if !busy {
+				select {
+				case <-observed.started:
+				case <-time.After(time.Second):
+					t.Fatal("reply never started")
+				}
+			} else {
+				deadline := time.Now().Add(time.Second)
+				for {
+					tc.riMu.Lock()
+					waiting := tc.replyWait != nil
+					tc.riMu.Unlock()
+					if waiting {
+						break
+					}
+					if time.Now().After(deadline) {
+						t.Fatal("reader did not wait for writer")
+					}
+					time.Sleep(time.Millisecond)
+				}
+			}
+			want := io.EOF
+			if wake {
+				tc.Wake()
+				want = ErrWoken
+			} else {
+				ch := make(chan struct{})
+				tc.SetReadInterrupt(ch)
+				close(ch)
+			}
+			select {
+			case err := <-done:
+				if err != want {
+					t.Errorf("busy=%v wake=%v: got %v, want %v", busy, wake, err, want)
+				}
+			case <-time.After(500 * time.Millisecond):
+				t.Errorf("busy=%v wake=%v: reader remained blocked", busy, wake)
+			}
+			_ = peer.Close()
+			_ = server.Close()
+			if busy {
+				<-tc.writer
+			}
+		}
+	}
+}

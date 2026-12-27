@@ -57,10 +57,12 @@ const (
 // TelnetConn wraps a net.Conn with telnet protocol awareness.
 // Read() strips IAC commands transparently; Write() escapes 0xFF bytes.
 type TelnetConn struct {
-	conn     net.Conn
-	reader   *bufio.Reader
-	writer   chan struct{} // one token while writing, including whole IAC replies
-	replying bool          // protected by riMu, only a read-side reply can be interrupted
+	conn      net.Conn
+	reader    *bufio.Reader
+	pending   []byte        // raw input after a failed option reply
+	writer    chan struct{} // one token while writing, including whole IAC replies
+	replyWait chan struct{} // protected by riMu while waiting for the writer
+	replying  bool          // protected by riMu, only a read-side reply can be interrupted
 
 	width  int
 	height int
@@ -301,6 +303,10 @@ func (tc *TelnetConn) answerBinary(state telnetState, deadline time.Time) error 
 	reply := no
 	if on {
 		reply = yes
+	} else {
+		// The peer has already stopped binary transmission, even if
+		// cancellation prevents us from acknowledging the change.
+		*mode = false
 	}
 	if err := tc.writeBinaryReply(reply, deadline); err != nil {
 		return err
@@ -314,24 +320,33 @@ func (tc *TelnetConn) answerBinary(state telnetState, deadline time.Time) error 
 // from a concurrent file transfer.
 func (tc *TelnetConn) writeBinaryReply(reply byte, deadline time.Time) error {
 	tc.riMu.Lock()
-	interrupt := tc.readInterrupt
+	if err := tc.replyCanceledLocked(); err != nil {
+		tc.riMu.Unlock()
+		return err
+	}
+	wait := make(chan struct{})
+	tc.replyWait = wait
 	tc.riMu.Unlock()
+
 	timer := time.NewTimer(time.Until(deadline))
 	defer timer.Stop()
+	acquired := false
 	select {
-	case <-interrupt:
-		return io.EOF
+	case <-wait:
 	case <-timer.C:
-		return os.ErrDeadlineExceeded
 	case tc.writer <- struct{}{}:
+		acquired = true
+		defer func() { <-tc.writer }()
 	}
-	defer func() { <-tc.writer }()
 	tc.riMu.Lock()
-	select {
-	case <-tc.readInterrupt:
+	tc.replyWait = nil
+	if err := tc.replyCanceledLocked(); err != nil {
 		tc.riMu.Unlock()
-		return io.EOF
-	default:
+		return err
+	}
+	if !acquired {
+		tc.riMu.Unlock()
+		return os.ErrDeadlineExceeded
 	}
 	if err := tc.conn.SetWriteDeadline(deadline); err != nil {
 		tc.riMu.Unlock()
@@ -435,13 +450,35 @@ func (tc *TelnetConn) SetReadInterrupt(ch <-chan struct{}) {
 		// fired-check and its own SetReadDeadline.
 		tc.riMu.Lock()
 		if tc.readInterrupt == ch {
-			if tc.replying {
-				_ = tc.conn.SetWriteDeadline(time.Now())
-			}
+			tc.cancelReplyLocked()
 			_ = tc.conn.SetReadDeadline(time.Now()) // best-effort negotiation deadline
 		}
 		tc.riMu.Unlock()
 	}(ch)
+}
+
+// The interrupt channel can be installed after Read starts. Signal the
+// active wait instead of selecting on an earlier channel.
+func (tc *TelnetConn) cancelReplyLocked() {
+	if tc.replyWait != nil {
+		close(tc.replyWait)
+		tc.replyWait = nil
+	}
+	if tc.replying {
+		_ = tc.conn.SetWriteDeadline(time.Now())
+	}
+}
+
+func (tc *TelnetConn) replyCanceledLocked() error {
+	select {
+	case <-tc.readInterrupt:
+		return io.EOF
+	default:
+	}
+	if tc.woken.Load() {
+		return ErrWoken
+	}
+	return nil
 }
 
 // ErrWoken is returned by Read when Wake cut a blocked read short. No data
@@ -451,7 +488,10 @@ var ErrWoken = errors.New("telnet: read woken")
 // Wake makes a blocked Read return ErrWoken, using the same past-deadline
 // mechanism as SetReadInterrupt.
 func (tc *TelnetConn) Wake() {
+	tc.riMu.Lock()
+	defer tc.riMu.Unlock()
 	tc.woken.Store(true)
+	tc.cancelReplyLocked()
 	_ = tc.conn.SetReadDeadline(time.Now()) // best-effort wake
 }
 
@@ -478,6 +518,17 @@ func (tc *TelnetConn) clearWake() {
 	}
 }
 
+func (tc *TelnetConn) readInterrupted() bool {
+	tc.riMu.Lock()
+	defer tc.riMu.Unlock()
+	select {
+	case <-tc.readInterrupt:
+		return true
+	default:
+		return false
+	}
+}
+
 // Read reads data from the telnet connection, stripping IAC commands transparently.
 func (tc *TelnetConn) Read(p []byte) (int, error) {
 	if len(p) == 0 {
@@ -486,12 +537,23 @@ func (tc *TelnetConn) Read(p []byte) (int, error) {
 
 	written := 0
 	for written == 0 {
-		// Read from underlying reader
+		if tc.readInterrupted() {
+			return 0, io.EOF
+		}
 		buf := make([]byte, len(p))
-		n, err := tc.reader.Read(buf)
+		var n int
+		var err error
+		if len(tc.pending) > 0 {
+			n = copy(buf, tc.pending)
+			tc.pending = tc.pending[n:]
+			if len(tc.pending) == 0 {
+				tc.pending = nil
+			}
+		} else {
+			n, err = tc.reader.Read(buf)
+		}
 
 		// Process bytes through state machine
-	parse:
 		for i := 0; i < n && written < len(p); i++ {
 			b := buf[i]
 			switch tc.state {
@@ -540,8 +602,22 @@ func (tc *TelnetConn) Read(p []byte) (int, error) {
 				if b == OptBinary {
 					if replyErr := tc.answerBinary(tc.state, time.Now().Add(time.Second)); replyErr != nil {
 						tc.state = stateData
-						err = replyErr
-						break parse
+						// These bytes have left the socket but still need IAC
+						// parsing, possibly by the next session reader.
+						if i+1 < n {
+							tc.pending = append(buf[i+1:n], tc.pending...)
+						}
+						if tc.readInterrupted() {
+							return written, io.EOF
+						}
+						if replyErr == ErrWoken || errors.Is(replyErr, os.ErrDeadlineExceeded) && tc.woken.Load() {
+							tc.clearWake()
+							if written > 0 {
+								return written, nil
+							}
+							return 0, ErrWoken
+						}
+						return written, replyErr
 					}
 				}
 				tc.state = stateData
@@ -575,19 +651,11 @@ func (tc *TelnetConn) Read(p []byte) (int, error) {
 		}
 
 		if err != nil {
-			// Check if this error was triggered by a read interrupt
-			tc.riMu.Lock()
-			interrupt := tc.readInterrupt
-			tc.riMu.Unlock()
-			if interrupt != nil {
-				select {
-				case <-interrupt:
-					if written > 0 {
-						return written, nil
-					}
-					return 0, io.EOF
-				default:
+			if tc.readInterrupted() {
+				if written > 0 {
+					return written, nil
 				}
+				return 0, io.EOF
 			}
 
 			if tc.woken.Swap(false) {
