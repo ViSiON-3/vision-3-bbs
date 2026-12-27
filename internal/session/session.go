@@ -26,6 +26,7 @@ import (
 // string means no valid answer arrived.
 type ProbeReply string
 
+// Explicit terminal replies use the boolean values defined by DOORDROP.INI.
 const (
 	// ProbeYes indicates the terminal reported support.
 	ProbeYes ProbeReply = "1"
