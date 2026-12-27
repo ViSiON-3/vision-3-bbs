@@ -1269,6 +1269,9 @@ func sessionHandler(s ssh.Session) {
 		// Live size for the WFC snoop header and teleconference.
 		Size: liveTermSize(&physicalWidth, &termHeight),
 	}
+	if isPty {
+		bbsSession.Capabilities = menu.ProbeTerminalCapabilities(s, 750*time.Millisecond)
+	}
 	sessionRegistry.Register(bbsSession)
 	menuExecutor.AttachToasts(s, bbsSession)
 	defer menu.DetachToasts(s)
