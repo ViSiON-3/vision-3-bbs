@@ -52,7 +52,7 @@ func TestTerminalProbeDoesNotGuessExtensions(t *testing.T) {
 	}{
 		{"standard DA", "\x1b[?62;1;4cRIPSCRIP015410\x1b[1;1R", session.TerminalCapabilities{Sixel: true, RIP: "1.54"}},
 		{"class four is not Sixel", "\x1b[?4;1c\x1b[1;1R", session.TerminalCapabilities{}},
-		{"older CTerm", "\x1b[=67;84;101;114;109;1;315c\x1b[1;1R\x1b[<0;4;7c\x1b[=1;0-n\x1b[=7;100;0n\x1b[1;1R", session.TerminalCapabilities{CTerm: "1.315", Sixel: true, Mouse: 1}},
+		{"older CTerm", "\x1b[=67;84;101;114;109;1;315c\x1b[1;1R\x1b[<0;4;7c\x1b[=1;0-n\x1b[=7;100;0n\x1b[1;1R", session.TerminalCapabilities{CTerm: "1.315", JXL: session.ProbeNo, Sound: session.ProbeNo, Sixel: true, Mouse: 1}},
 		{"invalid version", "RIPSCRIP0X0001\x1b[=67;84;101;114;109;1c\x1b[1;1R", session.TerminalCapabilities{}},
 		{"disconnect", "", session.TerminalCapabilities{}},
 	} {
@@ -98,7 +98,7 @@ func TestTerminalProbeKeepsModifiedF3AndAcceptsLateRIP(t *testing.T) {
 			s := newTestSession(tc.input)
 			defer resetSessionIH(s)
 			got := ProbeTerminalCapabilities(s, time.Second)
-			if got.RIP != tc.rip || got.JXL != tc.jxl {
+			if got.RIP != tc.rip || (got.JXL == session.ProbeYes) != tc.jxl {
 				t.Fatalf("capabilities %+v", got)
 			}
 			for _, want := range []byte(tc.keys) {
@@ -133,5 +133,33 @@ func TestDoorDropIniSuppressesGraphicsOnlyForEmulatedDOSScreen(t *testing.T) {
 	_, keys = readDoorDropIni(t, ctx, "")
 	if keys["TERM_RIP"] != "1.54" || keys["TERM_SIXEL"] != "1" {
 		t.Fatal("serial door lost graphics")
+	}
+}
+
+func TestDoorDropIniDistinguishesNegativeRepliesFromSilence(t *testing.T) {
+	const fence = "\x1b[1;1R"
+	const identify = "\x1b[=67;84;101;114;109;2;0c" + fence
+	for _, tc := range []struct{ name, reply, jxl, sound string }{
+		{"both unavailable", "\x1b[=1;0-n\x1b[=7;100;0n", "0", "0"},
+		{"only JPEG XL replied", "\x1b[=1;0-n", "0", ""},
+		{"only sound replied", "\x1b[=7;100;0n", "", "0"},
+		{"mixed replies", "\x1b[=1;1-n\x1b[=7;100;0n", "1", "0"},
+		{"invalid replies", "\x1b[=1;2-n\x1b[=7;100;2n", "", ""},
+		{"attribute list only", "\x1b[<0;1;2c", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newTestSession(identify + tc.reply + fence)
+			defer sessionTypeAhead.Delete(s)
+			ctx := newTestDoorCtx()
+			ctx.NodeNumber = 1
+			ctx.Executor.SessionRegistry = session.NewSessionRegistry()
+			ctx.Executor.SessionRegistry.Register(&session.BbsSession{NodeID: 1, Capabilities: ProbeTerminalCapabilities(s, time.Second)})
+			_, keys := readDoorDropIni(t, ctx, "")
+			for key, want := range map[string]string{"TERM_JXL": tc.jxl, "TERM_SNDFILE": tc.sound, "TERM_SIXEL": ""} {
+				if got, ok := keys[key]; got != want || ok != (want != "") {
+					t.Errorf("%s=%q (present=%v), want %q", key, got, ok, want)
+				}
+			}
+		})
 	}
 }

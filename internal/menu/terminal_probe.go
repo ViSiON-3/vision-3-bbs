@@ -1,7 +1,6 @@
 package menu
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"regexp"
@@ -170,10 +169,14 @@ func consumeTerminalReply(c *session.TerminalCapabilities, seq []byte, extended 
 		return true
 	}
 	switch string(seq) {
-	case "\x1b[=1;1-n", "\x1b[=1;0-n":
-		c.JXL = bytes.HasSuffix(seq, []byte("1-n"))
-	case "\x1b[=7;100;1n", "\x1b[=7;100;0n":
-		c.Sound = seq[len(seq)-2] == '1'
+	case "\x1b[=1;1-n":
+		c.JXL = session.ProbeYes
+	case "\x1b[=1;0-n":
+		c.JXL = session.ProbeNo
+	case "\x1b[=7;100;1n":
+		c.Sound = session.ProbeYes
+	case "\x1b[=7;100;0n":
+		c.Sound = session.ProbeNo
 	default:
 		return false
 	}

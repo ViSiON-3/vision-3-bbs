@@ -22,12 +22,24 @@ import (
 	// Remove main import main "github.com/ViSiON-3/vision-3-bbs"
 )
 
-// TerminalCapabilities records positive replies at login. Zero values mean
-// unsupported or unknown. The snapshot is immutable after registration.
+// ProbeReply is a terminal's explicit answer to a yes/no query. The empty
+// string means no valid answer arrived.
+type ProbeReply string
+
+const (
+	// ProbeYes indicates the terminal reported support.
+	ProbeYes ProbeReply = "1"
+	// ProbeNo indicates the terminal reported the feature unavailable.
+	ProbeNo ProbeReply = "0"
+)
+
+// TerminalCapabilities records replies at login. The snapshot is immutable
+// after registration. Attribute lists advertise only positive capabilities.
 type TerminalCapabilities struct {
 	CTerm, RIP                                              string
 	Fonts, BrightBG, Palette, FontSelect, PaletteExt, Evdev bool
-	Sixel, PPM, JXL, Sound                                  bool
+	JXL, Sound                                              ProbeReply
+	Sixel, PPM                                              bool
 	Mouse, CellHeight, CellWidth                            int
 }
 
