@@ -2,6 +2,7 @@ package menu
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -13,16 +14,15 @@ import (
 	"github.com/ViSiON-3/vision-3-bbs/internal/session"
 )
 
-// The trailing cursor report fences each batch, including queries the terminal
-// ignores. Only send APC strings to identified CTerm clients: some terminals
-// display the contents of an unknown APC as text.
+// Request a known position away from row 1, where a modified F3 key
+// looks exactly like a cursor report. Restore the cursor after each batch.
 const (
-	identifyTerminal = "\x1b[0c\x1b[!_\r\x1b[6n"
-	queryCTerm       = "\x1b[<0c\x1b[=3n\x1b_SyncTERM:Q;JXL\x1b\\\x1b_SyncTERM:Q;libsndfile\x1b\\\x1b[6n"
+	cursorFence      = "\x1b[s\x1b[5;1H\x1b[6n\x1b[u"
+	identifyTerminal = "\x1b[0c\x1b[!_\r" + cursorFence
+	queryCTerm       = "\x1b[<0c\x1b[=3n\x1b_SyncTERM:Q;JXL\x1b\\\x1b_SyncTERM:Q;libsndfile\x1b\\" + cursorFence
 )
 
 var (
-	cursorReply     = regexp.MustCompile("^\x1b\\[[0-9]{1,5};[0-9]{1,5}R$")
 	ripReply        = regexp.MustCompile("^RIPSCRIP([0-9]{2})([0-9]{2})[0-9]{2}$")
 	ctermReply      = regexp.MustCompile("^\x1b\\[=67;84;101;114;109;([0-9]{1,5});([0-9]{1,5})(;[0-9]{1,5})?c$")
 	attributesReply = regexp.MustCompile("^\x1b\\[([?<])([0-9]{1,5}(;[0-9]{1,5})*)c$")
@@ -33,53 +33,77 @@ var (
 // one deadline and a byte limit so a silent client or a paste cannot stall login.
 func ProbeTerminalCapabilities(s ssh.Session, timeout time.Duration) session.TerminalCapabilities {
 	var caps session.TerminalCapabilities
-	stop := make(chan struct{})
-	timer := time.AfterFunc(timeout, func() { close(stop) })
-	defer timer.Stop()
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	send := func(query string) bool {
+		if ctx.Err() != nil {
+			return false
+		}
+		_, err := s.Write([]byte(query))
+		return err == nil
+	}
+	if !send(identifyTerminal) {
+		return caps
+	}
 	ih := getSessionIH(s)
 	defer handOffSessionIH(s)
 	var keys []byte
 	defer func() { ih.ReturnInput(keys) }()
-	for _, query := range []string{identifyTerminal, queryCTerm} {
-		if query == queryCTerm && caps.CTerm == "" {
+	stop := ctx.Done()
+	extended, settling := false, false
+	start, contiguous := -1, 0
+	for n := 0; n < 4096; n++ {
+		b, err := ih.ReadByteUntil(stop)
+		if err != nil {
 			break
 		}
-		if _, err := s.Write([]byte(query)); err != nil {
-			break
+		if b == 27 {
+			start = len(keys)
 		}
-		start := -1
-		for n := 0; n < 4096; n++ {
-			b, err := ih.ReadByteUntil(stop)
-			if err != nil {
-				return caps
-			}
-			if b == 27 {
-				start = len(keys)
-			}
-			keys = append(keys, b)
-			if i := len(keys) - 14; query == identifyTerminal && i >= 0 && keys[i] == 'R' && consumeTerminalReply(&caps, keys[i:], false) {
+		keys = append(keys, b)
+		// A RIP reply has no escape prefix. Never join caller input across a
+		// removed report, even if the resulting bytes spell a valid version.
+		if i := len(keys) - len("RIPSCRIP000000"); i >= contiguous && keys[i] == 'R' {
+			if m := ripReply.FindSubmatch(keys[i:]); m != nil {
+				major, _ := strconv.Atoi(string(m[1]))
+				caps.RIP = fmt.Sprintf("%d.%s", major, m[2])
 				keys = keys[:i]
-				start = -1
+				start, contiguous = -1, i
+				if settling {
+					break
+				}
 				continue
 			}
-			if start < 0 {
+		}
+		if start < 0 || len(keys)-start > 256 {
+			continue
+		}
+		seq := keys[start:]
+		if string(seq) == "\x1b[5;1R" && !settling {
+			keys = keys[:start]
+			start, contiguous = -1, len(keys)
+			// Other terminals can display the contents of an unknown APC.
+			if !extended && caps.CTerm != "" {
+				if !send(queryCTerm) {
+					break
+				}
+				extended = true
 				continue
 			}
-			seq := keys[start:]
-			if len(seq) > 256 {
-				start = -1
-				continue
-			}
-			if b == 'R' && cursorReply.Match(seq) {
-				keys = keys[:start]
+			if caps.RIP != "" {
 				break
 			}
-			if b == 'c' || b == 'n' {
-				if consumeTerminalReply(&caps, seq, query == queryCTerm) {
-					keys = keys[:start]
-					start = -1
-				}
-			}
+			// RIPtel can reply after the cursor report. Allow a short grace
+			// period without extending the overall login deadline.
+			grace, finish := context.WithTimeout(ctx, 150*time.Millisecond)
+			defer finish()
+			stop = grace.Done()
+			settling = true
+			continue
+		}
+		if (b == 'c' || b == 'n') && consumeTerminalReply(&caps, seq, extended) {
+			keys = keys[:start]
+			start, contiguous = -1, len(keys)
 		}
 	}
 	return caps
@@ -89,11 +113,6 @@ func ProbeTerminalCapabilities(s ssh.Session, timeout time.Duration) session.Ter
 // See Synchronet src/conio/cterm.adoc and src/syncterm/ripper.c.
 func consumeTerminalReply(c *session.TerminalCapabilities, seq []byte, extended bool) bool {
 	if !extended {
-		if m := ripReply.FindSubmatch(seq); m != nil {
-			major, _ := strconv.Atoi(string(m[1]))
-			c.RIP = fmt.Sprintf("%d.%s", major, m[2])
-			return true
-		}
 		if m := ctermReply.FindSubmatch(seq); m != nil {
 			c.CTerm = string(m[1]) + "." + string(m[2]) + strings.ReplaceAll(string(m[3]), ";", ".")
 			return true

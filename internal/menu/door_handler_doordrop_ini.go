@@ -343,7 +343,8 @@ func generateDoorDropIni(ctx *DoorCtx, dir, filename, tempDir string) error {
 		}
 	}
 
-	if node := ctx.Executor.nodeSession(ctx.NodeNumber); node != nil {
+	// In DOS terminal mode dosemu redraws a text screen instead of passing through terminal commands.
+	if node := ctx.Executor.nodeSession(ctx.NodeNumber); node != nil && (!isDOS || useFossil) {
 		c := node.Capabilities
 		w.ascii("TERM_CTERM", c.CTerm)
 		w.ascii("TERM_RIP", c.RIP)

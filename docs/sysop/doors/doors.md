@@ -512,7 +512,7 @@ ViSiON/3 writes these keys:
 
 **Terminal detection.** At login ViSiON/3 queries Telnet callers and SSH callers with a PTY. It waits up to 750 ms total for replies, saves the results for that connection, and reuses them for each door. No board settings are required. The terminal name alone never enables a feature. Clients that identify as CTerm receive a second set of queries for CTerm and SyncTERM features.
 
-These optional keys appear in `[terminal]` when detected. A missing key means the door should use the format's default.
+These optional keys appear in `[terminal]` when detected for native and serial DOS doors. DOS terminal mode omits them because dosemu redraws a text screen. A missing key means the door should use the format's default.
 
 | Feature | Keys |
 | --- | --- |
