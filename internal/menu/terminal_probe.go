@@ -14,10 +14,10 @@ import (
 	"github.com/ViSiON-3/vision-3-bbs/internal/session"
 )
 
-// Request a known position away from row 1, where a modified F3 key
-// looks exactly like a cursor report. Restore the cursor after each batch.
+// Home fits even a one-row PTY. Modified F3 sequences look like reports
+// for row 1 but have a modifier parameter of at least 2, never column 1.
 const (
-	cursorFence      = "\x1b[s\x1b[5;1H\x1b[6n\x1b[u"
+	cursorFence      = "\x1b[s\x1b[H\x1b[6n\x1b[u"
 	identifyTerminal = "\x1b[0c\x1b[!_\r" + cursorFence
 	queryCTerm       = "\x1b[<0c\x1b[=3n\x1b_SyncTERM:Q;JXL\x1b\\\x1b_SyncTERM:Q;libsndfile\x1b\\" + cursorFence
 )
@@ -79,7 +79,7 @@ func ProbeTerminalCapabilities(s ssh.Session, timeout time.Duration) session.Ter
 			continue
 		}
 		seq := keys[start:]
-		if string(seq) == "\x1b[5;1R" && !settling {
+		if string(seq) == "\x1b[1;1R" && !settling {
 			keys = keys[:start]
 			start, contiguous = -1, len(keys)
 			// Other terminals can display the contents of an unknown APC.

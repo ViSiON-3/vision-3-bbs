@@ -1,6 +1,7 @@
 package menu
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -8,11 +9,14 @@ import (
 )
 
 func TestTerminalProbePreservesCallerInputAndWritesOnlyThisNodesCapabilities(t *testing.T) {
-	const cursor = "\x1b[5;1R"
+	const cursor = "\x1b[1;1R"
 	s := newTestSession("A\x1b[A\x1b[=67;84;101;114;109;1;332;9cRIPSCRIP030001" + cursor +
 		"b\x1b[<0;1;2;3;4;5;6;7;8;99c\x1b[=3;16;8n\x1b[=1;1-n\x1b[=7;100;1n" + cursor + "c")
 	defer resetSessionIH(s)
 	caps := ProbeTerminalCapabilities(s, time.Second)
+	if strings.Count(s.out.String(), "\x1b[H\x1b[6n") != 2 {
+		t.Fatal("both requests must fit a one-row terminal")
+	}
 	if s.out.String() != identifyTerminal+queryCTerm {
 		t.Fatalf("queries %q", s.out.String())
 	}
@@ -46,10 +50,10 @@ func TestTerminalProbeDoesNotGuessExtensions(t *testing.T) {
 		name, reply string
 		want        session.TerminalCapabilities
 	}{
-		{"standard DA", "\x1b[?62;1;4cRIPSCRIP015410\x1b[5;1R", session.TerminalCapabilities{Sixel: true, RIP: "1.54"}},
-		{"class four is not Sixel", "\x1b[?4;1c\x1b[5;1R", session.TerminalCapabilities{}},
-		{"older CTerm", "\x1b[=67;84;101;114;109;1;315c\x1b[5;1R\x1b[<0;4;7c\x1b[=1;0-n\x1b[=7;100;0n\x1b[5;1R", session.TerminalCapabilities{CTerm: "1.315", Sixel: true, Mouse: 1}},
-		{"invalid version", "RIPSCRIP0X0001\x1b[=67;84;101;114;109;1c\x1b[5;1R", session.TerminalCapabilities{}},
+		{"standard DA", "\x1b[?62;1;4cRIPSCRIP015410\x1b[1;1R", session.TerminalCapabilities{Sixel: true, RIP: "1.54"}},
+		{"class four is not Sixel", "\x1b[?4;1c\x1b[1;1R", session.TerminalCapabilities{}},
+		{"older CTerm", "\x1b[=67;84;101;114;109;1;315c\x1b[1;1R\x1b[<0;4;7c\x1b[=1;0-n\x1b[=7;100;0n\x1b[1;1R", session.TerminalCapabilities{CTerm: "1.315", Sixel: true, Mouse: 1}},
+		{"invalid version", "RIPSCRIP0X0001\x1b[=67;84;101;114;109;1c\x1b[1;1R", session.TerminalCapabilities{}},
 		{"disconnect", "", session.TerminalCapabilities{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -79,7 +83,7 @@ func TestTerminalProbeSilentClientReturnsToLogin(t *testing.T) {
 }
 
 func TestTerminalProbeKeepsModifiedF3AndAcceptsLateRIP(t *testing.T) {
-	const fence = "\x1b[5;1R"
+	const fence = "\x1b[1;1R"
 	const f3 = "\x1b[1;2R"
 	const da = "\x1b[=67;84;101;114;109;2;0c"
 	for _, tc := range []struct {
