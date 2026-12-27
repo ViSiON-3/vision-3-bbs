@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -56,9 +57,10 @@ const (
 // TelnetConn wraps a net.Conn with telnet protocol awareness.
 // Read() strips IAC commands transparently; Write() escapes 0xFF bytes.
 type TelnetConn struct {
-	conn    net.Conn
-	reader  *bufio.Reader
-	writeMu sync.Mutex // protects writes to conn
+	conn     net.Conn
+	reader   *bufio.Reader
+	writer   chan struct{} // one token while writing, including whole IAC replies
+	replying bool          // protected by riMu, only a read-side reply can be interrupted
 
 	width  int
 	height int
@@ -103,6 +105,7 @@ type TelnetConn struct {
 func NewTelnetConn(conn net.Conn) *TelnetConn {
 	return &TelnetConn{
 		conn:   conn,
+		writer: make(chan struct{}, 1),
 		reader: bufio.NewReaderSize(conn, 256),
 		width:  80,
 		height: 25,
@@ -139,28 +142,30 @@ func (tc *TelnetConn) Negotiate() error {
 		IAC, DO, OptTermType,
 	}
 
-	tc.writeMu.Lock()
+	tc.writer <- struct{}{}
 	_, err := tc.conn.Write(negotiations)
-	tc.writeMu.Unlock()
+	<-tc.writer
 	if err != nil {
 		return fmt.Errorf("failed to send telnet negotiations: %w", err)
 	}
 
 	// Phase 1: wait for the client's answer to DO TERM_TYPE
-	tc.drainNegotiations(func() bool { return tc.termTypeAnswered })
+	if err := tc.drainNegotiations(func() bool { return tc.termTypeAnswered }); err != nil {
+		return err
+	}
 
 	// Phase 2: if client agreed to send terminal type, request it
 	if tc.willTermType {
 		termRequest := []byte{IAC, SB, OptTermType, TermTypeSend, IAC, SE}
-		tc.writeMu.Lock()
+		tc.writer <- struct{}{}
 		_, err = tc.conn.Write(termRequest)
-		tc.writeMu.Unlock()
+		<-tc.writer
 		if err != nil {
 			return fmt.Errorf("failed to send TERM_TYPE request: %w", err)
 		}
 
 		// Wait for the IS <string> subnegotiation response
-		tc.drainNegotiations(func() bool { return tc.termTypeReported })
+		return tc.drainNegotiations(func() bool { return tc.termTypeReported })
 	}
 
 	return nil
@@ -174,24 +179,32 @@ func (tc *TelnetConn) Negotiate() error {
 // client's replies can arrive in several packets on a real network, and
 // stopping after the first one lost the terminal type, so a UTF-8 terminal
 // was taken for a CP437 one and sent raw CP437 art.
-func (tc *TelnetConn) drainNegotiations(done func() bool) {
-	_ = tc.conn.SetReadDeadline(time.Now().Add(negotiationTimeout)) // best-effort negotiation deadline
-	defer func() { _ = tc.conn.SetReadDeadline(time.Time{}) }()     // best-effort negotiation deadline
+func (tc *TelnetConn) drainNegotiations(done func() bool) error {
+	deadline := time.Now().Add(negotiationTimeout)
+	_ = tc.conn.SetReadDeadline(deadline)                       // best-effort negotiation deadline
+	defer func() { _ = tc.conn.SetReadDeadline(time.Time{}) }() // best-effort negotiation deadline
 
 	buf := make([]byte, 64)
 	for !done() || tc.reader.Buffered() > 0 {
 		n, err := tc.reader.Read(buf)
 		if n > 0 {
-			tc.processNegotiationBytes(buf[:n])
+			if replyErr := tc.processNegotiationUntil(buf[:n], deadline); replyErr != nil {
+				return replyErr
+			}
 		}
 		if err != nil {
-			return // Timeout or error, done draining
+			return nil // Timeout or error, done draining
 		}
 	}
+	return nil
 }
 
 // processNegotiationBytes processes bytes during the initial negotiation drain.
 func (tc *TelnetConn) processNegotiationBytes(data []byte) {
+	_ = tc.processNegotiationUntil(data, time.Now().Add(negotiationTimeout))
+}
+
+func (tc *TelnetConn) processNegotiationUntil(data []byte, deadline time.Time) error {
 	for i := 0; i < len(data); i++ {
 		b := data[i]
 		switch tc.state {
@@ -230,7 +243,10 @@ func (tc *TelnetConn) processNegotiationBytes(data []byte) {
 				tc.termTypeAnswered = true
 			}
 			if b == OptBinary {
-				tc.answerBinary(tc.state)
+				if err := tc.answerBinary(tc.state, deadline); err != nil {
+					tc.state = stateData
+					return err
+				}
 			}
 			tc.state = stateData
 
@@ -266,31 +282,81 @@ func (tc *TelnetConn) processNegotiationBytes(data []byte) {
 			}
 		}
 	}
+	return nil
 }
 
 // answerBinary agrees to the client's request to turn binary transmission on
 // or off. Left unanswered, a client such as SyncTERM keeps treating the
 // connection as text, and pads or drops bytes after each CR in a file
 // transfer. Only a change is answered, so the two sides can't loop (RFC 854).
-func (tc *TelnetConn) answerBinary(state telnetState) {
+func (tc *TelnetConn) answerBinary(state telnetState, deadline time.Time) error {
 	on := state == stateWill || state == stateDo
 	mode, yes, no := &tc.clientBinary, DO, DONT
 	if state == stateDo || state == stateDont {
 		mode, yes, no = &tc.serverBinary, WILL, WONT
 	}
 	if *mode == on {
-		return
+		return nil
 	}
-	*mode = on
 	reply := no
 	if on {
 		reply = yes
 	}
-	tc.writeMu.Lock()
-	defer tc.writeMu.Unlock()
-	if _, err := tc.conn.Write([]byte{IAC, reply, OptBinary}); err != nil {
-		slog.Debug("telnet binary reply failed", "error", err)
+	if err := tc.writeBinaryReply(reply, deadline); err != nil {
+		return err
 	}
+	*mode = on
+	return nil
+}
+
+// The lock wait and socket write share one budget. Only install a write
+// deadline while owning the writer, so cancellation cannot truncate output
+// from a concurrent file transfer.
+func (tc *TelnetConn) writeBinaryReply(reply byte, deadline time.Time) error {
+	tc.riMu.Lock()
+	interrupt := tc.readInterrupt
+	tc.riMu.Unlock()
+	timer := time.NewTimer(time.Until(deadline))
+	defer timer.Stop()
+	select {
+	case <-interrupt:
+		return io.EOF
+	case <-timer.C:
+		return os.ErrDeadlineExceeded
+	case tc.writer <- struct{}{}:
+	}
+	defer func() { <-tc.writer }()
+	tc.riMu.Lock()
+	select {
+	case <-tc.readInterrupt:
+		tc.riMu.Unlock()
+		return io.EOF
+	default:
+	}
+	if err := tc.conn.SetWriteDeadline(deadline); err != nil {
+		tc.riMu.Unlock()
+		return err
+	}
+	tc.replying = true
+	tc.riMu.Unlock()
+	n, err := tc.conn.Write([]byte{IAC, reply, OptBinary})
+	tc.riMu.Lock()
+	tc.replying = false
+	clearErr := tc.conn.SetWriteDeadline(time.Time{})
+	tc.riMu.Unlock()
+	// A partial IAC would consume the next writer's data as an option.
+	if n != 3 {
+		if n > 0 {
+			_ = tc.Close()
+		}
+		if err == nil {
+			return io.ErrShortWrite
+		}
+	}
+	if err != nil {
+		return err
+	}
+	return clearErr
 }
 
 // handleSubnegotiation processes a completed subnegotiation.
@@ -369,6 +435,9 @@ func (tc *TelnetConn) SetReadInterrupt(ch <-chan struct{}) {
 		// fired-check and its own SetReadDeadline.
 		tc.riMu.Lock()
 		if tc.readInterrupt == ch {
+			if tc.replying {
+				_ = tc.conn.SetWriteDeadline(time.Now())
+			}
 			_ = tc.conn.SetReadDeadline(time.Now()) // best-effort negotiation deadline
 		}
 		tc.riMu.Unlock()
@@ -422,6 +491,7 @@ func (tc *TelnetConn) Read(p []byte) (int, error) {
 		n, err := tc.reader.Read(buf)
 
 		// Process bytes through state machine
+	parse:
 		for i := 0; i < n && written < len(p); i++ {
 			b := buf[i]
 			switch tc.state {
@@ -468,7 +538,11 @@ func (tc *TelnetConn) Read(p []byte) (int, error) {
 			case stateWill, stateWont, stateDo, stateDont:
 				// Consume the option byte and return to data state
 				if b == OptBinary {
-					tc.answerBinary(tc.state)
+					if replyErr := tc.answerBinary(tc.state, time.Now().Add(time.Second)); replyErr != nil {
+						tc.state = stateData
+						err = replyErr
+						break parse
+					}
 				}
 				tc.state = stateData
 
@@ -543,8 +617,8 @@ func (tc *TelnetConn) Write(p []byte) (int, error) {
 		return 0, nil
 	}
 
-	tc.writeMu.Lock()
-	defer tc.writeMu.Unlock()
+	tc.writer <- struct{}{}
+	defer func() { <-tc.writer }()
 
 	// Fast path: no 0xFF bytes, write directly
 	if !bytes.Contains(p, []byte{0xFF}) {
@@ -669,17 +743,17 @@ func (tc *TelnetConn) detectViaCursorPositioning() (width, height int, err error
 	// Ensure cursor is restored even on panic
 	defer func() {
 		if r := recover(); r != nil {
-			tc.writeMu.Lock()
+			tc.writer <- struct{}{}
 			_, _ = tc.conn.Write([]byte("\033[u")) // best-effort cursor restore
-			tc.writeMu.Unlock()
+			<-tc.writer
 		}
 	}()
 
 	// Send: save cursor, move to 999;999 (clamped to actual size), query position
 	query := []byte("\033[s\033[999;999H\033[6n")
-	tc.writeMu.Lock()
+	tc.writer <- struct{}{}
 	_, err = tc.conn.Write(query)
-	tc.writeMu.Unlock()
+	<-tc.writer
 	if err != nil {
 		return 0, 0, fmt.Errorf("failed to send CPR query: %w", err)
 	}
@@ -725,9 +799,9 @@ func (tc *TelnetConn) detectViaCursorPositioning() (width, height int, err error
 	}
 
 	// Restore cursor position
-	tc.writeMu.Lock()
+	tc.writer <- struct{}{}
 	_, _ = tc.conn.Write([]byte("\033[u")) // best-effort cursor restore
-	tc.writeMu.Unlock()
+	<-tc.writer
 
 	// Process any telnet IAC commands that were in the raw response
 	tc.processNegotiationBytes(allData)

@@ -367,3 +367,98 @@ func TestBinaryRefusalNotAnswered(t *testing.T) {
 		t.Errorf("replies = %v, want none", fc.w.Bytes())
 	}
 }
+
+type observedWriteConn struct {
+	net.Conn
+	started chan struct{}
+}
+
+func (c *observedWriteConn) Write(p []byte) (int, error) {
+	select {
+	case c.started <- struct{}{}:
+	default:
+	}
+	return c.Conn.Write(p)
+}
+
+func TestBinaryReplyInterruptReleasesReader(t *testing.T) {
+	for _, busy := range []bool{false, true} {
+		name := "stalled reply"
+		if busy {
+			name = "contended writer"
+		}
+		t.Run(name, func(t *testing.T) {
+			server, peer := net.Pipe()
+			defer peer.Close()
+			defer server.Close()
+			observed := &observedWriteConn{server, make(chan struct{}, 1)}
+			tc := NewTelnetConn(observed)
+			_ = peer.SetDeadline(time.Now().Add(4 * time.Second))
+			interrupt := make(chan struct{})
+			tc.SetReadInterrupt(interrupt)
+			if busy {
+				go func() { _, _ = tc.Write([]byte("busy")) }()
+				// Reading one byte leaves the writer holding the lock for the rest.
+				if _, err := io.ReadFull(peer, make([]byte, 1)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			done := make(chan error, 1)
+			go func() { _, err := tc.Read(make([]byte, 3)); done <- err }()
+			if _, err := peer.Write([]byte{IAC, WILL, OptBinary}); err != nil {
+				t.Fatal(err)
+			}
+			if !busy {
+				select {
+				case <-observed.started:
+				case <-time.After(time.Second):
+					t.Fatal("no binary reply")
+				}
+			}
+			close(interrupt)
+			select {
+			case err := <-done:
+				if err != io.EOF {
+					t.Fatalf("interrupt returned %v, want EOF", err)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("binary negotiation blocked transfer cleanup")
+			}
+			tc.SetReadInterrupt(nil)
+			if busy {
+				rest := make([]byte, 3)
+				if _, err := io.ReadFull(peer, rest); err != nil || string(rest) != "usy" {
+					t.Fatalf("concurrent output %q: %v", rest, err)
+				}
+			}
+			go func() { _, err := tc.Write([]byte("ok")); done <- err }()
+			buf := make([]byte, 2)
+			if _, err := io.ReadFull(peer, buf); err != nil || string(buf) != "ok" {
+				t.Fatalf("output after interrupt %q: %v", buf, err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestBinaryReplyCannotStallNegotiationDrain(t *testing.T) {
+	server, peer := net.Pipe()
+	defer server.Close()
+	defer peer.Close()
+	tc := NewTelnetConn(server)
+	done := make(chan error, 1)
+	go func() { done <- tc.drainNegotiations(func() bool { return false }) }()
+	if _, err := peer.Write([]byte{IAC, WILL, OptBinary}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err == nil || tc.clientBinary {
+			t.Fatalf("failed reply changed mode or returned success: %v", err)
+		}
+	case <-time.After(negotiationTimeout + 500*time.Millisecond):
+		t.Fatal("binary reply outlived negotiation timeout")
+	}
+}
