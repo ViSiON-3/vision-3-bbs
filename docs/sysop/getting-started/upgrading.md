@@ -101,8 +101,9 @@ git pull
 ./build.sh
 ```
 
-If the instance's programs are **symlinks** (`--symlink`), that is all — they
-already point at the rebuilt binaries. If they were **copied**, copy them again:
+If the instance's programs are **symlinks** (`--symlink`), they already
+point at the rebuilt binaries. Continue with the menu update below.
+If the programs were **copied**, copy them again first:
 
 ```bash
 cd /opt/vision3
@@ -337,9 +338,11 @@ you restart.
 
 ### 2. Update the menu set
 
-On a copied installation, compare the files below with the new
-`menus/v3/` and copy any stock files you have not customised. A repo
-update already brings in the shipped files.
+**Release bundles and all `dev-setup.sh` instances** have a separate
+copy of `menus/`, even when the programs are symlinks. Compare the files
+below with the new `menus/v3/`. Copy new files and replace unmodified
+stock files. If you run directly from the repo, pulling the update
+already brings in the shipped files.
 
 **On every installation**, check `menus.d/v3/` for overrides and merge
 changes into your custom files. For example, an existing
