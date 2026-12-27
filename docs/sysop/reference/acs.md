@@ -121,7 +121,7 @@ A name stands for its letter, with the same test and the same argument:
   So do `IP:` and `DATE:`, which have no letter.
 - `CONN` and `ENC` take `=` and a word: `CONN=telnet`, `ENC=utf8`, in any
   case.
-- `VALIDATED`, `LOCAL` and `TERMINAL` take nothing.
+- `VALIDATED` and `LOCAL` take nothing. Bare `TERMINAL` tests for a terminal. Add a feature name to check a specific capability, as in `TERMINAL=sixel`.
 
 `D` and `I` have no names: `D` is the same test as `S`, and `I` the same as
 `FI`.
@@ -243,8 +243,11 @@ These look at the caller's connection:
 | `NODE`*op n* | the node number compares | `NODE=1`, `NODE=1-4`. The node is known from the moment the call connects, login screens included |
 | `CONN=`*how* | the caller connected that way: `ssh`, `telnet` or `local` | `local` is a pipe or Unix socket only, where `L` also counts a loopback address: an SSH call from `127.0.0.1` is `L` but `CONN=ssh` |
 | `ENC=`*encoding* | the call's output encoding is `utf8` or `cp437` | |
+| `TERMINAL=`*feature* | a positive login report for that feature | `TERMINAL=sixel` can select a graphics menu. An explicit no or an absent report fails the term. |
 | `WIDTH`*op n* | the width the menus render at compares | the width in use for this call, not the one saved in the caller's settings. Before the caller's own width is applied at login, it is the terminal's, kept within the widths the screens allow |
 | `IP:`*network* | the caller's address is in the network | `IP:10.0.0.0/8`, `IP:fd00::/8`, or one address, `IP:192.0.2.7`. An IPv4 address reported in IPv6 form (`::ffff:10.0.0.1`) matches its IPv4 network. An IPv4 network can be written in IPv6 form at `/96` or longer (`::ffff:10.0.0.0/104` is `10.0.0.0/8`); a shorter one could match no address and is refused |
+
+`TERMINAL=` accepts `cterm`, `rip`, `sixel`, `ppm`, `jxl`, `sndfile`, `mouse`, `keys_kitty`, `keys_evdev`, `status_control`, `doorway`, `fonts_loadable`, `font_select`, `bright_bg`, `palette` and `palette_ext`. Choose a text alternative with `!TERMINAL=sixel`. Use these terms for display choices only. The client controls the replies and cannot establish a caller's privileges. An offline tester has no positive terminal reports.
 
 Checked without a session (replies uploaded through the QWK API), a string
 with any of these in it fails as a whole, whatever its other parts say:
@@ -300,7 +303,7 @@ areas, conferences, doors, door categories, menu art and QWK.
 A term that needs something the check doesn't have fails the whole string
 in the same way, whatever the other parts say:
 
-- a session term (`L` or `LOCAL`, `A` or `TERMINAL`, `NODE`, `CONN`, `ENC`, `WIDTH`, `IP:`) checked
+- a session term (`L` or `LOCAL`, `A` or `TERMINAL`, `NODE`, `CONN`, `ENC`, `TERMINAL=`, `WIDTH`, `IP:`) checked
   without a session (see
   [Terms that need a session](#terms-that-need-a-session));
 - `AGE` for a user with no sign-up date;

@@ -348,13 +348,13 @@ func TestViewStatusLineReplacesBar(t *testing.T) {
 func TestDetailsOverlayShowsNodeFields(t *testing.T) {
 	m := makeModel(Options{}, 100, 30)
 	m.snapshot = &admin.SystemSnapshot{Time: time.Now(), MaxNodes: 4, Nodes: []admin.NodeState{{
-		NodeID: 3, Handle: "SysopJoe", Status: admin.StatusOnline, RemoteAddr: "192.168.1.42:2323",
+		NodeID: 3, Handle: "SysopJoe", Terminal: "SyncTERM 2.0b", TerminalDisplay: "640x384 SIXEL", TerminalInput: "BS=8 Status", Status: admin.StatusOnline, RemoteAddr: "192.168.1.42:2323",
 		CurrentMenu: "MAIN", Activity: "reading messages", AccessLevel: 255,
 		ConnectedAt: m.now().Add(-30 * time.Minute), LastActivity: m.now().Add(-5 * time.Minute), TimeLeftMins: 60,
 	}}}
 	m.mode = modeDetails
 	got := m.View()
-	for _, want := range []string{"Node 3", "SysopJoe", "192.168.1.42:2323", "MAIN", "reading messages", "255", "30m", "60m", "[ESC] back", "[K] kick"} {
+	for _, want := range []string{"Node 3", "SysopJoe", "SyncTERM 2.0b", "640x384 SIXEL", "BS=8 Status", "192.168.1.42:2323", "MAIN", "reading messages", "255", "30m", "60m", "[ESC] back", "[K] kick"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("details missing %q; got:\n%s", want, got)
 		}

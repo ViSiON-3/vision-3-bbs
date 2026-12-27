@@ -1,11 +1,13 @@
 package menu
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/session"
+	"github.com/ViSiON-3/vision-3-bbs/internal/user"
 )
 
 func TestTerminalProbePreservesCallerInputAndWritesOnlyThisNodesCapabilities(t *testing.T) {
@@ -161,5 +163,62 @@ func TestDoorDropIniDistinguishesNegativeRepliesFromSilence(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestTerminalReportsReachMenusACSAndDropfileWithoutLeakingIntoLogin(t *testing.T) {
+	const fence = "\x1b[1;1R"
+	s := newTestSession("a\x1b[=67;84;101;114;109;2;0c\x1b[?0u" + fence +
+		"b\x1b[?67;1$y\x1b[?2;0;640;384S\x1b_SyncTERM:VER;SyncTERM 2.0b\x1b\\\x1bP1$r1$~\x1b\\\x1b[=1;0-n" + fence + "c")
+	s.ctx = &testCtx{Context: context.Background()}
+	defer resetSessionIH(s)
+	caps := ProbeTerminalCapabilities(s, time.Second)
+	ctx := newTestDoorCtx()
+	ctx.NodeNumber = 3
+	ctx.Executor.SessionRegistry = session.NewSessionRegistry()
+	ctx.Executor.SessionRegistry.Register(&session.BbsSession{NodeID: 3, Capabilities: caps})
+	_, keys := readDoorDropIni(t, ctx, "")
+	prompt := ctx.Executor.sessionPlaceholders(s, nil, nil, 3, "MAIN", time.Now(), "", false)
+	for key, want := range map[string]string{"TERM_NAME": "SyncTERM 2.0b", "TERM_PIXEL_COLS": "640", "TERM_PIXEL_ROWS": "384", "TERM_STATUS_CONTROL": "1", "TERM_BACKSPACE": "8", "TERM_KEYS_KITTY": "1", "TERM_JXL": "0"} {
+		if keys[key] != want || prompt["|"+key] != want {
+			t.Errorf("%s door=%q prompt=%q want %q", key, keys[key], prompt["|"+key], want)
+		}
+	}
+	for expr, want := range map[string]bool{"TERMINAL=keys_kitty": true, "TERMINAL=status_control": true, "TERMINAL=cterm": true, "TERMINAL=jxl": false, "TERMINAL=sixel": false} {
+		if got := checkACS(expr, &user.User{AccessLevel: 20}, s, nil, time.Now()); got != want {
+			t.Errorf("%s=%t", expr, got)
+		}
+	}
+	for _, b := range []byte("abc") {
+		if got, err := getSessionIH(s).ReadByteUntil(nil); got != b || err != nil {
+			t.Fatalf("got %q, %v want %q", got, err, b)
+		}
+	}
+}
+
+func TestTerminalReportsRejectUntrustedNamesAndFailedQueries(t *testing.T) {
+	var caps session.TerminalCapabilities
+	for _, r := range []string{"\x1b_SyncTERM:VER;Bad|15Name\x1b\\", "\x1bP0$r\x1b\\", "\x1b[?2;1;99;99S", "\x1b[?67;0$y"} {
+		if !consumeTerminalReply(&caps, []byte(r), true) {
+			t.Errorf("unconsumed reply %q", r)
+		}
+	}
+	if len(caps.Fields()) != 0 {
+		t.Fatal(caps)
+	}
+	if !consumeTerminalReply(&caps, []byte("\x1b[?67;2$y"), true) || caps.Backspace != 127 {
+		t.Fatal(caps)
+	}
+}
+
+func TestTerminalInfoShowsReportsFromCallingNode(t *testing.T) {
+	s := newTestSession("\r\r")
+	defer resetSessionIH(s)
+	ctx := newTestDoorCtx()
+	ctx.Executor.SessionRegistry = session.NewSessionRegistry()
+	ctx.Executor.SessionRegistry.Register(&session.BbsSession{NodeID: 2, Capabilities: session.TerminalCapabilities{Name: "SyncTERM", PixelCols: 640, PixelRows: 384}})
+	_, _, err := runTerminalInfo(&cmdCtx{e: ctx.Executor, s: s, terminal: newTestTerminal(s), termWidth: 80, termHeight: 30, nodeNumber: 2}, "")
+	if err != nil || !strings.Contains(s.output(), "SyncTERM") || !strings.Contains(s.output(), "640") {
+		t.Fatalf("screen %q: %v", s.output(), err)
 	}
 }

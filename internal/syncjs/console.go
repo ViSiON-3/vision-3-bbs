@@ -13,6 +13,11 @@ import (
 // registerConsole creates the Synchronet-compatible console object on the JS runtime.
 func registerConsole(vm *goja.Runtime, eng *Engine) {
 	obj := vm.NewObject()
+	terminalFields := vm.NewObject()
+	for key, value := range eng.session.TerminalFields {
+		jsutil.Set(terminalFields, key, value)
+	}
+	jsutil.Set(obj, "v3_terminal", terminalFields)
 
 	// --- Properties ---
 

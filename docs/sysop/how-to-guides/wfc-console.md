@@ -275,6 +275,8 @@ Events to return it to the callers.
 
 ### Details
 
+When the caller's terminal answers the login queries, the node details show the terminal name, Sixel area in pixels, reported graphics support and input or status features. `BS=8` means Backspace sends BS and `BS=127` means DEL. Mouse values 1 and 2 indicate cell and pixel reporting respectively. Missing information stays blank.
+
 `Enter` on a caller or bot shows everything the daemon knows about that
 session: node, status, handle, user ID, access level, remote address, current
 menu, activity, connect time, time online, last-activity time, and **time

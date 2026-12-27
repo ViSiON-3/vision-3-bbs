@@ -101,13 +101,14 @@ var termNames = map[string]termName{
 
 // choices are the words a nameChoice term takes.
 var choices = map[string][]string{
-	"CONN": Transports,
-	"ENC":  Encodings,
+	"CONN":      Transports,
+	"ENC":       Encodings,
+	"TERMINAL=": {"sixel", "ppm", "jxl", "sndfile", "mouse", "rip", "cterm", "keys_kitty", "keys_evdev", "status_control", "doorway", "fonts_loadable", "font_select", "bright_bg", "palette", "palette_ext"},
 }
 
 // sessionCodes are the terms that read the caller's session, so they fail
 // the whole string where there is none, in the order the docs list them.
-var sessionCodes = []string{"L", "A", "NODE", "CONN", "ENC", "WIDTH", "IP"}
+var sessionCodes = []string{"L", "A", "NODE", "CONN", "ENC", "TERMINAL=", "WIDTH", "IP"}
 
 // sessionCode reports whether a term reads the caller's session.
 func sessionCode(code string) bool { return slices.Contains(sessionCodes, code) }
@@ -178,6 +179,8 @@ func parseTerm(text string) (t parsedTerm, problem string) {
 	rest := text[len(word):]
 	if n, ok := termNames[word]; ok {
 		switch {
+		case word == "TERMINAL" && strings.HasPrefix(rest, "="):
+			return readChoice(text, word, "TERMINAL=", rest)
 		case n.form == nameAlone && rest == "":
 			return parsedTerm{code: n.code}, ""
 		case n.form == nameColon && strings.HasPrefix(rest, ":"):

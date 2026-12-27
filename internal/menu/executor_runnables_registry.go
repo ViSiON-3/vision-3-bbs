@@ -218,8 +218,9 @@ func registerAppRunnables(registry map[string]RunnableFunc) { // Use local Runna
 	registry["LISTFILES_EXTENDED"] = runListFilesExtended            // Extended file listing (all columns)
 	registry["QWKDOWNLOAD"] = runQWKDownload                         // QWK mail packet download
 	registry["QWKUPLOAD"] = runQWKUpload                             // QWK REP packet upload
-	registry["WHOISONLINE"] = runWhoIsOnline                         // Who's online display
-	registry["USERCONFIG"] = runUserKonfig                           // Full-screen user Konfig editor (K)
+	registry["TERMINFO"] = runTerminalInfo
+	registry["WHOISONLINE"] = runWhoIsOnline // Who's online display
+	registry["USERCONFIG"] = runUserKonfig   // Full-screen user Konfig editor (K)
 	registry["CFG_PASSWORD"] = runCfgPassword
 	registry["CFG_AUTOSIG"] = runCfgAutoSig
 	registry["CFG_TWITLIST"] = runCfgTwitList

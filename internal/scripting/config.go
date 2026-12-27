@@ -46,8 +46,11 @@ type SessionContext struct {
 	TimeLimit    int // minutes
 	TimesCalled  int
 	Location     string
-	ScreenWidth  int
-	ScreenHeight int
+
+	// TerminalFields is a per-run copy of the optional login reports.
+	TerminalFields map[string]string
+	ScreenWidth    int
+	ScreenHeight   int
 	// ArtWidth is the width art is fitted to: the client's real column count
 	// when it exceeds ScreenWidth (a saved preference), else ScreenWidth.
 	// Zero means ScreenWidth.

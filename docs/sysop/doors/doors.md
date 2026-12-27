@@ -519,6 +519,10 @@ For `TERM_JXL` and `TERM_SNDFILE`, `1` means the terminal confirmed support and 
 
 | Feature | Keys |
 | --- | --- |
+| Terminal program and version | `TERM_NAME` from the SyncTERM version reply, separate from the SSH or Telnet terminal type |
+| Backspace and keyboard | `TERM_BACKSPACE` (8 for BS, 127 for DEL), `TERM_KEYS_KITTY` (a reply confirms protocol support even when the active flags are zero) |
+| Status line | `TERM_STATUS_CONTROL` indicates support for the status display type query |
+| Sixel area in pixels | `TERM_PIXEL_COLS`, `TERM_PIXEL_ROWS` from the terminal, independent of text rows and columns |
 | CTerm revision and DoorWay support | `TERM_CTERM`, `TERM_DOORWAY` |
 | RIPscrip version | `TERM_RIP` (for example `1.54` or `3.00`). `TERM_TYPE` stays `ansi` |
 | Graphics | `TERM_SIXEL`, `TERM_PPM` (CTerm pixel support from 1.316), `TERM_JXL` |
@@ -526,6 +530,10 @@ For `TERM_JXL` and `TERM_SNDFILE`, `1` means the terminal confirmed support and 
 | Input | `TERM_MOUSE` (`1` for cells, `2` for pixels too), `TERM_KEYS_EVDEV` |
 | Character size in pixels | `TERM_CELL_WIDTH`, `TERM_CELL_HEIGHT` |
 | Audio file playback | `TERM_SNDFILE` |
+
+The Kitty keyboard query goes to all interactive terminals. Only CTerm clients receive the version, Backspace, status and pixel queries. None of these queries enables graphics or changes the active keyboard mode. The measurements apply at login. Reconnect after changing terminal settings to refresh them.
+
+Use `RUN:TERMINFO` on a menu to inspect the optional fields without launching a door. A dash marks a missing value. A caller can report arbitrary capabilities, so use them to select presentation only.
 
 For RIPscrip, enable the desired RIP mode in the client's connection settings before connecting. A client with RIP disabled can still report Sixel or JPEG XL support. The door chooses what to display.
 

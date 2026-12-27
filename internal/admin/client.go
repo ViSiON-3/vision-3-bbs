@@ -25,18 +25,21 @@ const (
 
 // NodeState is one node/caller row in a snapshot.
 type NodeState struct {
-	NodeID       int        `json:"nodeId"`
-	Status       NodeStatus `json:"status"`
-	Handle       string     `json:"handle"`
-	UserID       int        `json:"userId"`
-	AccessLevel  int        `json:"accessLevel"`
-	RemoteAddr   string     `json:"remoteAddr"`
-	CurrentMenu  string     `json:"currentMenu"`
-	Activity     string     `json:"activity"`
-	Invisible    bool       `json:"invisible"`
-	ConnectedAt  time.Time  `json:"connectedAt"`
-	LastActivity time.Time  `json:"lastActivity"`
-	TimeLeftMins int        `json:"timeLeftMins"` // best-effort; -1 if unknown or unlimited
+	NodeID          int        `json:"nodeId"`
+	Status          NodeStatus `json:"status"`
+	Handle          string     `json:"handle"`
+	UserID          int        `json:"userId"`
+	AccessLevel     int        `json:"accessLevel"`
+	Terminal        string     `json:"terminal,omitempty"`
+	TerminalDisplay string     `json:"terminalDisplay,omitempty"`
+	TerminalInput   string     `json:"terminalInput,omitempty"`
+	RemoteAddr      string     `json:"remoteAddr"`
+	CurrentMenu     string     `json:"currentMenu"`
+	Activity        string     `json:"activity"`
+	Invisible       bool       `json:"invisible"`
+	ConnectedAt     time.Time  `json:"connectedAt"`
+	LastActivity    time.Time  `json:"lastActivity"`
+	TimeLeftMins    int        `json:"timeLeftMins"` // best-effort; -1 if unknown or unlimited
 	// TimeUnlimited marks a caller with no time limit, which includes
 	// CoSysOps and above. TimeLeftMins is -1 for them.
 	TimeUnlimited bool `json:"timeUnlimited,omitempty"`

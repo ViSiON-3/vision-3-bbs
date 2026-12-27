@@ -143,6 +143,17 @@ The user presses `G` from the doors menu, the script runs, and when it exits the
 
 Connect to the BBS, navigate to the doors menu, and select the key you assigned. The script runs immediately — no restart needed. Edit the `.js` file and run it again to see changes.
 
+## Terminal capabilities
+
+VPL reads `v3.session.terminal`. Synchronet JavaScript doors read the ViSiON/3 extension `console.v3_terminal`. Both objects contain the optional [terminal detection fields](doors/doors.md#doordropini) for this connection. Values are strings and an absent field is `undefined`. Compare with `"1"` explicitly because JavaScript treats `"0"` as true. Changing the script object has no effect on the session.
+
+```js
+var terminal = v3.session.terminal;
+if (terminal.TERM_SIXEL === "1" && Number(terminal.TERM_PIXEL_COLS) >= 640) {
+    v3.console.println("Sixel graphics available at 640 pixels or wider.");
+}
+```
+
 ## Script Arguments
 
 Pass arguments to scripts via the `args` field in `doors.json`:

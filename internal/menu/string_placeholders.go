@@ -14,18 +14,36 @@ import (
 	"golang.org/x/term"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/config"
+	"github.com/ViSiON-3/vision-3-bbs/internal/session"
 	"github.com/ViSiON-3/vision-3-bbs/internal/user"
 )
 
 // sessionPlaceholderKeys lists every placeholder sessionPlaceholders resolves.
 // It is the gate for strings: a value naming none of them is written without
 // building the map. TestSessionPlaceholderKeys keeps it in step with the map.
-var sessionPlaceholderKeys = []string{
+var sessionPlaceholderKeys = append(terminalPlaceholderKeys(), []string{
 	"|NODE", "|DATE", "|TIME", "|MN", "|PV", "|NEWUSERS",
 	"|UH", "|ALIAS", "|HANDLE", "|LEVEL", "|NAME", "|GL", "|UN",
 	"|UPLDS", "|DNLDS", "|POSTS", "|CALLS", "|LCALL", "|TL",
 	"|CA", "|CAN", "|CFA", "|CFAN", "|CC", "|CCN", "|FC", "|FCN",
 	"|C1", "|C2", "|C3", "|C4", "|C5", "|C6", "|C7", // the caller's colour slots
+}...)
+
+func terminalPlaceholderKeys() []string {
+	keys := session.TerminalKeys()
+	for i := range keys {
+		keys[i] = "|" + keys[i]
+	}
+	return keys
+}
+
+func (e *MenuExecutor) terminalFields(node int) map[string]string {
+	if e != nil {
+		if sess := e.nodeSession(node); sess != nil {
+			return sess.Capabilities.Fields()
+		}
+	}
+	return map[string]string{}
 }
 
 // sessionPlaceholders returns the |XX placeholders for a caller, as a menu
@@ -74,6 +92,10 @@ func (e *MenuExecutor) sessionPlaceholders(s ssh.Session, currentUser *user.User
 		"|CCN":      "None",
 		"|FC":       "None",
 		"|FCN":      "None",
+	}
+	fields := e.terminalFields(nodeNumber)
+	for _, key := range session.TerminalKeys() {
+		placeholders["|"+key] = fields[key]
 	}
 	e.addColorSlots(placeholders, currentUser)
 	if currentUser == nil {

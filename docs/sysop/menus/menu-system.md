@@ -377,6 +377,7 @@ Dynamic content placeholders in prompts, ANSI files, and `strings.json` values (
 - `|POSTS` - Number of messages the user has posted
 - `|PV` - Number of users pending validation. Only populated on the **MAIN** menu and only for users at CoSysOp level or above; it renders as `0` in every other prompt.
 - `|NODE` - Current node number
+- `|TERM_NAME`, `|TERM_BACKSPACE`, `|TERM_PIXEL_COLS`, `|TERM_PIXEL_ROWS` and the other optional [terminal detection fields](doors/doors.md#doordropini) expand in prompts and strings. Prefix the field with a pipe. Missing reports expand to empty text, while an explicit negative appears as `0`. Use `RUN:TERMINFO` to show all login reports.
 - `|MN` - Current menu name
 - `|GL` - Group/Location (from user profile)
 - `|UN` - User note (privateNote from user profile)

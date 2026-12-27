@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"strings"
 	"time"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/session"
@@ -33,14 +34,18 @@ func BuildSnapshot(reg RegistrySource, systemName string, startedAt, now time.Ti
 			started   time.Time
 		)
 		s.Mutex.RLock()
+		fields := s.Capabilities.Fields()
 		ns := NodeState{
-			NodeID:       s.NodeID,
-			CurrentMenu:  s.CurrentMenu,
-			Activity:     s.Activity,
-			Invisible:    s.Invisible,
-			ConnectedAt:  s.StartTime,
-			LastActivity: s.LastActivity,
-			TimeLeftMins: -1,
+			Terminal:        fields["TERM_NAME"],
+			TerminalDisplay: terminalSummary(fields, "PIXEL_COLS", "PIXEL_ROWS", "SIXEL", "PPM", "JXL"),
+			TerminalInput:   terminalSummary(fields, "BACKSPACE", "MOUSE", "KEYS_KITTY", "STATUS_CONTROL"),
+			NodeID:          s.NodeID,
+			CurrentMenu:     s.CurrentMenu,
+			Activity:        s.Activity,
+			Invisible:       s.Invisible,
+			ConnectedAt:     s.StartTime,
+			LastActivity:    s.LastActivity,
+			TimeLeftMins:    -1,
 		}
 		if s.RemoteAddr != nil {
 			ns.RemoteAddr = s.RemoteAddr.String()
@@ -78,4 +83,31 @@ func BuildSnapshot(reg RegistrySource, systemName string, startedAt, now time.Ti
 		Nodes:      nodes,
 		Counters:   counters,
 	}
+}
+
+func terminalSummary(fields map[string]string, keys ...string) string {
+	var parts []string
+	for _, k := range keys {
+		if v := fields["TERM_"+k]; v != "" {
+			switch k {
+			case "PIXEL_COLS":
+				parts = append(parts, v+"x"+fields["TERM_PIXEL_ROWS"])
+			case "PIXEL_ROWS":
+				continue
+			case "BACKSPACE":
+				parts = append(parts, "BS="+v)
+			case "STATUS_CONTROL":
+				parts = append(parts, "Status")
+			case "KEYS_KITTY":
+				parts = append(parts, "Kitty")
+			case "MOUSE":
+				parts = append(parts, "Mouse="+v)
+			default:
+				if v == "1" {
+					parts = append(parts, k)
+				}
+			}
+		}
+	}
+	return strings.Join(parts, " ")
 }

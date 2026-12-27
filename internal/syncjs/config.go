@@ -33,8 +33,11 @@ type SessionContext struct {
 	TimeLimit    int // minutes
 	TimesCalled  int
 	Location     string
-	ScreenWidth  int
-	ScreenHeight int
+
+	// TerminalFields is a per-run copy of the optional login reports.
+	TerminalFields map[string]string
+	ScreenWidth    int
+	ScreenHeight   int
 
 	// Session info
 	NodeNumber       int
