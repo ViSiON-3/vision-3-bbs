@@ -337,9 +337,14 @@ you restart.
 
 ### 2. Update the menu set
 
-On a copied installation, compare the following files under `menus/v3/`
-with the new distribution. Copy stock files and merge changes into your
-custom versions. Check `menus.d/v3/` for overrides too.
+On a copied installation, compare the files below with the new
+`menus/v3/` and copy any stock files you have not customised. A repo
+update already brings in the shipped files.
+
+**On every installation**, check `menus.d/v3/` for overrides and merge
+changes into your custom files. For example, an existing
+`menus.d/v3/cfg/EMAILM.CFG` takes precedence over the updated Email Menu
+even when you run directly from the repo.
 
 - `ansi/EMAILM.ANS` and `cfg/EMAILM.CFG` add the new-mail scan.
   On a custom Email Menu, assign a key to `RUN:NMAILSCAN`.
