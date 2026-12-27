@@ -1,16 +1,12 @@
 package v3net_test
 
 import (
-	"context"
 	"encoding/json"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/chat"
-	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/dedup"
-	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/keystore"
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/leaf"
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/protocol"
 )
@@ -18,39 +14,16 @@ import (
 func TestChatModerationAcrossThreeBoards(t *testing.T) {
 	_, ts, _, beta, operator, _, _ := setupIntegration(t)
 	observed := make(chan protocol.ChatModeration, 20)
-	start := func(name string, key *keystore.Keystore) *leaf.Leaf {
-		t.Helper()
-		ix, err := dedup.Open(filepath.Join(t.TempDir(), "chat.sqlite"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		l := leaf.New(leaf.Config{HubURL: ts.URL, Network: "testnet", Keystore: key, BBSName: name, BBSHost: name + ".example", CentralChat: true, PollInterval: time.Hour, DedupIndex: ix, JAMWriter: &testJAMWriter{}})
-		if name == "Gamma" {
-			l.SetOnEvent(func(ev protocol.Event) {
-				if ev.Type == protocol.EventChatModeration {
-					var m protocol.ChatModeration
-					if json.Unmarshal(ev.Data, &m) == nil {
-						observed <- m
-					}
-				}
-			})
-		}
-		ctx, cancel := context.WithCancel(context.Background())
-		done := make(chan struct{})
-		go func() { defer close(done); l.Start(ctx) }()
-		t.Cleanup(func() { cancel(); <-done; l.Close(); ix.Close() })
-		deadline := time.Now().Add(10 * time.Second)
-		for !l.SSEConnected() {
-			if time.Now().After(deadline) {
-				t.Fatalf("%s never connected", name)
+	alpha := startChatBoard(t, ts.URL, "Alpha", operator, nil)
+	b := startChatBoard(t, ts.URL, "Beta", beta, nil)
+	g := startChatBoard(t, ts.URL, "Gamma", newActivityBoard(t, "Gamma", false, false).ks, func(ev protocol.Event) {
+		if ev.Type == protocol.EventChatModeration {
+			var m protocol.ChatModeration
+			if json.Unmarshal(ev.Data, &m) == nil {
+				observed <- m
 			}
-			time.Sleep(10 * time.Millisecond)
 		}
-		return l
-	}
-	alpha := start("Alpha", operator)
-	b := start("Beta", beta)
-	g := start("Gamma", newActivityBoard(t, "Gamma", false, false).ks)
+	})
 	mod := alpha.NewChatSession("Operator")
 	mod.SetChatStaff(true)
 	bob := b.NewChatSession("Bob")

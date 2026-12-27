@@ -989,6 +989,17 @@ Turning a feature off on reload withdraws it. A volunteer pilot on a live
 network is still to come before Central leaves preview, tracked on the epic,
 [#669](https://github.com/ViSiON-3/vision-3-bbs/issues/669).
 
+Automated network chat tests connect three boards to one hub. Callers see
+each other's handles and board names. After a disconnect, missed lines
+stay in history and do not appear as new messages. Declining keeps chat
+local. Withdrawing consent in Preferences or applying the Net Chat bar
+ends the session at the next input, before that line is sent. Turning off
+Lobby Chat on reload removes the board's callers from the room. A closed
+board roster filters unsigned chat from older software and rejects
+replayed signed lines. Without a roster, older chat still comes through.
+The [live multi-board pilot](https://github.com/ViSiON-3/vision-3-bbs/issues/1071)
+is still pending.
+
 Activity alerts have been exercised in automated tests: two boards on one
 hub exchange all four kinds, verified and naming the right board, caller,
 room and area; the sending board does not alert itself; a retry reaches

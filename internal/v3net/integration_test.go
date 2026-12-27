@@ -502,7 +502,12 @@ func TestIntegration_PresenceEvents(t *testing.T) {
 
 func signedSubscribeRequest(t *testing.T, ks *keystore.Keystore, hubURL string, body []byte) *http.Request {
 	t.Helper()
-	req, err := http.NewRequest("POST", hubURL+"/v3net/v1/subscribe", bytes.NewReader(body))
+	return signedIntegrationPost(t, ks, hubURL+"/v3net/v1/subscribe", body)
+}
+
+func signedIntegrationPost(t *testing.T, ks *keystore.Keystore, url string, body []byte) *http.Request {
+	t.Helper()
+	req, err := http.NewRequest("POST", url, bytes.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
