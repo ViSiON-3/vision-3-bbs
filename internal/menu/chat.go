@@ -819,6 +819,7 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 						rawMu.Unlock()
 						continue
 					}
+					scrollback.remember(*ev.Message, false)
 					writeChatMessageLocked(*ev.Message, formatChatMessage(*ev.Message, homeNode, e.Strings().ChatSystemPrefix, e.Strings().ChatMessageFormat))
 					if !ev.Message.IsSystem && chatMentions(ev.Message.Text, handle) {
 						mentions++
@@ -834,6 +835,7 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 						continue
 					}
 					from := chatUserName(ev.Message.Handle, ev.Message.Node, ev.Message.BBS, homeNode)
+					scrollback.remember(*ev.Message, true)
 					writeChatMessageLocked(*ev.Message, fmt.Sprintf(e.Strings().ChatPrivateMsgFormat, chatText(from), chatText(ev.Message.Text)))
 					rawMu.Unlock()
 				}
@@ -964,9 +966,14 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 	// network chat is the caller's agreement to re-check (see
 	// chatConsentStored), and the leaf's to end (see done).
 	onNetwork := !chatIsLocal(svc)
+	var pendingReport *protocol.ChatReport
 
 	for {
-		input, err := chatReadLine(s, &rawMu, scr, chatPrompt)
+		prompt := chatPrompt
+		if pendingReport != nil {
+			prompt = "Send report? [y/N] "
+		}
+		input, err := chatReadLine(s, &rawMu, scr, prompt)
 		if err != nil {
 			// An idle timeout or the time limit goes up as it is: the menu
 			// loop shows the caller why the call is ending and logs it.
@@ -1015,6 +1022,26 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 		}
 		rawMu.Unlock()
 
+		if pendingReport != nil {
+			report := *pendingReport
+			pendingReport = nil
+			answer := strings.TrimSpace(input)
+			result := "Report cancelled."
+			if strings.EqualFold(answer, "y") || strings.EqualFold(answer, "yes") {
+				sender, ok := svc.(interface {
+					Report(protocol.ChatReport) error
+				})
+				if !ok || activeRoom(svc) != report.Room {
+					result = "Report cancelled. The room is no longer active."
+				} else if err := sender.Report(report); err != nil {
+					result = err.Error()
+				} else {
+					result = "Report filed with your sysop and the hub."
+				}
+			}
+			writeChatLine(fmt.Sprintf(e.Strings().ChatSystemPrefix, reportText(result)))
+			continue
+		}
 		trimmed := strings.TrimSpace(input)
 		if trimmed == "" {
 			continue
@@ -1038,6 +1065,9 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 		if upper == "/?" || upper == "/HELP" {
 			for _, line := range strings.Split(e.Strings().ChatHelp, "\n") {
 				writeChatLine(strings.TrimRight(line, "\r"))
+			}
+			if onNetwork {
+				writeChatLine("/report <who> [reason] - preview and report a caller")
 			}
 			if onNetwork && e.isSysOpOrAbove(currentUser) {
 				writeChatLine(moderationHelp)
@@ -1363,6 +1393,25 @@ func runChat(c *cmdCtx, args string) (*user.User, string, error) {
 			continue
 		}
 
+		if upper == "/REPORT" {
+			if !onNetwork {
+				writeChatLine("Reports are available in network chat only.")
+				continue
+			}
+			rawMu.Lock()
+			report, err := scrollback.report(arg, currentUsers, homeNode, handle, currentRoom)
+			if err != nil {
+				writeChatLineLocked(reportText(err.Error()))
+			} else {
+				writeChatLineLocked("Report preview for board staff and the hub. PgUp to review.")
+				for _, line := range reportLines(report) {
+					writeChatLineLocked(line)
+				}
+				pendingReport = &report
+			}
+			rawMu.Unlock()
+			continue
+		}
 		if upper == "/MSG" {
 			rawMu.Lock()
 			users, home := currentUsers, homeNode

@@ -13,6 +13,8 @@ const chatScrollbackLines = 500
 // It is not safe for concurrent use; the chat session guards it with rawMu.
 type chatScrollback struct {
 	capacity int
+	rows     int
+	evidence []chatEvidence
 	lines    []string
 	offset   int
 }
@@ -20,6 +22,10 @@ type chatScrollback struct {
 // add appends lines, dropping the oldest beyond capacity. While the view is
 // scrolled back it stays on the lines it shows.
 func (b *chatScrollback) add(lines ...string) {
+	b.rows += len(lines)
+	for len(b.evidence) > 0 && b.evidence[0].firstRow < b.rows-b.capacity {
+		b.evidence = b.evidence[1:]
+	}
 	b.lines = append(b.lines, lines...)
 	if over := len(b.lines) - b.capacity; over > 0 {
 		b.lines = append(b.lines[:0], b.lines[over:]...)
@@ -72,5 +78,7 @@ func (b *chatScrollback) len() int { return len(b.lines) }
 // reset empties the buffer and returns to the live view.
 func (b *chatScrollback) reset() {
 	b.lines = nil
+	b.rows = 0
+	b.evidence = nil
 	b.offset = 0
 }

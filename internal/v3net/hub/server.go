@@ -44,6 +44,12 @@ func (h *Hub) newMux() http.Handler {
 
 		h.signResponses(h.authMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch {
+			case path == "/v3net/v1/"+network+"/chat/report" && r.Method == http.MethodPost:
+				h.handleChatReport(w, r, network)
+			case path == "/v3net/v1/"+network+"/chat/reports" && r.Method == http.MethodGet:
+				h.handleChatReports(w, r, network, "")
+			case strings.HasPrefix(path, "/v3net/v1/"+network+"/chat/reports/") && strings.HasSuffix(path, "/close") && r.Method == http.MethodPost:
+				h.handleChatReports(w, r, network, strings.TrimPrefix(path, "/v3net/v1/"+network+"/chat/reports/"))
 			case path == "/v3net/v1/"+network+"/chat/moderate" && r.Method == http.MethodPost:
 				h.handleChatModerate(w, r, network)
 			case path == "/v3net/v1/"+network+"/chat/sanctions" && r.Method == http.MethodGet:

@@ -677,6 +677,38 @@ For now, contact a board's SysOp or the hub operator directly to report
 a problem. The separate [report command](https://github.com/ViSiON-3/vision-3-bbs/issues/1066)
 is still planned.
 
+#### Chat reports
+
+[Reporting a caller](v3net/chat.md#reporting-a-caller) requires explicit
+confirmation. A report includes the reporter's identity and may include
+private messages. Treat the attached lines as the reporter's account of
+events. The signature authenticates the submitting board. No report
+automatically mutes, bans or otherwise penalizes a caller.
+
+The reporting board queues a SYSOPNOTICES entry for each sysop and
+co-sysop before contacting the hub. Online staff also get a page without
+the evidence. If the local notice cannot be filed, the caller gets an
+error. A hub that is offline or too old leaves the local notice intact.
+Hubs advertise `central.moderation` and `central.chat_reports`. The latter
+distinguishes hubs that accept reports from earlier moderation hubs.
+
+The hub sends a private `chat_report` event only to the target board's
+connected stream. That board queues the same staff notices and pages.
+A same-board report needs only the local copy. If the target board is
+offline, network moderators can still review the hub copy.
+
+All routes below use signed requests under `/v3net/v1/{network}`.
+
+| Route | Access and effect |
+| --- | --- |
+| `POST /chat/report` | A subscriber submits a confirmed report. The rolling hourly limits are one per reporter and target, five per reporter and 20 per sending board. HTTP 429 leaves the local notice in place. |
+| `GET /chat/reports` | The hub operator or coordinator lists open reports for this network. |
+| `POST /chat/reports/{id}/close` | The operator or coordinator closes a report with a JSON note such as `{"note":"Discussed with both sysops"}` (up to 240 characters). |
+
+The hub logs report IDs and board IDs without the evidence. Open and
+closed reports expire after 30 days and are removed by daily cleanup.
+Login notices are separate and stay queued until staff read them.
+
 ### Chat Limits
 
 The hub checks every network chat request. Lengths count Unicode code

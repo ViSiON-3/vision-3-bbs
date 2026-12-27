@@ -108,6 +108,7 @@ accepts it, and the copy the hub sends back is dropped.
 | `/mute <who>` | Hide that caller's lines, private messages and join/leave notices for this session; `/unmute <who>` undoes it. Nobody is told |
 | `/block <who>` | As `/mute`, kept on your Twit List (as `handle@node-id` for a caller on another board); `/unblock <who>` takes them off |
 | `/moderate` | Show [network moderation](#network-moderation) commands in a SysOp session |
+| `/report <who> [reason]` | Preview a network chat report and confirm with `Y`. See [Reporting a caller](#reporting-a-caller). |
 | `/ignored` | List who you mute this session and what your Twit List holds |
 | `/users` | Refresh the user list in the status bar |
 | `/network` | Switch to a different network mid-session (only networks the caller may chat on are listed; in `RUN:CHAT LOCAL` there is none, and it says so) |
@@ -133,6 +134,27 @@ unique across a network, so two callers named `Bob` on two boards are
 
 A hub from before this version lists handles only; against it, everyone
 in the room is named by handle alone until the hub is updated.
+
+### Reporting a caller
+
+In network chat, enter `/report Eve@Other BBS repeated unwanted messages`.
+Use the name shown in the user list (refresh it with `/users`), a unique
+handle or an explicit `handle@node-id`. Handles can contain spaces, as in
+`/report Bob Smith@fedcba9876543210 repeated spam`. The reason is optional
+and can contain up to 240 characters.
+
+Review the preview with PgUp before answering. It shows your handle and
+board ID, the target, room, reason and up to ten recent lines from that
+caller still in this session's scrollback. **Private messages are included**
+and marked PRIVATE. The newest complete lines that fit in 2 KB are kept.
+Hidden messages and history replayed when you joined are excluded.
+New messages arriving after the preview do not change it.
+
+Press Enter to cancel or type `Y` to send. Your board files a notice for
+its sysops first. The hub can then share the report with network moderators
+and the other board's sysops. The room and the reported caller get no
+announcement. See [Moderation](v3net/central.md#moderation) for limits,
+retention and what happens when the hub is unavailable.
 
 ### Mute, Block and Ignore
 
