@@ -1,6 +1,7 @@
 package menu
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -35,7 +36,7 @@ func (b *chatScrollback) remember(msg chat.ChatMessage, private bool) {
 	b.evidence = append(b.evidence, chatEvidence{
 		firstRow: b.rows,
 		from:     chat.ChatUser{Node: msg.Node, Handle: msg.Handle, BBS: msg.BBS},
-		line:     protocol.ChatReportLine{Room: msg.Room, At: msg.Timestamp, Text: msg.Text},
+		line:     protocol.ChatReportLine{Room: msg.Room, At: msg.Timestamp, Text: ansi.OneLine(msg.Text)},
 	})
 }
 
@@ -47,6 +48,30 @@ func (b *chatScrollback) report(arg string, users []chat.ChatUser, home, reporte
 	if room == "" {
 		return report, errors.New("join a room before filing a report")
 	}
+	target, reason, err := b.reportTarget(arg, users, home)
+	if err != nil {
+		return report, err
+	}
+	report.Handle, report.Node = target.Handle, target.Node
+	report.Reason, report.Room, report.Reporter, report.ReporterNode = reason, room, reporter, home
+	for i := len(b.evidence) - 1; i >= 0; i-- {
+		item := b.evidence[i]
+		if item.from.Node != report.Node || !strings.EqualFold(item.from.Handle, report.Handle) {
+			continue
+		}
+		candidate := append(report.Lines, item.line)
+		if !protocol.ChatEvidenceFits(candidate) {
+			break
+		}
+		report.Lines = candidate
+	}
+	slices.Reverse(report.Lines)
+	return report, report.Validate()
+}
+
+// reportTarget recognizes the complete handle before a node ID so a
+// shorter local handle cannot take the first word of a remote name.
+func (b *chatScrollback) reportTarget(arg string, users []chat.ChatUser, home string) (chat.ChatUser, string, error) {
 	found, reason := chatFindWho(arg, users, home)
 	if len(found) == 0 {
 		// A private sender may be in a different room or have left already.
@@ -58,34 +83,23 @@ func (b *chatScrollback) report(arg string, users []chat.ChatUser, home, reporte
 		}
 		found, reason = chatFindWho(arg, recent, home)
 	}
-	if len(found) > 1 {
-		return report, chatAmbiguous(found, home)
-	}
-	if len(found) == 1 {
-		report.Handle, report.Node = found[0].Handle, found[0].Node
-	} else {
-		target, rest, _ := strings.Cut(arg, " ")
-		var ok bool
-		report.Handle, report.Node, ok = protocol.ParseChatTarget(target)
-		if !ok {
-			return report, errors.New("name a caller as shown in /who or use handle@node-id")
+	// Preserve a displayed name even if the BBS name looks like a node
+	// ID. A bare handle ending before the @ is only a prefix match.
+	handle, tail, hasAt := strings.Cut(arg, "@")
+	if hasAt && (len(found) == 0 || len(arg)-len(reason) <= len(handle)) {
+		node, rest, _ := strings.Cut(tail, " ")
+		if _, err := hex.DecodeString(node); len(node) == 16 && err == nil {
+			return chat.ChatUser{Handle: strings.TrimSpace(handle), Node: strings.ToLower(node)}, strings.TrimSpace(rest), nil
 		}
-		reason = strings.TrimSpace(rest)
 	}
-	report.Reason, report.Room, report.Reporter, report.ReporterNode = reason, room, reporter, home
-	for i := len(b.evidence) - 1; i >= 0; i-- {
-		item := b.evidence[i]
-		if item.from.Node != report.Node || item.from.Handle != report.Handle {
-			continue
-		}
-		candidate := append(report.Lines, item.line)
-		if !protocol.ChatEvidenceFits(candidate) {
-			break
-		}
-		report.Lines = candidate
+	switch len(found) {
+	case 0:
+		return chat.ChatUser{}, "", errors.New("name a caller from the user list (refresh with /users) or use handle@node-id")
+	case 1:
+		return found[0], reason, nil
+	default:
+		return chat.ChatUser{}, "", chatAmbiguous(found, home)
 	}
-	slices.Reverse(report.Lines)
-	return report, report.Validate()
 }
 
 func reportText(s string) string { return ansi.EscapePipes(ansi.OneLine(s)) }
@@ -118,17 +132,18 @@ func (e *MenuExecutor) DeliverChatReport(r protocol.ChatReport, um *user.UserMgr
 	title := "Chat report on " + reportText(r.Network)
 	notice := sysopNotice{Text: title + "\r\n" + strings.Join(reportLines(r), "\r\n"), CreatedAt: time.Now()}
 	staff := make(map[int]bool)
-	queued := false
 	for _, u := range um.GetAllUsers() {
 		if !e.isCoSysOpOrAbove(u) || u.DeletedUser {
 			continue
 		}
 		staff[u.ID] = true
-		if err := enqueueSysopNotice(path, u.ID, notice); err != nil {
-			slog.Warn("cannot queue chat report", "recipient", u.ID, "error", err)
-			continue
-		}
-		queued = true
+	}
+	if len(staff) == 0 {
+		return errors.New("no sysop notice recipients")
+	}
+	if err := enqueueStaffNotices(path, staff, notice); err != nil {
+		slog.Warn("cannot queue chat report", "network", r.Network, "error", err)
+		return err
 	}
 	if e.SessionRegistry != nil {
 		for _, session := range e.SessionRegistry.ListActive() {
@@ -144,8 +159,6 @@ func (e *MenuExecutor) DeliverChatReport(r protocol.ChatReport, um *user.UserMgr
 			}
 		}
 	}
-	if !queued {
-		return errors.New("no sysop notice saved")
-	}
+
 	return nil
 }

@@ -98,6 +98,12 @@ func saveSysopNotices(path string, m map[int][]sysopNotice) error {
 // enqueueSysopNotice appends a notice to one user's queue, stamping CreatedAt
 // when the caller left it zero.
 func enqueueSysopNotice(path string, userID int, n sysopNotice) error {
+	return enqueueStaffNotices(path, map[int]bool{userID: true}, n)
+}
+
+// enqueueStaffNotices commits every recipient's queue in one atomic file
+// replacement. Callers can page staff after the save succeeds.
+func enqueueStaffNotices(path string, recipients map[int]bool, n sysopNotice) error {
 	sysopNoticesMu.Lock()
 	defer sysopNoticesMu.Unlock()
 
@@ -108,7 +114,9 @@ func enqueueSysopNotice(path string, userID int, n sysopNotice) error {
 	if n.CreatedAt.IsZero() {
 		n.CreatedAt = time.Now()
 	}
-	m[userID] = append(m[userID], n)
+	for userID := range recipients {
+		m[userID] = append(m[userID], n)
+	}
 	return saveSysopNotices(path, m)
 }
 

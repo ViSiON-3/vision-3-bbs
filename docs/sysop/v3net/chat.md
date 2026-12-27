@@ -138,9 +138,10 @@ in the room is named by handle alone until the hub is updated.
 ### Reporting a caller
 
 In network chat, enter `/report Eve@Other BBS repeated unwanted messages`.
-Use the name shown by `/who`, a unique handle or an explicit
-`handle@node-id`. The reason is optional and can contain up to 240
-characters.
+Use the name shown in the user list (refresh it with `/users`), a unique
+handle or an explicit `handle@node-id`. Handles can contain spaces, as in
+`/report Bob Smith@fedcba9876543210 repeated spam`. The reason is optional
+and can contain up to 240 characters.
 
 Review the preview with PgUp before answering. It shows your handle and
 board ID, the target, room, reason and up to ten recent lines from that

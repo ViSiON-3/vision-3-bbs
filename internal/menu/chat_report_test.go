@@ -2,6 +2,7 @@ package menu
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -139,5 +140,106 @@ func TestChatReportNoticesOnlyReachStaff(t *testing.T) {
 	}
 	if len(op.DrainPages()) != 1 || len(co.DrainPages()) != 1 {
 		t.Fatal("missing staff page")
+	}
+}
+
+func TestChatReportNormalizesPrivateEvidenceBeforeValidation(t *testing.T) {
+	b := chatScrollback{capacity: 10}
+	msg := chat.ChatMessage{Handle: "Bob", Node: "fedcba9876543210", Text: "first\tsecond\r\nthird\x1b\u009b|CL"}
+	b.remember(msg, true)
+	b.add("displayed")
+	r, err := b.report("Bob", nil, "0123456789abcdef", "Alice", "lobby")
+	if err != nil || len(r.Lines) != 1 || r.Lines[0].Text != "first second  third  |CL" || r.Lines[0].Room != "" {
+		t.Fatalf("private evidence %+v: %v", r.Lines, err)
+	}
+	r.Lines[0].Text = msg.Text
+	if r.Validate() == nil {
+		t.Fatal("wire validation accepted controls")
+	}
+}
+
+func TestChatReportExplicitTargetPreservesIdentityAndReason(t *testing.T) {
+	const home = "0123456789abcdef"
+	const remote = "fedcba9876543210"
+	for _, tc := range []struct {
+		name, handle, arg string
+		prefix            bool
+	}{
+		{"different case", "Bob", "bob@" + remote, false},
+		{"multiword", "Bob Smith", "Bob Smith@" + remote, false},
+		{"shorter local name", "Bob Smith", "bob smith@" + remote, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := chatScrollback{capacity: 10}
+			users := []chat.ChatUser{{Handle: tc.handle, Node: remote, BBS: "Other BBS"}}
+			if tc.prefix {
+				users = append(users, chat.ChatUser{Handle: "Bob", Node: home})
+			}
+			for _, node := range []string{remote, home} {
+				b.remember(chat.ChatMessage{Handle: tc.handle, Node: node, BBS: "Other BBS", Room: "lobby", Text: node}, false)
+				b.add(node)
+			}
+			r, err := b.report(tc.arg+" repeated spam", users, home, "Alice", "lobby")
+			if err != nil || r.Node != remote || !strings.EqualFold(r.Handle, tc.handle) || r.Reason != "repeated spam" || len(r.Lines) != 1 || r.Lines[0].Text != remote {
+				t.Fatalf("report %+v: %v", r, err)
+			}
+		})
+	}
+}
+
+func TestChatReportUnknownCallerSuggestsUsersCommand(t *testing.T) {
+	_, err := new(chatScrollback).report("unknown", nil, "0123456789abcdef", "Alice", "lobby")
+	if err == nil || !strings.Contains(err.Error(), "/users") || strings.Contains(err.Error(), "/who") {
+		t.Fatalf("guidance: %v", err)
+	}
+}
+
+func TestChatReportFailedStaffSaveNeverPages(t *testing.T) {
+	op, co := sess(1, 255), sess(2, 250)
+	op.User.Handle, co.User.Handle = "Sysop", "CoSysop"
+	e := notifyFixture(t, false, op, co)
+	dir := t.TempDir()
+	setServerField(e, func(c *config.ServerConfig) { c.DataDir = dir })
+	um := user.NewUserMgrForTest(op.User, co.User)
+	path := sysopNoticesPath(dir)
+	if err := os.WriteFile(path, []byte("invalid queue"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.DeliverChatReport(protocol.ChatReport{Network: "testnet"}, um); err == nil {
+		t.Fatal("failed save reported success")
+	}
+	if len(op.DrainPages()) != 0 || len(co.DrainPages()) != 0 {
+		t.Fatal("paged staff for an unsaved report")
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "invalid queue" {
+		t.Fatal("existing queue changed")
+	}
+}
+
+func TestChatReportKeepsNodeReferencesInReason(t *testing.T) {
+	const home = "0123456789abcdef"
+	users := []chat.ChatUser{{Handle: "Bob", Node: home}}
+	r, err := new(chatScrollback).report("Bob@"+home+" threatened Eve@fedcba9876543210", users, home, "Alice", "lobby")
+	if err != nil || r.Node != home || r.Handle != "Bob" || r.Reason != "threatened Eve@fedcba9876543210" {
+		t.Fatalf("report %+v: %v", r, err)
+	}
+}
+
+func TestChatReportBatchFailurePreservesAllQueues(t *testing.T) {
+	path := sysopNoticesPath(t.TempDir())
+	staff := map[int]bool{1: true, 2: true}
+	if err := enqueueStaffNotices(path, staff, sysopNotice{Text: "original"}); err != nil {
+		t.Fatal(err)
+	}
+	// An out-of-range timestamp fails JSON encoding after all queues are updated in memory.
+	bad := sysopNotice{Text: "invalid", CreatedAt: time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)}
+	if err := enqueueStaffNotices(path, staff, bad); err == nil {
+		t.Fatal("batch save failure ignored")
+	}
+	for id := range staff {
+		notices, err := peekSysopNotices(path, id)
+		if err != nil || len(notices) != 1 || notices[0].Text != "original" {
+			t.Fatalf("staff %d: %+v, %v", id, notices, err)
+		}
 	}
 }
