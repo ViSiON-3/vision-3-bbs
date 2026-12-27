@@ -603,9 +603,10 @@ the hub's feature list has been read, `hub does not serve it`, or `on`.
 
 The Central menu looks for `central.chat` in the hub's features. The main
 menu's `CHAT` command also checks whether the board can read the room list.
-Upgrade the hub and its boards together. Older boards send unsigned room
-list and history requests that an upgraded hub refuses. An upgraded board
-also refuses unsigned replies from older hubs. Local chat is unaffected.
+Upgrade the hub and its boards together. Boards running the v0.9.8 release
+send unsigned room list and history requests that an upgraded hub refuses
+with HTTP 401. An upgraded board also refuses unsigned replies from older
+hubs. Local chat is unaffected.
 
 ### Moderation
 
@@ -673,11 +674,10 @@ Leaves refresh their cache when the event stream opens and apply signed
 other boards to read.** The affected caller sees the reason, and the
 room sees a short announcement. Expired rules stop applying immediately.
 
-For now, contact a board's SysOp or the hub operator directly to report
-a problem. The separate [report command](https://github.com/ViSiON-3/vision-3-bbs/issues/1066)
-is still planned.
-
 #### Chat reports
+
+If your board lacks `/report`, contact the board's SysOp or the hub operator
+directly.
 
 [Reporting a caller](v3net/chat.md#reporting-a-caller) requires explicit
 confirmation. A report includes the reporter's identity and may include
