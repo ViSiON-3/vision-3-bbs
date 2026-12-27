@@ -161,7 +161,7 @@ func TestChatModerationRejectsInvalidScopeAndExpiry(t *testing.T) {
 	}
 }
 
-func TestChatLegacyPrivateCannotBorrowAnotherIdentity(t *testing.T) {
+func TestChatLegacyWritesCannotBorrowAnotherIdentity(t *testing.T) {
 	for _, action := range []string{"mute", "ban"} {
 		t.Run(action, func(t *testing.T) {
 			h, ts, op, k := softwareHub(t)
@@ -182,9 +182,19 @@ func TestChatLegacyPrivateCannotBorrowAnotherIdentity(t *testing.T) {
 					t.Errorf("legacy send with %q joined: %d", handle, code)
 				}
 			}
-			resetChatLimits(h)
-			if code := sendSigned(t, k, "POST", base+"rooms/private", strings.Replace(body, "{", `{"handle":"Alice",`, 1), nil); code != 204 {
-				t.Errorf("named unaffected caller: %d", code)
+			for path, payload := range map[string]string{
+				"private": body,
+				"post":    `{"room":"lobby","text":"hi"}`,
+				"topic":   `{"room":"lobby","topic":"news"}`,
+			} {
+				resetChatLimits(h)
+				if code := sendSigned(t, k, "POST", base+"rooms/"+path, payload, nil); code != 403 {
+					t.Errorf("unattributed %s with Alice joined: %d", path, code)
+				}
+				resetChatLimits(h)
+				if code := sendSigned(t, k, "POST", base+"rooms/"+path, strings.Replace(payload, "{", `{"handle":"Alice",`, 1), nil); code != 204 {
+					t.Errorf("named unaffected caller %s: %d", path, code)
+				}
 			}
 		})
 	}

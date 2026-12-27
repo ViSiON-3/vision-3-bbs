@@ -130,9 +130,9 @@ func (h *Hub) denyChat(w http.ResponseWriter, network, node, handle, room string
 		_, staff = h.chatRole(network, node)
 	}
 	reason := protocol.ChatRefusal(list, node, handle, room, joining, staff, time.Now())
-	if room == "" && strings.TrimSpace(handle) == "" && reason == "" {
+	if strings.TrimSpace(handle) == "" && reason == "" {
 		// Without an attributed sender, any muted or banned caller on
-		// this node could be using the legacy private-message endpoint.
+		// this node could be using the legacy handle fallback.
 		for _, m := range list {
 			if m.Action == "mute" || m.Action == "ban" {
 				reason = "sender handle required: " + m.Description()

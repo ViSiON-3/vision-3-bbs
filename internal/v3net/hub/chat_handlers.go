@@ -209,14 +209,10 @@ func (h *Hub) handleChatPost(w http.ResponseWriter, r *http.Request, network str
 		jsonError(w, "room line limit is 500 characters without control characters", http.StatusRequestEntityTooLarge)
 		return
 	}
-	handle := h.roomSender(network, room, nodeID, req.Handle)
-	sender := req.Handle
-	if sender == "" {
-		sender = handle
-	}
-	if h.denyChat(w, network, nodeID, sender, room, false, req.Staff) {
+	if h.denyChat(w, network, nodeID, req.Handle, room, false, req.Staff) {
 		return
 	}
+	handle := h.roomSender(network, room, nodeID, req.Handle)
 	if handle == "" {
 		jsonError(w, "not joined to room", http.StatusForbidden)
 		return
@@ -366,14 +362,10 @@ func (h *Hub) handleChatTopic(w http.ResponseWriter, r *http.Request, network st
 		jsonError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	handle := h.roomSender(network, room, nodeID, req.Handle)
-	sender := req.Handle
-	if sender == "" {
-		sender = handle
-	}
-	if h.denyChat(w, network, nodeID, sender, room, false, req.Staff) {
+	if h.denyChat(w, network, nodeID, req.Handle, room, false, req.Staff) {
 		return
 	}
+	handle := h.roomSender(network, room, nodeID, req.Handle)
 	if handle == "" {
 		jsonError(w, "not joined to room", http.StatusForbidden)
 		return

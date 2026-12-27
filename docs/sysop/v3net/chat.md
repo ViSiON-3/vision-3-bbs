@@ -189,12 +189,12 @@ bans and locks last until lifted unless you include `for <duration>`
 before the reason. Reasons are optional, visible to subscriber boards
 and limited to 240 characters. Times in notices are UTC.
 
-### Private Message Delivery
+During a caller mute or ban, the hub requires a sender handle for room
+posts, topic changes and private messages from the affected board. Older
+boards that omit the handle receive HTTP 403 until the restriction ends.
+Other callers can still write using their own handles.
 
-During a caller mute or ban, older boards must identify the sender of
-private messages. The hub refuses messages with no sender handle from
-that board until the restriction ends. Other callers can still send
-messages with their own handles.
+### Private Message Delivery
 
 The hub sends a private message only to authenticated event streams belonging
 to the destination BBS on that network. Other BBSes, including a separate
