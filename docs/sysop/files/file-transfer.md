@@ -149,6 +149,12 @@ the `bin/` directory.
 - Check that sexyz has execute permissions: `chmod +x bin/sexyz`
 - Review logs for sexyz stderr output (logged as `INFO: [sexyz stderr] ...`)
 
+**Uploads over telnet fail with `CRC ERROR` in the log** — the caller's
+client is not using telnet binary mode, so bytes after a carriage return are
+changed on the way. The BBS agrees to binary mode when the client asks for it,
+as SyncTERM does unless its binary mode is turned off for that entry. SSH is not
+affected.
+
 **Permission denied on sexyz binary**
 
 ```bash
