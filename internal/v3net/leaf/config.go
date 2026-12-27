@@ -77,6 +77,8 @@ type Config struct {
 	// on. It runs on the event stream's goroutine, so it must not block.
 	// Nil drops every alert.
 	OnAlert func(protocol.CentralAlert)
+	// OnChatReport persists local and hub-relayed reports for board staff.
+	OnChatReport func(protocol.ChatReport) error
 
 	// PinStored returns what the caller's store holds for kind now, or
 	// ErrNoStoredEntry when it has no entry for this subscription. A reload

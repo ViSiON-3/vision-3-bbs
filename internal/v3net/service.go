@@ -85,6 +85,8 @@ type Service struct {
 	// hub's operator sees (see protocol.SoftwareReport). An empty Name
 	// sends no report and lists no software.
 	Software protocol.SoftwareReport
+	// OnChatReport receives private staff notices. Set before configuring leaves.
+	OnChatReport func(protocol.ChatReport) error
 
 	// activitySrc holds the leaf.CentralActivitySource set by
 	// SetCentralActivitySource: what the BBS lets the leaves publish for
@@ -467,6 +469,7 @@ func (s *Service) AddLeaf(lcfg config.V3NetLeafConfig, writer JAMWriter, onEvent
 		CentralAlerts:         lcfg.CentralAlerts(),
 		RosterPath:            s.rosterPathFor(lcfg.Network, lcfg.HubURL),
 		OnAlert:               s.receiveAlert,
+		OnChatReport:          s.OnChatReport,
 		CoordPubKeyB64:        lcfg.CoordinatorPubKey,
 		HubPubKeyB64:          lcfg.HubPubKey,
 		PendingCoordPubKeyB64: lcfg.PendingCoordinatorPubKey,

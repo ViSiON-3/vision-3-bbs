@@ -22,12 +22,17 @@ import (
 
 func startChatBoard(t *testing.T, url, name string, key *keystore.Keystore, observe func(protocol.Event)) *leaf.Leaf {
 	t.Helper()
+	return startChatBoardWithReports(t, url, name, key, observe, nil)
+}
+
+func startChatBoardWithReports(t *testing.T, url, name string, key *keystore.Keystore, observe func(protocol.Event), deliver func(protocol.ChatReport) error) *leaf.Leaf {
+	t.Helper()
 	ix, err := dedup.Open(filepath.Join(t.TempDir(), "chat.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	l := leaf.New(leaf.Config{
-		HubURL: url, Network: "testnet", Keystore: key,
+		OnChatReport: deliver, HubURL: url, Network: "testnet", Keystore: key,
 		BBSName: name, BBSHost: name + ".example", CentralChat: true,
 		PollInterval: time.Hour, DedupIndex: ix, JAMWriter: &testJAMWriter{},
 	})
@@ -346,5 +351,48 @@ func TestChatLegacyLeafWithAndWithoutRoster(t *testing.T) {
 		if u.Node == old.NodeID() {
 			t.Fatalf("unsigned join admitted: %+v", u)
 		}
+	}
+}
+
+func TestChatReportAcrossBoards(t *testing.T) {
+	_, ts, _, _, _, _, _ := setupIntegration(t)
+	start := func(name string) (*leaf.ChatSession, chan protocol.ChatReport) {
+		notices := make(chan protocol.ChatReport, 8)
+		key := newActivityBoard(t, name, false, false).ks
+		l := startChatBoardWithReports(t, ts.URL, name, key, nil, func(r protocol.ChatReport) error { notices <- r; return nil })
+		return joinLobby(t, l, name), notices
+	}
+	alice, a := start("Alice")
+	bob, b := start("Bob")
+	gina, g := start("Gina")
+	r := protocol.ChatReport{Handle: "Bob", Node: bob.NodeID(), Room: "lobby", Lines: []protocol.ChatReportLine{{Text: "room", Room: "lobby", At: time.Now().UTC()}, {Text: "private", At: time.Now().UTC()}}}
+	if err := alice.Report(r); err != nil {
+		t.Fatal(err)
+	}
+	want := func(ch chan protocol.ChatReport) {
+		t.Helper()
+		select {
+		case got := <-ch:
+			if got.Reporter != "Alice" || got.ReporterNode != alice.NodeID() || got.Node != bob.NodeID() || !slices.Equal(got.Lines, r.Lines) {
+				t.Fatalf("wrong report %+v", got)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("missing report")
+		}
+	}
+	want(a)
+	want(b)
+	if err := alice.Report(r); err == nil || !strings.Contains(err.Error(), "429") {
+		t.Fatalf("limit: %v", err)
+	}
+	want(a)
+	if err := alice.Post("lobby", "barrier"); err != nil {
+		t.Fatal(err)
+	}
+	from := chat.ChatUser{Handle: "Alice", BBS: "Alice", Node: alice.NodeID()}
+	wantLine(t, bob, from, "barrier")
+	wantLine(t, gina, from, "barrier")
+	if len(g) != 0 || len(b) != 0 || len(a) != 0 {
+		t.Fatal("duplicate or third-board notice")
 	}
 }

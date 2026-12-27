@@ -2206,6 +2206,7 @@ func main() {
 			// Activity alerts from other boards go to the callers here who
 			// asked for them, as live toasts.
 			svc.SetCentralAlertSink(func(a protocol.CentralAlert) { menuExecutor.DeliverCentralAlert(a, userMgr) })
+			svc.OnChatReport = func(report protocol.ChatReport) error { return menuExecutor.DeliverChatReport(report, userMgr) }
 			v3netService = svc
 
 			// Auto-create message areas for V3Net subscriptions if missing.

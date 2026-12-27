@@ -12,6 +12,14 @@ import (
 )
 
 const chatSchema = `
+CREATE TABLE IF NOT EXISTS chat_reports (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, network TEXT NOT NULL,
+ source TEXT NOT NULL, reporter TEXT NOT NULL, target TEXT NOT NULL,
+ handle TEXT NOT NULL, created INTEGER NOT NULL, payload TEXT NOT NULL,
+ closed INTEGER, closed_by TEXT, note TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_chat_reports_limits ON chat_reports(network,source,created);
+
 CREATE TABLE IF NOT EXISTS chat_sanctions (
  network TEXT NOT NULL, action TEXT NOT NULL, node TEXT NOT NULL,
  handle TEXT NOT NULL, room TEXT NOT NULL, expires INTEGER, payload TEXT NOT NULL,
@@ -204,6 +212,9 @@ func (chs *ChatHistoryStore) RoomHistory(network, room string, limit int) ([]pro
 
 // prune deletes messages older than retentionDays from both chat history tables.
 func (chs *ChatHistoryStore) prune() error {
+	if _, err := chs.db.Exec("DELETE FROM chat_reports WHERE created<=?", time.Now().Add(-reportRetention).Unix()); err != nil {
+		return err
+	}
 	if _, err := chs.db.Exec("DELETE FROM chat_sanctions WHERE expires<?", time.Now().Unix()); err != nil {
 		return err
 	}

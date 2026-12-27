@@ -17,7 +17,7 @@ const maxCentralListingBytes = 16 * 1024
 
 // hubFeatures names the optional features this hub serves on every
 // network, for NetworkInfo.Features.
-var hubFeatures = []string{protocol.FeatureCentralDirectory, protocol.FeatureCentralPresence, protocol.FeatureCentralLastCallers, protocol.FeatureCentralChat, protocol.FeatureCentralAlerts, protocol.FeatureCentralRoster, protocol.FeatureCentralModeration}
+var hubFeatures = []string{protocol.FeatureCentralDirectory, protocol.FeatureCentralPresence, protocol.FeatureCentralLastCallers, protocol.FeatureCentralChat, protocol.FeatureCentralAlerts, protocol.FeatureCentralRoster, protocol.FeatureCentralModeration, protocol.FeatureChatReports}
 
 // handlePutCentralListing: PUT /v3net/v1/{network}/central/listing (auth
 // required). The body is the node's signed listing. It is accepted when it

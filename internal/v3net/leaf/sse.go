@@ -170,7 +170,12 @@ func (l *Leaf) connectSSE(ctx context.Context, reconnect bool) error {
 				l.dispatchRosterEvent(ctx, ev)
 				l.dispatchMessageEvent(ev)
 				l.chatSessions.dispatch(ev)
-				l.onEvent(ev)
+				// Reports contain private evidence and bypass general event observers.
+				if ev.Type == protocol.EventChatReport {
+					l.dispatchChatReport(ev)
+				} else {
+					l.onEvent(ev)
+				}
 				l.dispatchNALEvent(ctx, ev)
 			}
 			eventType, id, sig, data = "", "", "", nil

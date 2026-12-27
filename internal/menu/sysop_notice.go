@@ -91,7 +91,8 @@ func saveSysopNotices(path string, m map[int][]sysopNotice) error {
 	if err != nil {
 		return err
 	}
-	return atomicfile.WriteFile(path, data, 0o644)
+	// Notices can contain private messages attached to chat reports.
+	return atomicfile.WriteFile(path, data, 0o600)
 }
 
 // enqueueSysopNotice appends a notice to one user's queue, stamping CreatedAt
