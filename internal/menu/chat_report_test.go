@@ -219,9 +219,12 @@ func TestChatReportFailedStaffSaveNeverPages(t *testing.T) {
 func TestChatReportKeepsNodeReferencesInReason(t *testing.T) {
 	const home = "0123456789abcdef"
 	users := []chat.ChatUser{{Handle: "Bob", Node: home}}
-	r, err := new(chatScrollback).report("Bob@"+home+" threatened Eve@fedcba9876543210", users, home, "Alice", "lobby")
-	if err != nil || r.Node != home || r.Handle != "Bob" || r.Reason != "threatened Eve@fedcba9876543210" {
-		t.Fatalf("report %+v: %v", r, err)
+	for _, target := range []string{"Bob", "Bob@" + home} {
+		const reason = "see Eve@fedcba9876543210"
+		r, err := new(chatScrollback).report(target+" "+reason, users, home, "Alice", "lobby")
+		if err != nil || r.Node != home || r.Handle != "Bob" || r.Reason != reason {
+			t.Fatalf("%s: report %+v: %v", target, r, err)
+		}
 	}
 }
 

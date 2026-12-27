@@ -84,12 +84,16 @@ func (b *chatScrollback) reportTarget(arg string, users []chat.ChatUser, home st
 		found, reason = chatFindWho(arg, recent, home)
 	}
 	// Preserve a displayed name even if the BBS name looks like a node
-	// ID. A bare handle ending before the @ is only a prefix match.
+	// ID. A node reference in the reason only extends a bare match
+	// when the longer handle belongs to a known sender on that node.
 	handle, tail, hasAt := strings.Cut(arg, "@")
-	if hasAt && (len(found) == 0 || len(arg)-len(reason) <= len(handle)) {
+	if hasAt && !strings.Contains(strings.TrimSuffix(arg, reason), "@") {
 		node, rest, _ := strings.Cut(tail, " ")
 		if _, err := hex.DecodeString(node); len(node) == 16 && err == nil {
-			return chat.ChatUser{Handle: strings.TrimSpace(handle), Node: strings.ToLower(node)}, strings.TrimSpace(rest), nil
+			target := chat.ChatUser{Handle: strings.TrimSpace(handle), Node: strings.ToLower(node)}
+			if len(found) == 0 || b.knownReportTarget(target, users) {
+				return target, strings.TrimSpace(rest), nil
+			}
 		}
 	}
 	switch len(found) {
@@ -100,6 +104,11 @@ func (b *chatScrollback) reportTarget(arg string, users []chat.ChatUser, home st
 	default:
 		return chat.ChatUser{}, "", chatAmbiguous(found, home)
 	}
+}
+
+func (b *chatScrollback) knownReportTarget(target chat.ChatUser, users []chat.ChatUser) bool {
+	matches := func(u chat.ChatUser) bool { return u.Node == target.Node && strings.EqualFold(u.Handle, target.Handle) }
+	return slices.ContainsFunc(users, matches) || slices.ContainsFunc(b.evidence, func(item chatEvidence) bool { return matches(item.from) })
 }
 
 func reportText(s string) string { return ansi.EscapePipes(ansi.OneLine(s)) }
