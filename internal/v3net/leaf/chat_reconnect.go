@@ -53,7 +53,7 @@ func (r *chatSessionRegistry) skipRejoinEcho(ev protocol.Event) bool {
 		return false
 	}
 	var p protocol.ChatJoinPayload
-	if json.Unmarshal(ev.Data, &p) != nil || p.Node != r.nodeID {
+	if json.Unmarshal(ev.Data, &p) != nil || p.Node != r.nodeID || p.ModerationSeq != 0 {
 		return false
 	}
 	key := chatMembership{p.Room, p.Handle}
@@ -180,6 +180,7 @@ func (l *Leaf) recoverChat(ctx context.Context) error {
 		seq, restoredMember := restored[chatMembership{s.currentRoom, s.handle}]
 		if joined, ok := snapshots[s.currentRoom]; ok && !s.closed && restoredMember {
 			s.joinedSeq = seq
+			s.membersSeq = joined.ModerationSeq
 			s.currentUsers = s.leaf.chatAdmitsMembers(local[s.currentRoom], membersOf(joined))
 			s.currentTopic = roomTopic(joined.Rooms, s.currentRoom)
 			s.recovering = false

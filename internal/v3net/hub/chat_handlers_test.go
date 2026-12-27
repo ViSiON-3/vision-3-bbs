@@ -117,7 +117,7 @@ func TestChatJoin_NormalizesRoomAndBroadcasts(t *testing.T) {
 		t.Fatalf("decode join event: %v", err)
 	}
 	// Node lets the joining leaf recognise the echo of its own join.
-	want := protocol.ChatJoinPayload{Room: "dev-talk", Handle: "alice", BBS: "Test BBS", Node: leafKS.NodeID()}
+	want := protocol.ChatJoinPayload{ModerationSeq: 1, Room: "dev-talk", Handle: "alice", BBS: "Test BBS", Node: leafKS.NodeID()}
 	if payload != want {
 		t.Errorf("join event = %+v, want %+v", payload, want)
 	}
@@ -153,7 +153,7 @@ func TestChatLeave(t *testing.T) {
 	if err := json.Unmarshal(waitEvent(t, ch, protocol.EventChatLeave).Data, &payload); err != nil {
 		t.Fatalf("decode leave event: %v", err)
 	}
-	want := protocol.ChatLeavePayload{Room: "lobby", Handle: "alice", BBS: "Test BBS", Node: leafKS.NodeID()}
+	want := protocol.ChatLeavePayload{ModerationSeq: 2, Room: "lobby", Handle: "alice", BBS: "Test BBS", Node: leafKS.NodeID()}
 	if payload != want {
 		t.Errorf("leave event = %+v, want %+v", payload, want)
 	}

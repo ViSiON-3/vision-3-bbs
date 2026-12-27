@@ -249,7 +249,8 @@ type ChatSession struct {
 	handle       string
 	origin       string // sent with posts to recognise their echo; see ownPost
 	currentRoom  string
-	joinedSeq    uint64 // Latest hub moderation included in the join reply.
+	joinedSeq    uint64 // This handle’s accepted join.
+	membersSeq   uint64 // The room snapshot may include later joins during recovery.
 	currentUsers []chat.ChatUser
 	currentTopic string
 	recovering   bool
@@ -310,11 +311,15 @@ func (s *ChatSession) deliver(ev protocol.Event) {
 		// matched on node as well as handle: users on other BBSes can share
 		// a handle, and the hub lists each of them.
 		ownEcho := p.Handle == s.handle && p.Node != "" && p.Node == s.leaf.chatSessions.nodeID
-		if !ownEcho {
-			s.mu.Lock()
-			s.currentUsers = append(s.currentUsers, chat.ChatUser{Handle: p.Handle, Node: p.Node, BBS: p.BBS})
+		s.mu.Lock()
+		if p.ModerationSeq != 0 && p.ModerationSeq <= s.membersSeq {
 			s.mu.Unlock()
+			return
 		}
+		if !ownEcho && !slices.ContainsFunc(s.currentUsers, func(u chat.ChatUser) bool { return p.Node != "" && u.Node == p.Node && u.Handle == p.Handle }) {
+			s.currentUsers = append(s.currentUsers, chat.ChatUser{Handle: p.Handle, Node: p.Node, BBS: p.BBS})
+		}
+		s.mu.Unlock()
 		// A caller on the sysop's block list is counted, since they are in
 		// the room, but not announced: the event is silent.
 		ce = chat.ChatEvent{Type: chat.TypeJoin, Join: &chat.ChatJoin{Room: p.Room, Handle: p.Handle, BBS: p.BBS, Node: p.Node},
@@ -325,7 +330,7 @@ func (s *ChatSession) deliver(ev protocol.Event) {
 			return // drop malformed event rather than corrupting the user list
 		}
 		s.mu.Lock()
-		if p.ModerationSeq != 0 && p.ModerationSeq <= s.joinedSeq {
+		if p.ModerationSeq != 0 && p.ModerationSeq <= s.membersSeq {
 			s.mu.Unlock()
 			return
 		}
@@ -490,6 +495,7 @@ func (s *ChatSession) Join(room string) ([]chat.RoomInfo, []chat.ChatMessage, er
 	oldRoom := s.currentRoom
 	s.currentRoom = room
 	s.joinedSeq = joinResp.ModerationSeq
+	s.membersSeq = joinResp.ModerationSeq
 	s.currentUsers = users
 	s.currentTopic = roomTopic(joinResp.Rooms, room)
 	s.recovering = false

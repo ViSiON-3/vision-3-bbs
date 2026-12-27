@@ -87,8 +87,8 @@ func (h *Hub) checkSignedChat(sc *protocol.ChatSigned, nodeID, network, kind str
 
 // handleChatJoin: POST /v3net/v1/{network}/chat/rooms/join
 func (h *Hub) handleChatJoin(w http.ResponseWriter, r *http.Request, network string) {
-	h.chatPolicyMu.RLock()
-	defer h.chatPolicyMu.RUnlock()
+	h.chatPolicyMu.Lock()
+	defer h.chatPolicyMu.Unlock()
 	nodeID := r.Header.Get(headerNodeID)
 	bbsName := h.subscriberBBSName(nodeID, network)
 
@@ -140,8 +140,10 @@ func (h *Hub) handleChatJoin(w http.ResponseWriter, r *http.Request, network str
 	// A handle already in the room is not announced again: leaves add one
 	// user-list entry per join event, so a repeat would list it twice.
 	if added {
+		h.chatModerationSeq++
 		broadcastChatEvent(h.broadcaster, network, protocol.EventChatJoin, protocol.ChatJoinPayload{
-			Room: room, Handle: req.Handle, BBS: bbsName, Node: nodeID, Signed: req.Signed,
+			ModerationSeq: h.chatModerationSeq,
+			Room:          room, Handle: req.Handle, BBS: bbsName, Node: nodeID, Signed: req.Signed,
 		})
 	}
 
@@ -159,8 +161,8 @@ func (h *Hub) handleChatJoin(w http.ResponseWriter, r *http.Request, network str
 
 // handleChatLeave: POST /v3net/v1/{network}/chat/rooms/leave
 func (h *Hub) handleChatLeave(w http.ResponseWriter, r *http.Request, network string) {
-	h.chatPolicyMu.RLock()
-	defer h.chatPolicyMu.RUnlock()
+	h.chatPolicyMu.Lock()
+	defer h.chatPolicyMu.Unlock()
 	nodeID := r.Header.Get(headerNodeID)
 	bbsName := h.subscriberBBSName(nodeID, network)
 
@@ -176,8 +178,10 @@ func (h *Hub) handleChatLeave(w http.ResponseWriter, r *http.Request, network st
 	}
 
 	if h.chatRooms.Leave(network, room, nodeID, req.Handle) {
+		h.chatModerationSeq++
 		broadcastChatEvent(h.broadcaster, network, protocol.EventChatLeave, protocol.ChatLeavePayload{
-			Room: room, Handle: req.Handle, BBS: bbsName, Node: nodeID,
+			ModerationSeq: h.chatModerationSeq,
+			Room:          room, Handle: req.Handle, BBS: bbsName, Node: nodeID,
 		})
 	}
 	w.WriteHeader(http.StatusNoContent)
