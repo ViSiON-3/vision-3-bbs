@@ -515,6 +515,8 @@ ViSiON/3 writes these keys:
 
 These optional keys appear in `[terminal]` when detected for native and serial DOS doors. DOS terminal mode omits them because dosemu redraws a text screen. A missing key means the door should use the format's default.
 
+For `TERM_JXL` and `TERM_SNDFILE`, `1` means the terminal confirmed support and `0` means it explicitly reported the feature unavailable. ViSiON/3 omits the key when it received no valid answer. A door can check whether the key exists to distinguish those cases. Features missing from a list of supported capabilities remain omitted.
+
 | Feature | Keys |
 | --- | --- |
 | CTerm revision and DoorWay support | `TERM_CTERM`, `TERM_DOORWAY` |

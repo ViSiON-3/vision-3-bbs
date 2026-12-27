@@ -349,6 +349,8 @@ func generateDoorDropIni(ctx *DoorCtx, dir, filename, tempDir string) error {
 		c := node.Capabilities
 		w.ascii("TERM_CTERM", c.CTerm)
 		w.ascii("TERM_RIP", c.RIP)
+		w.ascii("TERM_JXL", string(c.JXL))
+		w.ascii("TERM_SNDFILE", string(c.Sound))
 		for _, feature := range []struct {
 			key     string
 			enabled bool
@@ -357,7 +359,7 @@ func generateDoorDropIni(ctx *DoorCtx, dir, filename, tempDir string) error {
 			{"TERM_FONTS_LOADABLE", c.Fonts}, {"TERM_BRIGHT_BG", c.BrightBG},
 			{"TERM_PALETTE", c.Palette}, {"TERM_FONT_SELECT", c.FontSelect},
 			{"TERM_PALETTE_EXT", c.PaletteExt}, {"TERM_KEYS_EVDEV", c.Evdev},
-			{"TERM_SIXEL", c.Sixel}, {"TERM_PPM", c.PPM}, {"TERM_JXL", c.JXL}, {"TERM_SNDFILE", c.Sound},
+			{"TERM_SIXEL", c.Sixel}, {"TERM_PPM", c.PPM},
 		} {
 			if feature.enabled {
 				w.num(feature.key, 1)
