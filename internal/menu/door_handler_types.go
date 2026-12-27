@@ -13,16 +13,17 @@ import (
 
 // doorUserInfo holds the user fields needed for dropfile generation.
 type doorUserInfo struct {
-	ID            int
-	CreatedAt     time.Time // When the account was created; zero if unknown
-	Handle        string
-	RealName      string
-	AccessLevel   int
-	TimeLimit     int
-	TimesCalled   int
-	GroupLocation string
-	ScreenWidth   int
-	ScreenHeight  int
+	ID             int
+	CreatedAt      time.Time // When the account was created; zero if unknown
+	Handle         string
+	RealName       string
+	AccessLevel    int
+	TimeLimit      int
+	TimesCalled    int
+	GroupLocation  string
+	ScreenWidth    int
+	ScreenHeight   int
+	MorePromptsOff bool
 }
 
 // DoorCtx holds all context needed to execute a door program.

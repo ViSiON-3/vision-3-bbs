@@ -12,6 +12,7 @@ import (
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/ansi"
 	"github.com/ViSiON-3/vision-3-bbs/internal/config"
+	"github.com/ViSiON-3/vision-3-bbs/internal/session"
 )
 
 func TestDropfileName(t *testing.T) {
@@ -122,6 +123,7 @@ func TestGenerateDoorDropIni(t *testing.T) {
 
 	want := map[string]string{
 		"SYS_NAME":        "Test BBS",
+		"SYS_DATE_FORMAT": "mdy",
 		"SYS_OP":          "Morpheus",
 		"SYS_VENDOR":      "VISION3",
 		"SYS_NODE_NUM":    "2",
@@ -418,5 +420,24 @@ func TestDoorDropIniPathPerOS(t *testing.T) {
 		if got := doorDropIniPathFor(tt.goos, "TEMP_DIR", tt.val); got != tt.want {
 			t.Errorf("doorDropIniPathFor(%s, %q) = %q, want %q", tt.goos, tt.val, got, tt.want)
 		}
+	}
+}
+
+func TestGenerateDoorDropIniRespectsDisabledPausesAndInvisibleLogin(t *testing.T) {
+	ctx := newTestDoorCtx()
+	ctx.NodeNumber = 3
+	ctx.Executor.SessionRegistry = session.NewSessionRegistry()
+	ctx.Executor.SessionRegistry.Register(&session.BbsSession{NodeID: 3, Invisible: true})
+	ctx.User.MorePromptsOff = true
+	ctx.Config.DropfileHidePersonal = true
+	raw, _ := readDoorDropIni(t, ctx, "")
+	if !strings.Contains(raw, "[preferences]\r\nPREF_PAUSE=0\r\nPREF_QUIET=1\r\n") {
+		t.Errorf("missing door preferences in %q", raw)
+	}
+	ctx.NodeNumber = 4
+	ctx.User.MorePromptsOff = false
+	_, keys := readDoorDropIni(t, ctx, "")
+	if keys["PREF_PAUSE"] != "" || keys["PREF_QUIET"] != "" {
+		t.Error("default caller inherited another node's preferences")
 	}
 }

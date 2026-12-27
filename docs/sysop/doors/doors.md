@@ -502,17 +502,22 @@ ViSiON/3 writes these keys:
 | Section | Keys |
 | --- | --- |
 | `[file]` | `FILE_TIME` |
-| `[system]` | `SYS_SOFTWARE`, `SYS_VENDOR` (`VISION3`), `SYS_VERSION`, `SYS_NAME`, `SYS_OP`, `SYS_NODE_NUM`, `SYS_NODE_COUNT`, `SYS_QWKID`, `SYS_LOCATION` |
+| `[system]` | `SYS_SOFTWARE`, `SYS_VENDOR` (`VISION3`), `SYS_VERSION`, `SYS_NAME`, `SYS_OP`, `SYS_NODE_NUM`, `SYS_NODE_COUNT`, `SYS_QWKID`, `SYS_LOCATION`, `SYS_DATE_FORMAT` (`mdy`) |
 | `[comm]` | `COMM_TYPE`, `COMM_CHARSET`, plus `COMM_HANDLE` or `COMM_PORT` where the type needs one |
 | `[user]` | `USER_ALIAS`, `USER_NUMBER`, `USER_KEY`, `USER_ROLE`, `USER_REALNAME`, `USER_LOCATION`, `USER_IP`, `USER_PROTOCOL` |
 | `[terminal]` | `TERM_COLS`, `TERM_ROWS`, `TERM_TYPE` (`ansi`), `TERM_CHARSET`, `TERM_TERMINFO` |
 | `[session]` | `TIME_LEFT` (seconds), `TEMP_DIR`, `LOCAL_DISPLAY` (`0`), `IDLE_LIMIT` (seconds) |
 | `[door]` | `DOOR_CODE`, `DOOR_NAME` (the door's **Code** and **Name**) |
+| `[preferences]` | `PREF_PAUSE`, `PREF_QUIET` |
 | `[x-vision3]` | `X_VISION3_LEVEL` (the user's access level) |
 
 Optional keys with nothing to report are left out: `SYS_QWKID` needs an explicit `qwkID` in `config.json`, `TERM_TERMINFO` is written only when the caller's client sent a terminal type, and `TEMP_DIR` is written only when the file is in a per-node directory (any DOS door, or a native door as described below).
 
-`IDLE_LIMIT` is the [idle timeout](#idle-timeout) in seconds, so a door can warn the user before it runs out; it is left out for CoSysOps and above, who are exempt. One key the spec defines is never written: `SYS_FTN_ADDR` lists the board's FTN addresses with the primary one first, and FTN networks aren't configured with a primary.
+`IDLE_LIMIT` is the [idle timeout](#idle-timeout) in seconds, so a door can warn the user before it runs out; it is left out for CoSysOps and above, who are exempt. ViSiON/3 omits `SYS_FTN_ADDR` because the format requires a primary FTN address and the board has no primary network.
+
+When a caller turns off **More Prompts**, ViSiON/3 writes `PREF_PAUSE=0`. For an invisible login it writes `PREF_QUIET=1` to ask the door to suppress activity announcements. The door decides whether to honor these preferences. With both defaults in effect, ViSiON/3 omits the section.
+
+ViSiON/3 passes on the terminal type without inferring graphics capabilities such as Sixel or JPEG XL from its name.
 
 - **`COMM_TYPE`** is `stdio` for a native door, `socket` with `COMM_HANDLE=3` in [SOCKET](#socket) I/O mode, and `fossil` with `COMM_PORT=1` for a DOS door with a **FOSSIL Driver** or a `dosemu_config` that sets `$_com1 = "virtual"`. A DOS door without one reads and writes the DOS console, which is reported as `stdio`.
 - **`COMM_CHARSET`** is the caller's terminal encoding, `CP437` or `UTF-8`, because the BBS relays a door's bytes untranslated. A DOS door in terminal mode (no **FOSSIL Driver** and no virtual COM1 in its `dosemu_config`) always gets `CP437`, since dosemu2 translates its screen.
