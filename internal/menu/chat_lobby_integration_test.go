@@ -16,8 +16,8 @@ import (
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/leaf"
 )
 
-// Consent and the sysop bar belong to the caller's account. Drive the
-// actual menu and observe membership from another board on the hub.
+// TestChatLobbyAccountWithdrawal checks consent withdrawal and the sysop
+// bar through the menu, observing membership from another board on the hub.
 func TestChatLobbyAccountWithdrawal(t *testing.T) {
 	for _, reason := range []string{"preferences", "bar"} {
 		t.Run(reason, func(t *testing.T) { testLobbyWithdrawal(t, reason) })

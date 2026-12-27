@@ -96,8 +96,26 @@ func wantLine(t *testing.T, s *leaf.ChatSession, who chat.ChatUser, text string)
 
 func TestChatLobbyAcrossBoards(t *testing.T) {
 	h, ts, _, _, coord, _, _ := setupIntegration(t)
-	// Give Beta a separate listener so only its stream is interrupted.
-	link := httptest.NewServer(h.Mux())
+	// Hold Beta's replacement stream until another board sees the offline
+	// line, even if the test takes longer than the reconnect backoff.
+	offline := make(chan struct{})
+	resume, release := context.WithCancel(t.Context())
+	defer release()
+	mux := h.Mux()
+	link := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/events") {
+			select {
+			case <-offline:
+				select {
+				case <-resume.Done():
+				case <-r.Context().Done():
+					return
+				}
+			default:
+			}
+		}
+		mux.ServeHTTP(w, r)
+	}))
 	t.Cleanup(link.Close)
 	a := startChatBoard(t, ts.URL, "Alpha", coord, nil)
 	svc, mm := newReloadFixture(t, "gen.general")
@@ -139,6 +157,7 @@ func TestChatLobbyAcrossBoards(t *testing.T) {
 	}
 	// Alice's second line must clear the hub's one-second posting limit.
 	time.Sleep(time.Second)
+	close(offline)
 	link.CloseClientConnections()
 	left := nextLobbyEvent(t, alice, chat.TypeLeave).Leave
 	if left.Node != bob.NodeID() || left.Handle != "Bob" || left.BBS != "Beta" {
@@ -147,7 +166,9 @@ func TestChatLobbyAcrossBoards(t *testing.T) {
 	if err := alice.Post("lobby", "while away"); err != nil {
 		t.Fatal(err)
 	}
+	aliceCanPost := time.Now().Add(time.Second)
 	wantLine(t, gina, users[0], "while away")
+	release()
 	nextLobbyEvent(t, bob, chat.TypeSystem)
 	history, err := bob.History("lobby", 10)
 	if err != nil || len(history) != 4 || !slices.ContainsFunc(history, func(m chat.ChatMessage) bool { return m.Text == "while away" }) {
@@ -189,6 +210,8 @@ func TestChatLobbyAcrossBoards(t *testing.T) {
 	if _, _, err := b.NewChatSession("Late").Join("lobby"); err == nil {
 		t.Fatal("retired leaf joined")
 	}
+	// The reconnect backoff may already have elapsed while Beta was offline.
+	time.Sleep(time.Until(aliceCanPost))
 	if err := alice.Post("lobby", "after shutdown"); err != nil {
 		t.Fatal(err)
 	}
@@ -210,8 +233,8 @@ func TestChatLobbyAcrossBoards(t *testing.T) {
 	}
 }
 
-// A hub can sign its stream without forwarding the originating board's
-// signature. Use the real SSE writer so transport verification stays active.
+// TestChatLegacyHubAndSignedReplay uses the real SSE writer so the hub can
+// sign the stream even when it omits the originating board's signature.
 func TestChatLegacyHubAndSignedReplay(t *testing.T) {
 	h, ts, _, sender, coord, _, _ := setupIntegration(t)
 	operator := startChatBoard(t, ts.URL, "Coordinator", coord, nil)
@@ -272,14 +295,17 @@ func TestChatLegacyHubAndSignedReplay(t *testing.T) {
 	emit("unsigned", nil)
 	line := sign("original")
 	emit("original", line)
+	wantLine(t, s, who, "original")
+	// Replay the same board signature under a fresh stream signature.
+	proxy.CloseClientConnections()
+	nextLobbyEvent(t, s, chat.TypeSystem)
 	emit("original", line)
 	emit("new", sign("new"))
-	wantLine(t, s, who, "original")
 	wantLine(t, s, who, "new")
 }
 
-// Older leaves authenticate the HTTP request but omit the signed chat
-// action and the posting handle. The hub still knows the joined handle.
+// TestChatLegacyLeafWithAndWithoutRoster exercises older leaves that
+// authenticate the HTTP request but omit the signed action and handle.
 func TestChatLegacyLeafWithAndWithoutRoster(t *testing.T) {
 	_, ts, _, old, coord, _, _ := setupIntegration(t)
 	operator := startChatBoard(t, ts.URL, "Coordinator", coord, nil)
