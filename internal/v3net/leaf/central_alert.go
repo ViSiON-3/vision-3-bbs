@@ -90,6 +90,8 @@ func (l *Leaf) AlertsEnabled(kind string) bool {
 
 // AlertStatus is what a leaf knows about activity alerts.
 type AlertStatus struct {
+	// PostSetup describes a missing prerequisite for shared-area post tests.
+	PostSetup string
 	// Enabled is the sysop's switches by kind, as AlertsEnabled reads
 	// them; Supported whether the hub relays alerts.
 	Enabled   map[string]bool
@@ -105,6 +107,13 @@ func (l *Leaf) AlertStatus() AlertStatus {
 	st := AlertStatus{Enabled: map[string]bool{}}
 	for _, k := range protocol.CentralAlertKinds {
 		st.Enabled[k] = l.AlertsEnabled(k)
+	}
+	if st.Enabled[protocol.CentralAlertPost] {
+		if n := l.LastNAL(); n == nil || len(n.Areas) == 0 {
+			st.PostSetup = "Post alerts: check the hub's signed area list (NAL)."
+		} else if len(l.cfg.AreaTags) == 0 {
+			st.PostSetup = "Post alerts: subscribe to a shared message area."
+		}
 	}
 	st.Supported, _ = l.HubSupports(protocol.FeatureCentralAlerts)
 	l.alerts.mu.Lock()

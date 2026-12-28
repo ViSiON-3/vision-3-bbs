@@ -7,7 +7,10 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/protocol"
 )
@@ -63,4 +66,72 @@ func (l *Leaf) dispatchChatReport(ev protocol.Event) {
 	if err := l.cfg.OnChatReport(report); err != nil {
 		slog.Warn("cannot queue incoming chat report", "network", report.Network, "id", report.ID, "error", err)
 	}
+}
+
+// OpenChatReports reads the hub's open queue in ID order. Only the operator
+// and coordinator nodes have access. Callers must check local SysOp access.
+func (l *Leaf) OpenChatReports(ctx context.Context) ([]protocol.ChatReport, error) {
+	resp, err := l.reportRequest(ctx, "", nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var list []protocol.ChatReport
+	if err := json.NewDecoder(resp.Body).Decode(&list); err != nil || list == nil {
+		return nil, errors.New("invalid report list from hub")
+	}
+	var last int64
+	for _, r := range list {
+		if r.Network != l.Network() || r.ID <= last || r.CreatedAt.IsZero() || r.Validate() != nil {
+			return nil, errors.New("invalid report from hub")
+		}
+		last = r.ID
+	}
+	return list, nil
+}
+
+// CloseChatReport records a moderator note against one open report. Closing
+// neither sanctions a caller nor removes notices already queued on boards.
+func (l *Leaf) CloseChatReport(ctx context.Context, id int64, note string) error {
+	note = strings.TrimSpace(note)
+	if id <= 0 || note == "" || utf8.RuneCountInString(note) > 240 || strings.ContainsFunc(note, unicode.IsControl) {
+		return errors.New("expected a report ID and a note of 1-240 printable characters")
+	}
+	body, err := json.Marshal(map[string]string{"note": note})
+	if err != nil {
+		return err
+	}
+	resp, err := l.reportRequest(ctx, fmt.Sprintf("/%d/close", id), body)
+	if err != nil {
+		return err
+	}
+	_ = resp.Body.Close()
+	return nil
+}
+
+func (l *Leaf) reportRequest(ctx context.Context, suffix string, body []byte) (*http.Response, error) {
+	if ok, _ := l.HubSupports(protocol.FeatureChatReports); !ok || !l.ChatEnabled() {
+		return nil, errors.New("chat reports unavailable on this network")
+	}
+	method, want := http.MethodGet, http.StatusOK
+	if body != nil {
+		method, want = http.MethodPost, http.StatusNoContent
+	}
+	resp, err := l.signedDo(ctx, method, "/v3net/v1/"+l.Network()+"/chat/reports"+suffix, body)
+	if err != nil {
+		return nil, errors.New("hub request unconfirmed; refresh the queue")
+	}
+	if resp.StatusCode == want {
+		return resp, nil
+	}
+	_ = resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusForbidden:
+		return nil, errors.New("only the hub operator or coordinator board can manage reports")
+	case http.StatusNotFound:
+		if body != nil {
+			return nil, errors.New("report no longer open; refresh the queue")
+		}
+	}
+	return nil, fmt.Errorf("report request failed (HTTP %d)", resp.StatusCode)
 }

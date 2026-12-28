@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -2295,7 +2296,7 @@ func main() {
 			go v3netService.Start(v3netCtx)
 			go v3netOutbound.Run(v3netCtx)
 			menuExecutor.V3NetStatus = v3netService
-			menuExecutor.V3NetCentral = v3netCentralProvider(v3netService)
+			menuExecutor.V3NetCentral = &centralAdapter{svc: v3netService, watcher: configWatcher}
 			menuExecutor.ChatLeaves = v3netChatProvider(v3netService)
 			// Live subscription apply: re-read v3net.json and rebuild the
 			// leaf set. Used by the area browser after a subscribe or
@@ -2479,13 +2480,23 @@ func main() {
 // status provider; the panel finds it by a type assertion, so check here.
 var _ menu.V3NetRosterProvider = (*v3net.Service)(nil)
 
-// v3netCentralProvider adapts the V3Net service to menu.V3NetCentralProvider.
-func v3netCentralProvider(svc *v3net.Service) menu.V3NetCentralProvider {
-	return &centralAdapter{svc: svc}
+type centralAdapter struct {
+	svc     *v3net.Service
+	watcher *ConfigWatcher
 }
 
-type centralAdapter struct {
-	svc *v3net.Service
+func (a *centralAdapter) ReloadPending() bool {
+	return a.watcher != nil && slices.Contains(a.watcher.PendingReloads(), "v3net.json")
+}
+
+func (a *centralAdapter) ReportInboxes() []menu.ReportInbox {
+	var inboxes []menu.ReportInbox
+	for _, l := range a.svc.Leaves() {
+		if supported, _ := l.HubSupports(protocol.FeatureChatReports); supported && l.ChatEnabled() {
+			inboxes = append(inboxes, l)
+		}
+	}
+	return inboxes
 }
 
 func (a *centralAdapter) CentralNetworks() []menu.CentralNetworkInfo {
@@ -2507,7 +2518,7 @@ func (a *centralAdapter) CentralNetworks() []menu.CentralNetworkInfo {
 			Presence:         centralActivityInfo(n.Presence),
 			LastCallers:      centralActivityInfo(n.LastCallers),
 			Chat:             menu.CentralChatInfo{Enabled: n.Chat.Enabled, Supported: n.Chat.Supported},
-			Alerts:           menu.CentralAlertInfo{Enabled: n.Alerts.Enabled, Supported: n.Alerts.Supported},
+			Alerts:           menu.CentralAlertInfo{PostSetup: n.Alerts.PostSetup, Enabled: n.Alerts.Enabled, Supported: n.Alerts.Supported},
 			Roster: menu.CentralRosterInfo{Supported: n.Roster.Supported, Held: n.Roster.Held, Open: n.Roster.Open,
 				Members: n.Roster.Members, LastError: n.Roster.LastError},
 		})

@@ -117,8 +117,11 @@ subscription with either switch on runs even with no boards selected, so
 a board can take part in Central on a network whose message areas it does
 not carry.
 
-Changes to `leaves` apply to the running BBS without a restart, as any
-subscription change does. Turning **Publish Listing** off, removing the
+A running V3Net service picks up edits to `leaves` at the next idle
+window. While callers are connected, a SysOp can check **/V → S** for
+a queued `v3net.json` reload. Log off too, then check the log for
+`deferred config reload applied` and verify the change from another board.
+Saving the file alone does not withdraw a listing. Turning **Publish Listing** off, removing the
 subscription or moving it to another hub withdraws the listing from the
 hub that holds it as the subscription reloads; turning publication on
 publishes within moments.
@@ -587,8 +590,8 @@ network where you do not want chat. A subscription with only **Lobby
 Chat** on runs with no message areas, as one with **Central** or
 **Publish Listing** on does.
 
-Turning the switch off, or removing the subscription, ends the network
-chat sessions on this board at once: each caller sees why (`Network chat
+When the reload takes effect, turning off the switch or removing the
+subscription ends network chat sessions on this board. Each caller sees why (`Network chat
 is no longer offered on this board.` or `This board left the network`) and
 their next line ends chat rather than being posted. Any other change to
 the subscription restarts its connection, which also ends open chat
@@ -697,6 +700,31 @@ The hub sends a private `chat_report` event only to the target board's
 connected stream. That board queues the same staff notices and pages.
 A same-board report needs only the local copy. If the target board is
 offline, network moderators can still review the hub copy.
+
+#### Reviewing and closing reports
+
+On the hub operator’s or coordinator’s board, sign in as a SysOp and
+choose **/V → R (Reports)**. You can do this without entering a chat room.
+The menu offers networks with Lobby Chat enabled whose hubs advertise
+`central.chat_reports`. Select a network if prompted. The hub checks
+your board on every request, so a SysOp on another board cannot read
+or close reports even if the menu offers the option.
+
+1. Use **N** and **P** to page through open reports, **R** to refresh or
+   **Q** to leave. Type a numeric ID shown on the current page.
+2. Check the network, UTC time, reporter, target and reason. Press Enter
+   for more evidence. Keep lines marked PRIVATE confidential. Do not
+   copy evidence into public issues or the closure note.
+3. After reviewing the evidence, choose **C**, enter a note of 1–240
+   characters and confirm with **Y**. Enter at the note or confirmation
+   prompt cancels. Closing removes the report from the open list. It
+   applies no sanction and does not delete queued staff notices.
+4. If a request is unconfirmed or another moderator closed the report,
+   reopen the list to check its state before retrying.
+
+The built-in review screen requires a moderator board with this feature.
+Boards running v0.9.9 or v0.9.10 can still submit reports. Their hubs
+already provide the following API.
 
 All routes below use signed requests under `/v3net/v1/{network}`.
 
@@ -823,6 +851,15 @@ List** in the editor:
 | **Alert Logoffs** | `logoffs` | N | Logoff alerts on this network. Needs **Central**. |
 | **Alert Chat** | `chat` | N | Chat join alerts on this network. Needs **Central** and **Lobby Chat**. |
 | **Alert Posts** | `posts` | N | Post alerts for this network's message areas. Needs **Central**. |
+
+For **Alert Posts**, check **/V → S** as a SysOp. If the board has no
+accepted network area list (NAL) or the list is empty, check that the hub
+has published a signed list with at least one area. A chat-only network
+can operate without areas. For a new hub, use the [network setup
+wizard](v3net/configuration.md) to create the first area. If no area
+is subscribed, select the same area on both boards under **V3Net →
+Area Subscriptions**. Check the receiving caller’s read access and
+alert preferences before testing a post.
 
 A switch covers both directions on its network: on, this board announces
 its sharing callers' actions of that kind and shows the other boards'

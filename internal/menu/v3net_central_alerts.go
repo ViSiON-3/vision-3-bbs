@@ -38,6 +38,7 @@ const centralAlertPageTTL = 60 * time.Second
 
 // CentralAlertInfo is activity alerts' state on a network.
 type CentralAlertInfo struct {
+	PostSetup string
 	// Enabled is the sysop's switch for each kind (protocol.CentralAlert*);
 	// Supported whether the hub relays alerts.
 	Enabled   map[string]bool
