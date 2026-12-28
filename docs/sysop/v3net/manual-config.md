@@ -14,8 +14,9 @@ than repeating the key tables.
 > **Experimental — Development Only.** V3Net is under active development and
 > is not yet ready for production use.
 
-> **Note:** The running BBS picks up changes to `leaves` on its own; the
-> top-level switch, `hub` block and file paths take effect at the next restart.
+> **Note:** The running service applies edits to `leaves` when no callers
+> are connected. SysOps can see a queued reload under **/V → S**.
+> The top-level switch, `hub` block and file paths take effect at the next restart.
 > Run `vision3 doctor` after a hand edit: it reports a file that will not
 > parse, unknown hub URLs, bad poll intervals and board tags that match no
 > local area. See [vision3 doctor](configuration/configuration.md#doctor).

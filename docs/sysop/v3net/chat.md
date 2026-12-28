@@ -184,6 +184,11 @@ list for callers on other boards.
 
 ### Network Moderation
 
+To [review and close chat reports](v3net/central.md#reviewing-and-closing-reports),
+use **/V → R** on the operator or coordinator board. Review happens
+outside the chat room. Closing a report and applying a sanction are
+separate decisions.
+
 Use these commands in network chat as the hub operator or coordinator.
 The [moderation rules](v3net/central.md#moderation) explain which boards
 can act. A plain `/mute Bob` still hides Bob only on your screen. To mute

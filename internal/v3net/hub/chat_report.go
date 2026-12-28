@@ -72,7 +72,26 @@ func (h *Hub) handleChatReports(w http.ResponseWriter, r *http.Request, network,
 	}
 	cutoff := time.Now().Add(-reportRetention).Unix()
 	if r.Method == http.MethodGet {
-		rows, err := h.db.Query("SELECT id,payload FROM chat_reports WHERE network=? AND closed IS NULL AND created>? ORDER BY id", network, cutoff)
+		// Requests without pagination retain the original API for older clients.
+		var after int64
+		limit := -1
+		q := r.URL.Query()
+		if q.Has("limit") || q.Has("after") {
+			var err error
+			limit, err = strconv.Atoi(q.Get("limit"))
+			if err != nil || limit < 1 || limit > 100 {
+				jsonError(w, "limit must be 1-100", 400)
+				return
+			}
+			if q.Has("after") {
+				after, err = strconv.ParseInt(q.Get("after"), 10, 64)
+				if err != nil || after < 0 {
+					jsonError(w, "invalid report cursor", 400)
+					return
+				}
+			}
+		}
+		rows, err := h.db.Query("SELECT id,payload FROM chat_reports WHERE network=? AND closed IS NULL AND created>? AND id>? ORDER BY id LIMIT ?", network, cutoff, after, limit)
 		if err != nil {
 			jsonError(w, "cannot read reports", 500)
 			return

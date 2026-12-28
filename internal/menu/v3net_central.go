@@ -238,7 +238,10 @@ func runV3NetCentral(c *cmdCtx, args string) (*user.User, string, error) {
 	status := ""
 	for {
 		enabled, available := centralNetworks(e.V3NetCentral)
-		if len(enabled) == 0 {
+		staff := centralStaffFor(c)
+		reports := staff != nil && len(staff.ReportInboxes()) > 0
+		pending := staff != nil && staff.ReloadPending()
+		if len(enabled) == 0 && !reports && !pending {
 			terminalio.WriteProcessedBytes(terminal, []byte(centralHeader("Menu", termWidth)), outputMode)
 			terminalio.WriteProcessedBytes(terminal, ansi.ReplacePipeCodes([]byte("|08  V3Net Central is not enabled on this system.|07\r\n")), outputMode)
 			return v3netPause(e, s, terminal, outputMode, termWidth, termHeight)
@@ -246,11 +249,16 @@ func runV3NetCentral(c *cmdCtx, args string) (*user.User, string, error) {
 
 		var buf strings.Builder
 		buf.WriteString(centralHeader("Menu |08(Preview)|12", termWidth))
+		if pending {
+			buf.Write(ansi.ReplacePipeCodes([]byte("|14  V3Net changes queued until all callers disconnect.|07\r\n")))
+		}
 		names := make([]string, 0, len(enabled))
 		for _, n := range enabled {
 			names = append(names, n.Network)
 		}
-		buf.Write(ansi.ReplacePipeCodes([]byte(fmt.Sprintf("|08  Networks: |07%s|07\r\n\r\n", v3netClip(strings.Join(names, ", "), termWidth-14)))))
+		if len(names) > 0 {
+			buf.Write(ansi.ReplacePipeCodes([]byte(fmt.Sprintf("|08  Networks: |07%s|07\r\n\r\n", v3netClip(strings.Join(names, ", "), termWidth-14)))))
+		}
 		if len(available) > 0 {
 			buf.Write(ansi.ReplacePipeCodes([]byte("|03  [|15B|03]oards            |08find participating boards and how to call them|07\r\n")))
 		}
@@ -263,6 +271,9 @@ func runV3NetCentral(c *cmdCtx, args string) (*user.User, string, error) {
 			buf.Write(ansi.ReplacePipeCodes([]byte("|03  [|15L|03]ast Callers      |08recent calls to other boards, shared by choice|07\r\n")))
 		}
 		chatOK := centralChatAvailable(e.V3NetCentral)
+		if reports {
+			buf.Write(ansi.ReplacePipeCodes([]byte("|03  [|15R|03]eports           |08review and close network chat reports|07\r\n")))
+		}
 		if chatOK {
 			buf.Write(ansi.ReplacePipeCodes([]byte("|03  [|15C|03]hat              |08talk with callers on other boards, if you choose|07\r\n")))
 		}
@@ -293,6 +304,16 @@ func runV3NetCentral(c *cmdCtx, args string) (*user.User, string, error) {
 		switch strings.ToUpper(line) {
 		case "", "Q":
 			return nil, "", nil
+		case "R":
+			if reports {
+				status, err = reviewReports(c)
+				if errors.Is(err, io.EOF) {
+					return nil, "LOGOFF", err
+				}
+				if err != nil {
+					return nil, "", err
+				}
+			}
 		case "B":
 			if len(available) == 0 {
 				status = "|04Boards are not available on any network right now.|07"
@@ -367,6 +388,10 @@ func runV3NetCentralStatus(c *cmdCtx, args string) (*user.User, string, error) {
 	now := time.Now()
 	buf.Write(ansi.ReplacePipeCodes([]byte("|03  NETWORK       CENTRAL  DIRECTORY     STREAM     LISTING      BOARDS|07\r\n")))
 	var errs []string
+	staff := centralStaffFor(c)
+	if staff != nil && staff.ReloadPending() {
+		errs = append(errs, "v3net.json queued until all callers disconnect.")
+	}
 	for _, n := range nets {
 		central := "|08off|07"
 		if n.Enabled {
@@ -418,6 +443,9 @@ func runV3NetCentralStatus(c *cmdCtx, args string) (*user.User, string, error) {
 		buf.Write(ansi.ReplacePipeCodes([]byte("\r\n|03  NETWORK       CHAT                      ROSTER|07\r\n")))
 		for _, n := range nets {
 			buf.Write(ansi.ReplacePipeCodes([]byte(fmt.Sprintf("  |11%s|07 %s %s\r\n", v3netCell(n.Network, 13), padPipes(centralChatState(n), 25), centralRosterState(n)))))
+			if staff != nil && n.Alerts.PostSetup != "" {
+				errs = append(errs, n.Network+": "+n.Alerts.PostSetup)
+			}
 			if n.Roster.LastError != "" {
 				errs = append(errs, n.Network+": roster: "+n.Roster.LastError)
 			}
