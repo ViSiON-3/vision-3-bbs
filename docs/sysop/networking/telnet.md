@@ -74,8 +74,9 @@ terminal can draw.
    from the size the client advertises. That measurement wins over the size the
    client announced with NAWS (Negotiate About Window Size), even when the NAWS
    figure arrives later. If neither answers, the session runs at 80×25. A
-   measured 80×43 window keeps all 43 rows. If the saved size differs, the
-   caller can use the detected size for this call or save it as the default.
+   measured 80×43 window keeps all 43 rows. The standard Telnet login
+   saves the detected height automatically, replacing any previous height
+   without prompting the caller.
 4. **Login.** Telnet has no protocol-level login, so the caller lands on the
    pre-login matrix and then the `LOGIN` screen, unlike an SSH caller who
    authenticates on the way in.
