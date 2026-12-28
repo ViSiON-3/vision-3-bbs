@@ -99,6 +99,23 @@ func TestWriteSmallPacketsKeepsLineEndsWhole(t *testing.T) {
 	}
 }
 
+// The same for a run of returns that fills a packet before its newline.
+func TestWriteSmallPacketsKeepsLastReturnWithNewline(t *testing.T) {
+	for _, returns := range []int{maxPacket - 1, maxPacket, maxPacket + 1, maxPacket * 2} {
+		var l packetLog
+		data := append(bytes.Repeat([]byte("\r"), returns), "\nrest"...)
+		if _, err := writeSmallPackets(data, l.write); err != nil {
+			t.Fatal(err)
+		}
+		checkPackets(t, l.packets, data)
+		for i, p := range l.packets {
+			if p[0] == '\n' {
+				t.Errorf("%d returns: packet %d starts with the newline", returns, i)
+			}
+		}
+	}
+}
+
 func TestWriteSmallPacketsStopsAtError(t *testing.T) {
 	l := packetLog{failAt: 3}
 	n, err := writeSmallPackets(bytes.Repeat([]byte("x"), maxPacket*5), l.write)

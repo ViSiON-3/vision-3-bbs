@@ -24,8 +24,8 @@ func writeSmallPackets(p []byte, send func([]byte) (int, error)) (int, error) {
 		size := len(p)
 		if size > maxPacket {
 			size = len(bytes.TrimRight(p[:maxPacket], "\r"))
-			if size == 0 { // nothing but carriage returns
-				size = maxPacket
+			if size == 0 { // nothing but carriage returns: leave one for what follows
+				size = maxPacket - 1
 			}
 		}
 		n, err := send(p[:size])
