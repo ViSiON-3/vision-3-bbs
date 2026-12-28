@@ -98,3 +98,16 @@ func TestReportsNextPageDoesNotSkipLookaheadOrCloseWrongID(t *testing.T) {
 		t.Fatalf("cursors %v closed %d", f.cursors, f.closed)
 	}
 }
+
+func TestPendingReloadVisibleBeforeFirstCentralSubscriptionIsEnabled(t *testing.T) {
+	fake := &reviewFake{}
+	fake.nets = []CentralNetworkInfo{{Network: "pilot"}}
+	out := runCentralScreen(t, fake, "s\r\rq\r", func(c *cmdCtx, args string) (*user.User, string, error) {
+		c.e.serverCfg.Store(&config.ServerConfig{SysOpLevel: 240})
+		c.currentUser.AccessLevel = 240
+		return runV3NetCentral(c, args)
+	}, "")
+	if !strings.Contains(out, "queued until all callers disconnect") {
+		t.Fatalf("pending reload hidden: %q", out)
+	}
+}

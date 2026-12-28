@@ -240,7 +240,8 @@ func runV3NetCentral(c *cmdCtx, args string) (*user.User, string, error) {
 		enabled, available := centralNetworks(e.V3NetCentral)
 		staff := centralStaffFor(c)
 		reports := staff != nil && len(staff.ReportInboxes()) > 0
-		if len(enabled) == 0 && !reports {
+		pending := staff != nil && staff.ReloadPending()
+		if len(enabled) == 0 && !reports && !pending {
 			terminalio.WriteProcessedBytes(terminal, []byte(centralHeader("Menu", termWidth)), outputMode)
 			terminalio.WriteProcessedBytes(terminal, ansi.ReplacePipeCodes([]byte("|08  V3Net Central is not enabled on this system.|07\r\n")), outputMode)
 			return v3netPause(e, s, terminal, outputMode, termWidth, termHeight)
@@ -248,11 +249,16 @@ func runV3NetCentral(c *cmdCtx, args string) (*user.User, string, error) {
 
 		var buf strings.Builder
 		buf.WriteString(centralHeader("Menu |08(Preview)|12", termWidth))
+		if pending {
+			buf.Write(ansi.ReplacePipeCodes([]byte("|14  V3Net changes queued until all callers disconnect.|07\r\n")))
+		}
 		names := make([]string, 0, len(enabled))
 		for _, n := range enabled {
 			names = append(names, n.Network)
 		}
-		buf.Write(ansi.ReplacePipeCodes([]byte(fmt.Sprintf("|08  Networks: |07%s|07\r\n\r\n", v3netClip(strings.Join(names, ", "), termWidth-14)))))
+		if len(names) > 0 {
+			buf.Write(ansi.ReplacePipeCodes([]byte(fmt.Sprintf("|08  Networks: |07%s|07\r\n\r\n", v3netClip(strings.Join(names, ", "), termWidth-14)))))
+		}
 		if len(available) > 0 {
 			buf.Write(ansi.ReplacePipeCodes([]byte("|03  [|15B|03]oards            |08find participating boards and how to call them|07\r\n")))
 		}
