@@ -30,16 +30,21 @@ directory and copy the binary into your board's `bin/` directory.
 
 For an upstream Unix build, use the public
 [Synchronet source](https://github.com/SynchronetBBS/sbbs/tree/ec922cc6528fb987592ffb5c719b75c2e91c9350/src/sbbs3).
-With Git, GNU Make, CMake and a C toolchain installed, fetch the revision
-used by ViSiON/3 v0.9.9 and build the `sexyz` target.
+With Git, GNU Make, pkg-config and a C toolchain installed, fetch the revision
+used by ViSiON/3 v0.9.9 and use the standalone makefile. The resulting
+binary is `out/sexyz` under the source directory.
 
 ```bash
 git init sbbs
 cd sbbs
 git fetch --depth 1 https://github.com/SynchronetBBS/sbbs.git ec922cc6528fb987592ffb5c719b75c2e91c9350
 git switch --detach FETCH_HEAD
-make -C src/sbbs3 RELEASE=1 sexyz
-find src/sbbs3 -type f -name sexyz
+make -C src/sbbs3 gitinfo
+mkdir out
+cd out
+make -f ../src/sbbs3/sexyz_release/GNUmakefile \
+  VPATH=../src/sbbs3:../src/xpdev:../src/hash \
+  CC="cc -I../src/sbbs3 -I../src/xpdev -I../src/hash -I../src/smblib"
 ```
 
 For Windows, use the ViSiON/3 bundle. Its helper includes a patch for
