@@ -194,8 +194,8 @@ Pre-built releases are available for all major platforms. Linux x86_64 is the pr
 | Platform | Architecture | Status     | Notes                               |
 | -------- | ------------ | ---------- | ----------------------------------- |
 | Linux    | x86_64       | ✅ Tested   | Primary development platform        |
-| Linux    | ARM64        | ✅ Released | Includes Raspberry Pi 4/5 (64-bit)  |
-| Linux    | ARMv7        | ✅ Released | Raspberry Pi 3 and earlier          |
+| Linux    | ARM64        | ✅ Released | 64-bit ARM Linux (AArch64, ARMv8-A and ARMv9-A) |
+| Linux    | ARMv7        | ✅ Released | 32-bit ARM Linux (ARMv7 hard-float, armhf) |
 | macOS    | Universal    | ✅ Released | Intel + Apple Silicon (M1/M2/M3/M4) |
 | Windows  | x86_64       | ✅ Released |                                     |
 
@@ -293,7 +293,8 @@ cd vision3 &&
 ./setup.sh
 ```
 
-For Linux on ARM, use the `linux-arm64` or `linux-armv7` archive.
+For Linux on ARM, use `linux-arm64` for a 64-bit OS or `linux-armv7` for a
+32-bit ARMv7 hard-float OS, even on a 64-bit Raspberry Pi.
 
 **macOS (Intel and Apple Silicon)**
 
