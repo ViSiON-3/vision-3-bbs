@@ -25,7 +25,7 @@ func (e *MenuExecutor) displaySponsorHeader(terminal *term.Terminal, menuRec *Me
 	}
 	if err := e.displayFile(terminal, "SPONSORM.ANS", outputMode, termWidth, termHeight); err != nil {
 		if errors.Is(err, io.EOF) {
-			return io.EOF
+			return err
 		}
 		slog.Warn("failed to display SPONSORM.ANS", "node", nodeNumber, "error", err)
 	}

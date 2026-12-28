@@ -236,6 +236,10 @@ func (e *MenuExecutor) displayFileIfPresent(terminal *term.Terminal, filename st
 	return e.writeDisplayFile(terminal, filename, filePath, data, outputMode, termWidth, termHeight, false)
 }
 
+// A display hangup leaves the transport open until session cleanup. Dispatch
+// must skip the usual logoff message after the last screen.
+var errDisplayHangup = fmt.Errorf("display hangup: %w", io.EOF)
+
 // cutHangup runs on trusted art before substitutions so a caller's rumor
 // cannot end another caller's session.
 func cutHangup(data []byte) ([]byte, bool) {
@@ -246,12 +250,13 @@ func cutHangup(data []byte) ([]byte, bool) {
 // writeDisplayFile writes the loaded contents of filename (at filePath) for
 // displayFile and displayFileIfPresent, expanding AT and pipe codes.
 func (e *MenuExecutor) writeDisplayFile(terminal *term.Terminal, filename, filePath string, data []byte, outputMode ansi.OutputMode, termWidth, termHeight int, clearFirst bool) error {
-	data, hangup := cutHangup(data)
+	// Decide the encoding from the whole file, even when the prefix alone is valid UTF-8.
+	data, hangup := cutHangup(ansi.ArtForOutput(data, outputMode))
 	if err := e.writeDisplayArt(terminal, filename, filePath, data, outputMode, termWidth, termHeight, clearFirst); err != nil {
 		return err
 	}
 	if hangup {
-		return io.EOF
+		return errDisplayHangup
 	}
 	return nil
 }
@@ -263,13 +268,10 @@ func (e *MenuExecutor) displayStringFile(terminal *term.Terminal, filename strin
 	if err != nil {
 		return err
 	}
-	return e.writeDisplayArt(terminal, filename, path, data, outputMode, width, height, false)
+	return e.writeDisplayArt(terminal, filename, path, ansi.ArtForOutput(data, outputMode), outputMode, width, height, false)
 }
 
 func (e *MenuExecutor) writeDisplayArt(terminal *term.Terminal, filename, filePath string, data []byte, outputMode ansi.OutputMode, termWidth, termHeight int, clearFirst bool) error {
-	// Settle the art's encoding before anything is substituted into it, so a
-	// UTF-8 rumor or pipe-code expansion is not mistaken for CP437 later.
-	data = ansi.ArtForOutput(data, outputMode)
 	if clearFirst {
 		data = append([]byte(ansi.ClearScreen()), data...)
 	}

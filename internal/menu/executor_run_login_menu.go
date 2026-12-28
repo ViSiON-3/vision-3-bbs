@@ -56,7 +56,7 @@ func (st *runLoopState) handleLoginMenu(res ansi.ProcessAnsiResult) (act loopAct
 	// Display the processed LOGIN screen, truncated to fit terminal height
 	terminalio.WriteProcessedBytes(terminal, []byte(ansi.ClearScreen()), outputMode) // Clear first
 	displayBytes := ansiProcessResult.DisplayBytes
-	if termHeight > 0 {
+	if termHeight > 0 && !st.hangupAfterScreen {
 		// Truncate ANSI output to terminal height to prevent scrolling
 		// which would shift all Y coordinates
 		lines := bytes.Split(displayBytes, []byte("\n"))
@@ -77,6 +77,9 @@ func (st *runLoopState) handleLoginMenu(res ansi.ProcessAnsiResult) (act loopAct
 	if wErr != nil {
 		slog.Error("failed to write processed LOGIN.ANS bytes to terminal", "error", wErr)
 		return loopReturn, "", fmt.Errorf("failed to display LOGIN.ANS: %w", wErr)
+	}
+	if st.hangupAfterScreen {
+		return loopReturn, "LOGOFF", io.EOF
 	}
 
 	// Handle the interactive login prompt using extracted coordinates and colors

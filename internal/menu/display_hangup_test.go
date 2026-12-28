@@ -31,7 +31,11 @@ func TestDisplayHangupStopsLoginAndMenuBeforeSuffix(t *testing.T) {
 		}
 		ts = newTestSession("")
 		st := runLoopState{e: e, terminal: newTestTerminal(ts), s: ts, currentMenuName: "MAIN", userManager: &user.UserMgr{}, outputMode: mode, termWidth: 80, termHeight: 24}
-		if _, err := st.renderMenuAnsi(); !errors.Is(err, io.EOF) || ts.output() != "Bye" {
+		res, err := st.renderMenuAnsi()
+		if err != nil || ts.output() != "" {
+			t.Fatalf("screen displayed before access checks: %v %q", err, ts.output())
+		}
+		if err := st.displayMenuScreen(res, &MenuRecord{ClrScrBefore: true}); !errors.Is(err, io.EOF) || ts.output() != ansi.ClearScreen()+"Bye" {
 			t.Errorf("menu: %v %q", err, ts.output())
 		}
 	}
@@ -84,5 +88,38 @@ func TestHiddenRegionAndStringIncludeCannotHangUp(t *testing.T) {
 	}
 	if err := e.writeString(st.terminal, st.outputMode, "%MAIN.ANS next"); err != nil || !strings.Contains(ts.output(), art+"next") {
 		t.Fatalf("string include: %v %q", err, ts.output())
+	}
+}
+
+func TestDisplayHangupUsesWholeFileEncoding(t *testing.T) {
+	ts := newTestSession("")
+	e := &MenuExecutor{}
+	err := e.writeDisplayFile(newTestTerminal(ts), "TEST.ANS", "TEST.ANS", []byte("\xdb\xb2@HANGUP@\xb3"), ansi.OutputModeUTF8, 80, 24, false)
+	if !errors.Is(err, io.EOF) || ts.output() != "█▓" {
+		t.Fatalf("prefix: %v %q", err, ts.output())
+	}
+}
+
+func TestDisplayHangupSkipsLogoffMessageThroughDispatch(t *testing.T) {
+	e := &MenuExecutor{MenuSetPath: t.TempDir(), RunRegistry: map[string]RunnableFunc{"EXIT": runImmediateLogoffCommand}}
+	dir := filepath.Join(e.MenuSetPath, "ansi")
+	if err := os.Mkdir(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "GOODBYE.ANS"), []byte("Bye@HANGUP@hidden"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	for _, auto := range []bool{false, true} {
+		ts := newTestSession("")
+		st := runLoopState{e: e, s: ts, terminal: newTestTerminal(ts), currentMenuName: "MAIN", outputMode: ansi.OutputModeUTF8, termWidth: 80, termHeight: 24}
+		var err error
+		if auto {
+			_, _, err = st.runAutoRunCommands([]CommandRecord{{Keys: "~~", Command: "RUN:EXIT"}})
+		} else {
+			_, _, err = st.dispatchMatchedAction("RUN:EXIT", "", "")
+		}
+		if !errors.Is(err, io.EOF) || ts.output() != "Bye" {
+			t.Fatalf("autorun %t: %v %q", auto, err, ts.output())
+		}
 	}
 }

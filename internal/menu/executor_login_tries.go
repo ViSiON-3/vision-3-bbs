@@ -1,6 +1,7 @@
 package menu
 
 import (
+	"errors"
 	"io"
 	"sync"
 	"time"
@@ -41,7 +42,7 @@ func (e *MenuExecutor) loginFailed(s ssh.Session, terminal *term.Terminal, outpu
 	logging.Security("login tries used up, disconnecting",
 		"node", nodeNumber, "ip", remoteIPFromSession(s), "failures", n, "tries", tries, "ip_locked_out", lockedOut)
 	_, _ = terminal.Write([]byte(ansi.ClearScreen())) // best-effort display
-	if err := e.displayFileIfPresent(terminal, niceTryArt, outputMode, termWidth, termHeight); err != nil && err != io.EOF {
+	if err := e.displayFileIfPresent(terminal, niceTryArt, outputMode, termWidth, termHeight); err != nil && !errors.Is(err, io.EOF) {
 		_ = e.writeString(terminal, outputMode, e.Strings().ExecLoginTooManyTries) // best-effort display
 	}
 	uiPause(niceTryPause)
