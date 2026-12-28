@@ -19,13 +19,17 @@ import (
 )
 
 // displaySponsorHeader clears the screen (if configured) and displays the SPONSORM.ANS header.
-func (e *MenuExecutor) displaySponsorHeader(terminal *term.Terminal, menuRec *MenuRecord, outputMode ansi.OutputMode, nodeNumber, termWidth, termHeight int) {
+func (e *MenuExecutor) displaySponsorHeader(terminal *term.Terminal, menuRec *MenuRecord, outputMode ansi.OutputMode, nodeNumber, termWidth, termHeight int) error {
 	if menuRec != nil && menuRec.GetClrScrBefore() {
 		_ = terminalio.WriteProcessedBytes(terminal, []byte(ansi.ClearScreen()), outputMode)
 	}
 	if err := e.displayFile(terminal, "SPONSORM.ANS", outputMode, termWidth, termHeight); err != nil {
+		if errors.Is(err, io.EOF) {
+			return io.EOF
+		}
 		slog.Warn("failed to display SPONSORM.ANS", "node", nodeNumber, "error", err)
 	}
+	return nil
 }
 
 // runSponsorMenu is the handler for RUN:SPONSORMENU.
@@ -86,7 +90,9 @@ func runSponsorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 	}
 
 	// Display the sponsor menu header (clear screen + SPONSORM.ANS).
-	e.displaySponsorHeader(terminal, menuRec, outputMode, nodeNumber, termWidth, termHeight)
+	if err := e.displaySponsorHeader(terminal, menuRec, outputMode, nodeNumber, termWidth, termHeight); err != nil {
+		return nil, "LOGOFF", err
+	}
 
 	for {
 		if menuRec != nil && menuRec.GetUsePrompt() {
@@ -126,7 +132,9 @@ func runSponsorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 			}
 			// Redisplay the sponsor menu header on a clean screen after returning
 			// from the edit area so the prompt doesn't appear on a dirty screen.
-			e.displaySponsorHeader(terminal, menuRec, outputMode, nodeNumber, termWidth, termHeight)
+			if err := e.displaySponsorHeader(terminal, menuRec, outputMode, nodeNumber, termWidth, termHeight); err != nil {
+				return nil, "LOGOFF", err
+			}
 
 		case "[", "]":
 			forward := cmd == "]"
@@ -159,7 +167,9 @@ func runSponsorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 				}
 				area = newArea
 				slog.Info("user sponsor-navigated to area", "node", nodeNumber, "handle", currentUser.Handle, "id", newArea.ID, "tag", newArea.Tag)
-				e.displaySponsorHeader(terminal, menuRec, outputMode, nodeNumber, termWidth, termHeight)
+				if err := e.displaySponsorHeader(terminal, menuRec, outputMode, nodeNumber, termWidth, termHeight); err != nil {
+					return nil, "LOGOFF", err
+				}
 			}
 
 		case "P":
@@ -296,11 +306,15 @@ func runSponsorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 			}
 
 			// Return to sponsor menu
-			e.displaySponsorHeader(terminal, menuRec, outputMode, nodeNumber, termWidth, termHeight)
+			if err := e.displaySponsorHeader(terminal, menuRec, outputMode, nodeNumber, termWidth, termHeight); err != nil {
+				return nil, "LOGOFF", err
+			}
 
 		case "?":
 			// Reload menu
-			e.displaySponsorHeader(terminal, menuRec, outputMode, nodeNumber, termWidth, termHeight)
+			if err := e.displaySponsorHeader(terminal, menuRec, outputMode, nodeNumber, termWidth, termHeight); err != nil {
+				return nil, "LOGOFF", err
+			}
 
 		case "Q", "":
 			_ = terminalio.WriteProcessedBytes(terminal, []byte(ansi.ClearScreen()), outputMode)
@@ -310,7 +324,9 @@ func runSponsorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 			msg := "\r\n|01Invalid key.|07\r\n"
 			_ = terminalio.WriteProcessedBytes(terminal, ansi.ReplacePipeCodes([]byte(msg)), outputMode)
 			uiPause(1 * time.Second)
-			e.displaySponsorHeader(terminal, menuRec, outputMode, nodeNumber, termWidth, termHeight)
+			if err := e.displaySponsorHeader(terminal, menuRec, outputMode, nodeNumber, termWidth, termHeight); err != nil {
+				return nil, "LOGOFF", err
+			}
 		}
 	}
 }

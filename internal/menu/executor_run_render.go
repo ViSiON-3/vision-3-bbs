@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"strconv"
@@ -62,6 +63,7 @@ func (st *runLoopState) renderMenuAnsi() (ansi.ProcessAnsiResult, error) {
 
 	// Process the associated ANSI file to get display bytes and coordinates
 	rawAnsiContent, readErr := ansi.GetAnsiFileContent(fullAnsPath)
+	var hangup bool
 	if readErr == nil {
 		// Resolve {{acs}}...{{/}} conditional regions first, before any
 		// |TOKEN substitution, so tokens inside hidden regions never expand.
@@ -75,6 +77,7 @@ func (st *runLoopState) renderMenuAnsi() (ansi.ProcessAnsiResult, error) {
 		}
 		keywords := resolveRegionKeywords(st.currentUser, areas, e.GetServerConfig())
 		rawAnsiContent = applyConditionalRegions(rawAnsiContent, st.currentUser, st.s, st.sessionStartTime, keywords)
+		rawAnsiContent, hangup = cutHangup(rawAnsiContent)
 		if st.currentMenuName == "ADMIN" {
 			pendingCount := pendingValidationCount(userManager)
 			rawAnsiContent = bytes.ReplaceAll(rawAnsiContent, []byte("{{PENDING_VALIDATIONS}}"), []byte(strconv.Itoa(pendingCount)))
@@ -151,6 +154,12 @@ func (st *runLoopState) renderMenuAnsi() (ansi.ProcessAnsiResult, error) {
 	}
 	// CP437 mode: DisplayBytes already contain raw CP437, pass through as-is
 
+	if hangup {
+		if _, err := terminal.Write(ansiProcessResult.DisplayBytes); err != nil {
+			return ansi.ProcessAnsiResult{}, err
+		}
+		return ansi.ProcessAnsiResult{}, io.EOF
+	}
 	return ansiProcessResult, nil
 }
 

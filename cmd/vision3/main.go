@@ -1374,6 +1374,9 @@ func sessionHandler(s ssh.Session) {
 		// Pass the session's autoRunLog
 		// Pass "" for currentAreaName during login
 		nextMenuName, authUser, execErr := menuExecutor.Run(s, terminal, userMgr, nil, currentMenuName, int(nodeID), sessionStartTime, autoRunLog, effectiveMode, "", int(termWidth.Load()), int(termHeight.Load()))
+		if errors.Is(execErr, io.EOF) {
+			return
+		}
 		if execErr != nil {
 			// Log the error and decide how to proceed
 			slog.Error("error executing menu", "node", nodeID, "menu", currentMenuName, "error", execErr)
@@ -1767,6 +1770,9 @@ func sessionHandler(s ssh.Session) {
 		// nil is a deleted account, which Run sends to LOGOFF.
 		if runUser != nil {
 			authenticatedUser = runUser
+		}
+		if errors.Is(execErr, io.EOF) {
+			return
 		}
 		if execErr != nil {
 			slog.Error("error executing menu", "node", nodeID, "menu", currentMenuName, "error", execErr)

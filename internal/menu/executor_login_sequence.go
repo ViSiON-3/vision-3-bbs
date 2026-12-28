@@ -159,11 +159,10 @@ func runFullLoginSequence(c *cmdCtx, args string) (*user.User, string, error) {
 			}
 		}
 		if err != nil {
-			slog.Error("error during login item", "node", nodeNumber, "command", item.Command, "error", err)
 			if errors.Is(err, io.EOF) {
 				return nil, "LOGOFF", io.EOF
 			}
-			// Non-fatal errors - continue with next item
+			slog.Error("error during login item", "node", nodeNumber, "command", item.Command, "error", err)
 		}
 
 		// Check if the handler requested navigation (GOTO/LOGOFF)

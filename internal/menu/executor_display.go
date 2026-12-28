@@ -3,6 +3,7 @@ package menu
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"regexp"
@@ -235,9 +236,37 @@ func (e *MenuExecutor) displayFileIfPresent(terminal *term.Terminal, filename st
 	return e.writeDisplayFile(terminal, filename, filePath, data, outputMode, termWidth, termHeight, false)
 }
 
+// cutHangup runs on trusted art before substitutions so a caller's rumor
+// cannot end another caller's session.
+func cutHangup(data []byte) ([]byte, bool) {
+	before, _, found := bytes.Cut(data, []byte("@HANGUP@"))
+	return before, found
+}
+
 // writeDisplayFile writes the loaded contents of filename (at filePath) for
 // displayFile and displayFileIfPresent, expanding AT and pipe codes.
 func (e *MenuExecutor) writeDisplayFile(terminal *term.Terminal, filename, filePath string, data []byte, outputMode ansi.OutputMode, termWidth, termHeight int, clearFirst bool) error {
+	data, hangup := cutHangup(data)
+	if err := e.writeDisplayArt(terminal, filename, filePath, data, outputMode, termWidth, termHeight, clearFirst); err != nil {
+		return err
+	}
+	if hangup {
+		return io.EOF
+	}
+	return nil
+}
+
+// String includes can run inside a prompt with no session control.
+func (e *MenuExecutor) displayStringFile(terminal *term.Terminal, filename string, outputMode ansi.OutputMode, width, height int) error {
+	path := e.menuFile("ansi", filename)
+	data, err := ansi.GetAnsiFileContent(path)
+	if err != nil {
+		return err
+	}
+	return e.writeDisplayArt(terminal, filename, path, data, outputMode, width, height, false)
+}
+
+func (e *MenuExecutor) writeDisplayArt(terminal *term.Terminal, filename, filePath string, data []byte, outputMode ansi.OutputMode, termWidth, termHeight int, clearFirst bool) error {
 	// Settle the art's encoding before anything is substituted into it, so a
 	// UTF-8 rumor or pipe-code expansion is not mistaken for CP437 later.
 	data = ansi.ArtForOutput(data, outputMode)
@@ -386,7 +415,7 @@ func (e *MenuExecutor) displayPromptKind(s ssh.Session, terminal *term.Terminal,
 			// A missing file leaves the whole value to be printed as written.
 			width, height := stringHookTermSize(terminal)
 			_ = terminalio.WriteProcessedBytes(terminal, []byte("\r\n"), outputMode)
-			if err := e.displayFileIfPresent(terminal, h.Target, outputMode, width, height); err != nil {
+			if err := e.displayStringFile(terminal, h.Target, outputMode, width, height); err != nil {
 				warnStringHookOnce(promptString, "file not found", "file", h.Target, "error", err)
 				leadWritten = true // the line break is already written
 				break
