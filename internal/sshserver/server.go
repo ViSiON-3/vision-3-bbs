@@ -246,9 +246,9 @@ func (s *BBSSession) RawWrite(p []byte) (int, error) {
 	var n int
 	var err error
 	if s.rawCh != nil {
-		n, err = s.rawCh.Write(p)
+		n, err = writeSmallPackets(p, s.rawCh.Write)
 	} else {
-		n, err = s.Session.Write(p) //nolint:staticcheck // explicit: bypasses BBSSession wrappers
+		n, err = writeSmallPackets(p, s.Session.Write) //nolint:staticcheck // explicit: bypasses BBSSession wrappers
 	}
 	if t := s.tap.Load(); t != nil && n > 0 {
 		if s.IsTransferActive() {
@@ -268,7 +268,7 @@ func (s *BBSSession) Tap() *snoop.Tap { return s.tap.Load() }
 
 // Write sends p to the caller and copies it to the snoop tap.
 func (s *BBSSession) Write(p []byte) (int, error) {
-	n, err := s.Session.Write(p)
+	n, err := writeSmallPackets(p, s.Session.Write)
 	if t := s.tap.Load(); t != nil && n > 0 {
 		if s.IsTransferActive() {
 			t.TransferStarted()
