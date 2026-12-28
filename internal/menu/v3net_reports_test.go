@@ -2,6 +2,7 @@ package menu
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -28,7 +29,7 @@ type inboxFake struct {
 }
 
 func (f *inboxFake) Network() string { return f.name }
-func (f *inboxFake) OpenChatReports(context.Context) ([]protocol.ChatReport, error) {
+func (f *inboxFake) OpenChatReports(context.Context, int64, int) ([]protocol.ChatReport, error) {
 	f.reads++
 	return []protocol.ChatReport{{ID: 53, Handle: "Target", Reporter: "Source", Room: "lobby", CreatedAt: time.Now(), Lines: []protocol.ChatReportLine{{At: time.Now(), Text: "hidden |12text"}}}}, nil
 }
@@ -73,5 +74,27 @@ func TestReportScreenRequiresReviewAndPositiveConfirmationOnSelectedNetwork(t *t
 	out := reportSession(t, 240, "r\r2\r53\rc\rchecked\ry\rq\r", a, b)
 	if a.reads != 0 || b.closed != 53 || b.note != "checked" || !strings.Contains(out, "PRIVATE") || !strings.Contains(out, "hidden |12text") || !strings.Contains(out, "Closed report #53 on second") {
 		t.Fatalf("wrong closure: %+v %+v %q", a, b, out)
+	}
+}
+
+type pagedInbox struct {
+	inboxFake
+	cursors []int64
+}
+
+func (f *pagedInbox) OpenChatReports(_ context.Context, after int64, limit int) ([]protocol.ChatReport, error) {
+	f.cursors = append(f.cursors, after)
+	var list []protocol.ChatReport
+	for i := after + 1; i <= 16 && len(list) < limit; i++ {
+		list = append(list, protocol.ChatReport{ID: i, Handle: "Caller", Room: "lobby"})
+	}
+	return list, nil
+}
+
+func TestReportsNextPageDoesNotSkipLookaheadOrCloseWrongID(t *testing.T) {
+	f := &pagedInbox{inboxFake: inboxFake{name: "pilot"}}
+	out := reportSession(t, 240, "r\rn\rp\rn\r16\rc\rchecked\ry\rq\r", f)
+	if !slices.Equal(f.cursors, []int64{0, 15, 0, 15}) || f.closed != 16 || !strings.Contains(out, "Page 2") {
+		t.Fatalf("cursors %v closed %d", f.cursors, f.closed)
 	}
 }

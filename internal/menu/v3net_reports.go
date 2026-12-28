@@ -18,7 +18,7 @@ import (
 // The hub authorizes the board on every request. The menu authorizes the user.
 type ReportInbox interface {
 	Network() string
-	OpenChatReports(context.Context) ([]protocol.ChatReport, error)
+	OpenChatReports(context.Context, int64, int) ([]protocol.ChatReport, error)
 	CloseChatReport(context.Context, int64, string) error
 }
 
@@ -74,23 +74,33 @@ func reviewReports(c *cmdCtx) (string, error) {
 
 func browseReports(c *cmdCtx, box ReportInbox) (string, error) {
 	title := "Reports / " + v3netText(box.Network())
-	page := max(1, c.termHeight-9)
-	start := 0
+	page := min(99, max(1, c.termHeight-9))
+	cursors := []int64{0}
 	for {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		list, err := box.OpenChatReports(ctx)
+		list, err := box.OpenChatReports(ctx, cursors[len(cursors)-1], page+1)
 		cancel()
 		if err != nil {
 			return "|04" + v3netText(err.Error()) + "|07", nil
 		}
 		if len(list) == 0 {
+			if len(cursors) > 1 {
+				cursors = cursors[:1]
+				continue
+			}
 			return "No open reports on " + v3netText(box.Network()) + ".", nil
 		}
-		start = min(start, (len(list)-1)/page*page)
-		end := min(start+page, len(list))
+		more := len(list) > page
+		if more {
+			list = list[:page]
+		}
 		var b strings.Builder
-		fmt.Fprintf(&b, "  |07Open %d-%d of %d   |08UTC                Reported caller|07\r\n", start+1, end, len(list))
-		for _, r := range list[start:end] {
+		fmt.Fprintf(&b, "  |07Open reports    Page %d", len(cursors))
+		if more {
+			b.WriteString("    |11More available")
+		}
+		b.WriteString("\r\n  |08ID       UTC               Reported caller|07\r\n")
+		for _, r := range list {
 			fmt.Fprintf(&b, "  |11#%-7d |07%s  %s\r\n", r.ID, r.CreatedAt.UTC().Format("2006-01-02 15:04"), v3netClip(r.Handle+"@"+r.Node, max(1, c.termWidth-31)))
 		}
 		line, err := reportScreen(c, title, b.String(), "Report ID, [N]ext, [P]rev, [R]efresh, [Q]uit: ")
@@ -101,16 +111,18 @@ func browseReports(c *cmdCtx, box ReportInbox) (string, error) {
 		case "Q", "":
 			return "", nil
 		case "N":
-			if end < len(list) {
-				start = end
+			if more {
+				cursors = append(cursors, list[len(list)-1].ID)
 			}
 		case "P":
-			start = max(0, start-page)
+			if len(cursors) > 1 {
+				cursors = cursors[:len(cursors)-1]
+			}
 		case "R":
 			continue
 		default:
 			id, _ := strconv.ParseInt(line, 10, 64)
-			for _, r := range list[start:end] {
+			for _, r := range list {
 				if id == r.ID {
 					result, err := reviewReport(c, box, r)
 					if result != "" || err != nil {

@@ -59,10 +59,10 @@ func TestChatReportInboxRejectsSubscriberAndStaleClosure(t *testing.T) {
 	if err := s.Report(report); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := board.OpenChatReports(ctx); err == nil || !strings.Contains(err.Error(), "coordinator") {
+	if _, err := board.OpenChatReports(ctx, 0, 10); err == nil || !strings.Contains(err.Error(), "coordinator") {
 		t.Fatalf("subscriber read: %v", err)
 	}
-	list, err := op.OpenChatReports(ctx)
+	list, err := op.OpenChatReports(ctx, 0, 10)
 	if err != nil || len(list) != 1 || list[0].Lines[0].Text != "private test" {
 		t.Fatalf("list: %+v %v", list, err)
 	}
@@ -81,11 +81,11 @@ func TestChatReportInboxRejectsSubscriberAndStaleClosure(t *testing.T) {
 	if err := op.CloseChatReport(ctx, id, "again"); err == nil || !strings.Contains(err.Error(), "no longer open") {
 		t.Fatalf("stale: %v", err)
 	}
-	if list, err := op.OpenChatReports(ctx); err != nil || len(list) != 0 {
+	if list, err := op.OpenChatReports(ctx, 0, 10); err != nil || len(list) != 0 {
 		t.Fatalf("closed: %v %v", list, err)
 	}
 	op.noteHubFeatures(nil)
-	if _, err := op.OpenChatReports(ctx); err == nil {
+	if _, err := op.OpenChatReports(ctx, 0, 10); err == nil {
 		t.Fatal("offered reports on legacy hub")
 	}
 }

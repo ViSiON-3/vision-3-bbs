@@ -116,3 +116,33 @@ func TestChatReportHourlyQuotas(t *testing.T) {
 		}
 	}
 }
+
+func TestChatReportsPageBeyondSignedResponseLimit(t *testing.T) {
+	h, ts, op, _ := softwareHub(t)
+	base := ts.URL + "/v3net/v1/testnet/chat/reports"
+	now := time.Now().UTC()
+	raw, err := json.Marshal(protocol.ChatReport{Network: "testnet", ReporterNode: op.NodeID(), Reporter: "Sam", Handle: "Lee", Node: "0123456789abcdef", Room: "lobby", CreatedAt: now, Lines: []protocol.ChatReportLine{{At: now, Text: strings.Repeat("a", 1900)}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.db.Exec(`WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<4500)
+ INSERT INTO chat_reports(network,source,reporter,target,handle,created,payload)
+ SELECT 'testnet',?,'Sam','0123456789abcdef','Lee',?,? FROM seq`, op.NodeID(), now.Unix(), raw); err != nil {
+		t.Fatal(err)
+	}
+	var list []protocol.ChatReport
+	if code := sendSigned(t, op, "GET", base+"?after=4498&limit=1", "", &list); code != 200 || len(list) != 1 || list[0].ID != 4499 {
+		t.Fatalf("tail page returned %d reports (status %d)", len(list), code)
+	}
+	if code := sendSigned(t, op, "POST", base+"/4499/close", `{"note":"checked"}`, nil); code != 204 {
+		t.Fatal(code)
+	}
+	if code := sendSigned(t, op, "GET", base+"?after=4498&limit=1", "", &list); code != 200 || len(list) != 1 || list[0].ID != 4500 {
+		t.Fatal("closed report remained on page")
+	}
+	for _, q := range []string{"?after=-1&limit=2", "?limit=0", "?limit=101", "?after=1"} {
+		if code := sendSigned(t, op, "GET", base+q, "", nil); code != 400 {
+			t.Errorf("%s: %d", q, code)
+		}
+	}
+}

@@ -724,14 +724,16 @@ or close reports even if the menu offers the option.
 
 The built-in review screen requires a moderator board with this feature.
 Boards running v0.9.9 or v0.9.10 can still submit reports. Their hubs
-already provide the following API.
+already provide the following API. Older hubs return every open report
+at once. Upgrade the hub too for large queues that exceed the 8 MiB
+response limit.
 
 All routes below use signed requests under `/v3net/v1/{network}`.
 
 | Route | Access and effect |
 | --- | --- |
 | `POST /chat/report` | A subscriber submits a confirmed report. The rolling hourly limits are one per reporter and target, five per reporter and 20 per sending board. HTTP 429 leaves the local notice in place. |
-| `GET /chat/reports` | The hub operator or coordinator lists open reports for this network. |
+| `GET /chat/reports` | The hub operator or coordinator lists open reports for this network. Use `?after=0&limit=20` for the first page and the last ID returned as the next cursor. Limits range from 1 to 100. |
 | `POST /chat/reports/{id}/close` | The operator or coordinator closes a report with a JSON note such as `{"note":"Discussed with both sysops"}` (up to 240 characters). |
 
 The hub logs report IDs and board IDs without the evidence. Open and

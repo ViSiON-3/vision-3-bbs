@@ -68,10 +68,14 @@ func (l *Leaf) dispatchChatReport(ev protocol.Event) {
 	}
 }
 
-// OpenChatReports reads the hub's open queue in ID order. Only the operator
+// OpenChatReports reads up to limit (1-100) open reports after the given ID.
+// Use zero for the first page. Only the operator
 // and coordinator nodes have access. Callers must check local SysOp access.
-func (l *Leaf) OpenChatReports(ctx context.Context) ([]protocol.ChatReport, error) {
-	resp, err := l.reportRequest(ctx, "", nil)
+func (l *Leaf) OpenChatReports(ctx context.Context, after int64, limit int) ([]protocol.ChatReport, error) {
+	if after < 0 || limit < 1 || limit > 100 {
+		return nil, errors.New("invalid report page")
+	}
+	resp, err := l.reportRequest(ctx, fmt.Sprintf("?after=%d&limit=%d", after, limit), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +91,11 @@ func (l *Leaf) OpenChatReports(ctx context.Context) ([]protocol.ChatReport, erro
 		}
 		last = r.ID
 	}
-	return list, nil
+	// Older hubs ignore the query and send the whole queue.
+	for len(list) > 0 && list[0].ID <= after {
+		list = list[1:]
+	}
+	return list[:min(limit, len(list))], nil
 }
 
 // CloseChatReport records a moderator note against one open report. Closing
