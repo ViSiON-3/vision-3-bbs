@@ -373,7 +373,9 @@ func TestDetectTerminalSize_CPR(t *testing.T) {
 	}{
 		{"plain report", "\033[24;132R", 132, 24},
 		{"report after type-ahead", "x\033[25;80R", 80, 25},
-		{"rows capped at 25", "\033[50;100R", 100, 25},
+		{"RIP v1 keeps 43 rows", "\033[43;80R", 80, 43},
+		{"50 rows", "\033[50;80R", 80, 50},
+		{"rows capped at 255", "\033[300;132R", 132, 255},
 		{"columns capped at 255", "\033[24;300R", 255, 24},
 		{"implausibly narrow uses 80", "\033[24;10R", 80, 24},
 		{"implausibly short uses 25", "\033[5;80R", 80, 25},
@@ -449,11 +451,20 @@ func TestDetectTerminalSize_FallsBackToNAWS(t *testing.T) {
 	})
 }
 
+func TestDetectTerminalSize_NAWSKeepsTallWindowWithoutCPR(t *testing.T) {
+	tc := NewTelnetConn(newFakeConn(nil))
+	tc.processNegotiationBytes([]byte{IAC, SB, OptNAWS, 0, 80, 0, 43, IAC, SE})
+	w, h, method := tc.DetectTerminalSize()
+	if w != 80 || h != 43 || method != "NAWS" {
+		t.Errorf("got %dx%d via %s, want 80x43 via NAWS", w, h, method)
+	}
+}
+
 func TestDetectTerminalSize_DefaultsWhenSizeUnusable(t *testing.T) {
 	// NAWS handling never stores such a size; this guards the last-resort
-	// branch against a stored size that is unusable for a 25-line BBS.
+	// branch against a stored size that is outside the valid range.
 	tc := NewTelnetConn(newFakeConn(nil))
-	tc.width, tc.height = 132, 50
+	tc.width, tc.height = 132, 256
 
 	w, h, method := tc.DetectTerminalSize()
 	if w != 80 || h != 25 || method != "DEFAULT" {
