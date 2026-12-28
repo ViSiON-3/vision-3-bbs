@@ -73,9 +73,10 @@ terminal can draw.
    the rows that are actually usable: SyncTERM's status line takes one row away
    from the size the client advertises. That measurement wins over the size the
    client announced with NAWS (Negotiate About Window Size), even when the NAWS
-   figure arrives later. If neither answers, the session runs at 80×25. The
-   width is passed through as reported so wider terminals get art hard-wrapped
-   correctly; the height is capped at 25 rows.
+   figure arrives later. If neither answers, the session runs at 80×25. A
+   measured 80×43 window keeps all 43 rows. The standard Telnet login
+   saves the detected height automatically, replacing any previous height
+   without prompting the caller.
 4. **Login.** Telnet has no protocol-level login, so the caller lands on the
    pre-login matrix and then the `LOGIN` screen, unlike an SSH caller who
    authenticates on the way in.
@@ -277,8 +278,6 @@ IAC SB NAWS [width_high] [width_low] [height_high] [height_low] IAC SE
 
 - Width and height are big-endian 16-bit values
 - Dimensions are validated (must be 1-255; anything else falls back to 80x25).
-  The width is passed through so art can be hard-wrapped for terminals wider
-  than 80 columns; the height is capped at 25
 - Updates are forwarded to the session adapter through a one-slot channel that
   keeps the **latest** size: an unread older size is replaced rather than the
   new one dropped, so the cursor-report measurement is never overridden by a
@@ -326,8 +325,8 @@ The most reliable method because it detects the actual usable terminal area, acc
 
 - Waits up to 3 seconds for CPR response
 - Response parsed with regex: `\033\[(\d+);(\d+)R`
-- Columns are capped at 255 and rows at 25; a reply under 20 columns or 10 rows
-  is treated as bogus and replaced by 80 or 25 respectively
+- Columns and rows are each capped at 255. Fewer than 20 columns defaults to
+  80 columns. Fewer than 10 rows defaults to 25 rows.
 
 #### 2. NAWS — Fallback
 
@@ -401,8 +400,7 @@ A key difference between the two protocols:
 
 ### Current Limitations
 
-1. **No Encryption**: Telnet transmits data in cleartext (use SSH for secure access)
-2. **25-row cap**: Terminal height is capped at 25 rows for BBS compatibility; width is not capped
+- **No Encryption**: Telnet transmits data in cleartext (use SSH for secure access)
 
 ### References
 
