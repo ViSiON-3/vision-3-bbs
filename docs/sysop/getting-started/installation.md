@@ -58,6 +58,10 @@ Expand-Archive vision3-bundle-windows-amd64-v*.zip -DestinationPath C:\vision3
 cd C:\vision3
 ```
 
+**For v0.9.9 bundles**, copy `configs/sexyz.ini` to `bin/sexyz.ini` if
+the destination is missing. The [file transfer helper](files/file-transfer.md#installing-the-binary)
+reads the copy beside its executable. Keep any customised copy already there.
+
 ## Step 3: Run the Setup Script
 
 The setup script generates your SSH host key and creates any missing runtime directories.
@@ -219,10 +223,10 @@ vision3/
 ├── setup.sh             # One-time setup script
 ├── bin/
 │   ├── binkd            # FTN mailer
-│   └── sexyz            # ZModem file transfer binary
+│   ├── sexyz            # ZModem file transfer binary
+│   └── sexyz.ini        # Active file transfer settings
 ├── configs/             # Configuration files
 │   ├── config.json
-│   ├── sexyz.ini        # sexyz configuration
 │   ├── doors.json
 │   ├── file_areas.json
 │   ├── strings.json     # Your changed strings, once ./strings saves one

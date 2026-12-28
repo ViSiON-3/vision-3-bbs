@@ -1,6 +1,7 @@
 # V3Net Central
 
-> **Preview in 1.0.** V3Net Central ships in 1.0 as a preview. Its features
+> **Preview.** V3Net Central is available in v0.9.9 and will remain a
+> preview in 1.0. Its features
 > work and are supported, and every one of them is off until you turn it on.
 > Its protocol and storage may still change in a 1.x release; the release
 > notes will say how. A volunteer multi-board pilot on a live network is

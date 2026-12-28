@@ -28,29 +28,33 @@ directory and copy the binary into your board's `bin/` directory.
 
 ### Building sexyz from Source
 
-To reproduce the v0.9.9 helper, use the
-[release build scripts](https://github.com/ViSiON-3/vision-3-release/tree/v0.9.9/scripts).
-The release pins a Synchronet revision and applies a patch for Windows
-standard input and output. The following example builds for Linux amd64
-with Git, Bash, GCC and the standard build tools installed.
+For an upstream Unix build, use the public
+[Synchronet source](https://github.com/SynchronetBBS/sbbs/tree/ec922cc6528fb987592ffb5c719b75c2e91c9350/src/sbbs3).
+With Git, GNU Make, CMake and a C toolchain installed, fetch the revision
+used by ViSiON/3 v0.9.9 and build the `sexyz` target.
 
 ```bash
-git clone --depth 1 --branch v0.9.9 https://github.com/ViSiON-3/vision-3-release.git
-cd vision-3-release
-SYNC_REPO=SynchronetBBS/sbbs SYNC_REF=ec922cc6528fb987592ffb5c719b75c2e91c9350 \
-  SEXYZ_SUBDIR=src/sbbs3 TARGET_OS=linux TARGET_ARCH=amd64 \
-  OUTPUT_DIR=output/bin bash scripts/build_sexyz.sh
+git init sbbs
+cd sbbs
+git fetch --depth 1 https://github.com/SynchronetBBS/sbbs.git ec922cc6528fb987592ffb5c719b75c2e91c9350
+git switch --detach FETCH_HEAD
+make -C src/sbbs3 RELEASE=1 sexyz
+find src/sbbs3 -type f -name sexyz
 ```
+
+For Windows, use the ViSiON/3 bundle. Its helper includes a patch for
+standard input and output over the pipes used by the BBS.
 
 ### Installing the binary
 
-From the release repo after the build above, replace `/path/to/vision3`
-with your board directory and run the following commands.
+Copy the executable to the location below and make it executable on Unix
+(`chmod +x bin/sexyz` from the board directory). The helper looks for
+`sexyz.ini` beside the executable.
 
-```bash
-mkdir -p /path/to/vision3/bin
-install -m 755 output/bin/sexyz /path/to/vision3/bin/sexyz
-```
+**v0.9.9 bundle installs:** the archive puts the template in
+`configs/sexyz.ini`. Copy it to `bin/sexyz.ini` if that file is missing.
+Keep any existing custom settings. Source setup already installs the file
+in `bin/`.
 
 ### Platform Availability
 
