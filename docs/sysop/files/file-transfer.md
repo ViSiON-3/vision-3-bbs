@@ -20,55 +20,54 @@ program can be added alongside sexyz.
 
 ## Installing sexyz
 
-sexyz is included as a pre-built binary at `bin/sexyz` in the release bundle.
-If it is missing, or you need it for another platform, build it from source.
+The [ViSiON/3 bundles](https://github.com/ViSiON-3/vision-3-bbs/releases)
+include the transfer helper. Version 0.9.9 ships **sexyz 3.7** on all six
+targets. If you build ViSiON/3 from source, the simplest way to get the
+matching helper is to extract the bundle for your platform into a separate
+directory and copy the binary into your board's `bin/` directory.
 
 ### Building sexyz from Source
 
-sexyz is **not available through standard package managers**. It must be
-built from source or obtained from Synchronet BBS.
-
-- Website: https://www.synchro.net
-- Source: https://gitlab.synchro.net
-
-The recommended approach is to build sexyz v3.2 from the Synchronet source repository:
+For an upstream Unix build, use the public
+[Synchronet source](https://github.com/SynchronetBBS/sbbs/tree/ec922cc6528fb987592ffb5c719b75c2e91c9350/src/sbbs3).
+With Git, GNU Make, pkg-config and a C toolchain installed, fetch the revision
+used by ViSiON/3 v0.9.9 and use the standalone makefile. The resulting
+binary is `out/sexyz` under the source directory.
 
 ```bash
-# Clone the Synchronet source
-git clone https://gitlab.synchro.net/main/sbbs.git
+git init sbbs
 cd sbbs
-
-# Build sexyz
-cd src/sbbs3
-make RELEASE=1 sexyz
-
-# The binary will be at:
-# src/sbbs3/*/sexyz (platform-specific subdirectory)
+git fetch --depth 1 https://github.com/SynchronetBBS/sbbs.git ec922cc6528fb987592ffb5c719b75c2e91c9350
+git switch --detach FETCH_HEAD
+make -C src/sbbs3 gitinfo
+mkdir out
+cd out
+make -f ../src/sbbs3/sexyz_release/GNUmakefile \
+  VPATH=../src/sbbs3:../src/xpdev:../src/hash \
+  CC="cc -I../src/sbbs3 -I../src/xpdev -I../src/hash -I../src/smblib"
 ```
+
+For Windows, use the ViSiON/3 bundle. Its helper includes a patch for
+standard input and output over the pipes used by the BBS.
 
 ### Installing the binary
 
-```bash
-cp sexyz /path/to/vision3/bin/sexyz
-chmod +x /path/to/vision3/bin/sexyz
-```
+Copy the executable to the location below and make it executable on Unix
+(`chmod +x bin/sexyz` from the board directory). The helper looks for
+`sexyz.ini` beside the executable.
 
-Verify it works:
-
-```bash
-bin/sexyz -help
-```
-
-You should see version and usage information from Synchronet External X/Y/ZMODEM.
+**v0.9.9 bundle installs:** the archive puts the template in
+`configs/sexyz.ini`. Copy it to `bin/sexyz.ini` if that file is missing.
+Keep any existing custom settings. Source setup already installs the file
+in `bin/`.
 
 ### Platform Availability
 
-| Platform     | How to Obtain                           |
-| ------------ | --------------------------------------- |
-| Linux x86_64 | Build from source (recommended)         |
-| Linux ARM64  | Build from source                       |
-| macOS        | Build from source                       |
-| Windows      | Pre-built .exe from Synchronet builds   |
+| Platform | Bundle target | File inside the bundle |
+| --- | --- | --- |
+| Linux | `linux-amd64`, `linux-arm64`, `linux-armv7` | `bin/sexyz` |
+| macOS | `darwin-universal` | `bin/sexyz` |
+| Windows | `windows-amd64`, `windows-386` | `bin/sexyz.exe` |
 
 ## Configuration
 

@@ -37,12 +37,18 @@ Download the archive for your platform from the [releases page](https://github.c
 
 Pick an install location and extract the archive there.
 
-**Linux / macOS:**
+Use an empty destination for a new board. For an existing board, follow
+the [upgrade guide](getting-started/upgrading.md).
+
+**Linux or macOS**
+
+Choose the filename from the table above for your platform. For example,
+on Linux amd64, run the following from your download directory.
 
 ```bash
-mkdir -p /opt/vision3
-tar -xzf vision3-bundle-linux-amd64-v*.tar.gz -C /opt/vision3
-cd /opt/vision3
+mkdir vision3 &&
+tar -xzf vision3-bundle-linux-amd64-v0.9.9.tar.gz -C vision3 &&
+cd vision3
 ```
 
 **Windows (PowerShell):**
@@ -51,6 +57,10 @@ cd /opt/vision3
 Expand-Archive vision3-bundle-windows-amd64-v*.zip -DestinationPath C:\vision3
 cd C:\vision3
 ```
+
+**For v0.9.9 bundles**, copy `configs/sexyz.ini` to `bin/sexyz.ini` if
+the destination is missing. The [file transfer helper](files/file-transfer.md#installing-the-binary)
+reads the copy beside its executable. Keep any customised copy already there.
 
 ## Step 3: Run the Setup Script
 
@@ -68,7 +78,24 @@ The setup script generates your SSH host key and creates any missing runtime dir
 .\setup.ps1
 ```
 
-On macOS, the setup script also removes quarantine attributes from the downloaded binaries.
+### macOS setup on v0.9.9
+
+If `./setup.sh` stops at “Removing macOS quarantine attributes” on a
+fresh installation, a file may already lack that attribute. The script
+can exit before generating the SSH host key. On a **new board only**,
+run these commands in the extracted directory.
+
+```bash
+mkdir -p doors/drive_c
+if [ ! -e configs/ssh_host_rsa_key ]; then
+    ssh-keygen -t rsa -b 4096 -f configs/ssh_host_rsa_key -N "" -q
+fi
+./vision3 doctor
+```
+
+Review the report for missing directories or other setup problems.
+On an existing board, restore the original SSH host key from backup
+so callers continue to recognise the server.
 
 ## Step 4: Configure Your BBS
 
@@ -197,7 +224,7 @@ vision3/
 ├── bin/
 │   ├── binkd            # FTN mailer
 │   ├── sexyz            # ZModem file transfer binary
-│   └── sexyz.ini        # sexyz configuration
+│   └── sexyz.ini        # Active file transfer settings
 ├── configs/             # Configuration files
 │   ├── config.json
 │   ├── doors.json
@@ -226,10 +253,10 @@ vision3/
 
 ```bash
 ./vision3                      # start the BBS
-./vision3 --output-mode=<mode> # force an encoding for every session
+./vision3 --output-mode=utf8   # force an encoding for every session
 ./vision3 doctor               # check the board and exit (also: --doctor)
 ./vision3 doctor --json        # the same report as JSON
-./vision3 doctor --fix         # also create missing data/ directories, trim strings.json and an overlay theme.json (--dry-run to preview)
+./vision3 doctor --fix         # apply repairs including theme colour migration (--dry-run to preview)
 ```
 
 | Flag | Meaning |
@@ -237,5 +264,5 @@ vision3/
 | `--output-mode` | `auto` (default: detect per session), `utf8` or `cp437` for every caller. See [Encoding](advanced/encoding.md) |
 | `doctor`, `--doctor` | Read-only health check of the board in the current directory; exit `0` clean, `1` warnings, `2` failures. See [Doctor](configuration/configuration.md#doctor) |
 | `--json` | With `doctor`: JSON output |
-| `--fix` | With `doctor`: create missing standard data directories, trim `strings.json` to the strings you changed, and remove the keys of an overlay `theme.json` that only repeat the shipped theme (each file backed up to `data/backups/` first) |
+| `--fix` | With `doctor`: create missing standard data directories, trim `strings.json` to the strings you changed, and remove the keys of an overlay `theme.json` that only repeat the shipped theme. Move custom overlay colours into `config.json` under `theme.colors` (each file backed up to `data/backups/` first) |
 | `--dry-run` | With `--fix`: preview only |
