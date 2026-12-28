@@ -72,7 +72,7 @@ func TestConnLocalDiffersFromL(t *testing.T) {
 // '!' or another branch of '|' says.
 func TestSessionTermsNeedASession(t *testing.T) {
 	ctx := sessionCtx(nil)
-	for _, term := range []string{"NODE=1", "CONN=ssh", "ENC=cp437", "WIDTH>=80", "IP:10.0.0.0/8"} {
+	for _, term := range []string{"NODE=1", "TERMINAL=sixel", "CONN=ssh", "ENC=cp437", "WIDTH>=80", "IP:10.0.0.0/8"} {
 		for _, acs := range []string{term, "!" + term, "S10|" + term, "S10|!" + term} {
 			if Check(acs, ctx) {
 				t.Errorf("Check(%q) passed with no session", acs)
@@ -263,7 +263,7 @@ func TestShortMappedPrefixRefused(t *testing.T) {
 // expression's lists the ones it uses as the string writes them, each once,
 // in the order they appear.
 func TestSessionTermsList(t *testing.T) {
-	if got := strings.Join(SessionTerms(), ", "); got != "L (LOCAL), A (TERMINAL), NODE, CONN, ENC, WIDTH, IP:" {
+	if got := strings.Join(SessionTerms(), ", "); got != "L (LOCAL), A (TERMINAL), NODE, CONN, ENC, TERMINAL=, WIDTH, IP:" {
 		t.Errorf("SessionTerms() = %s", got)
 	}
 	if got := strings.Join(Parse("IP:10.0.0.0/8|S20&NODE=1|!LOCAL&!l&IP:10.0.0.0/8&terminal").SessionTerms(), " "); got != "IP:10.0.0.0/8 NODE=1 LOCAL l terminal" {
@@ -288,6 +288,7 @@ func (s *spySession) ChatCredit() time.Duration { return 0 }
 func (s *spySession) Node() int                 { s.read = true; return 1 }
 func (s *spySession) Transport() string         { s.read = true; return TransportSSH }
 func (s *spySession) Encoding() string          { s.read = true; return EncodingUTF8 }
+func (s *spySession) HasCapability(string) bool { s.read = true; return true }
 func (s *spySession) Width() int                { s.read = true; return 80 }
 
 // Every term that reads the session is in sessionCodes, and no other is,
@@ -300,7 +301,7 @@ func TestSessionCodesMatchEval(t *testing.T) {
 		"PERM": "PERM:users.edit", "GROUP": "GROUP:x", "IP": "IP:10.0.0.0/8", "DATE": "DATE:01-01/12-31",
 		"CONN": "CONN=ssh", "ENC": "ENC=utf8",
 	}
-	terms := []string{"SYSOP", "COSYSOP"}
+	terms := []string{"SYSOP", "COSYSOP", "TERMINAL=sixel"}
 	for name, n := range termNames {
 		switch {
 		case samples[name] != "":

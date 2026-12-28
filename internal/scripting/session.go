@@ -13,6 +13,11 @@ import (
 func registerSession(v3 *goja.Object, eng *Engine) {
 	vm := eng.vm
 	obj := vm.NewObject()
+	terminalFields := vm.NewObject()
+	for key, value := range eng.session.TerminalFields {
+		jsutil.Set(terminalFields, key, value)
+	}
+	jsutil.Set(obj, "terminal", terminalFields)
 
 	jsutil.Set(obj, "node", eng.session.NodeNumber)
 	jsutil.Set(obj, "startTime", eng.session.SessionStartTime.Unix())

@@ -341,6 +341,9 @@ func evalTerm(t parsedTerm, ctx Context) bool {
 		return InTimeRange(ctx.clock(), start, end)
 	case "CONN": // How the caller connected; lacking has checked there is a session
 		return s.Transport() == t.value
+	case "TERMINAL=":
+		caps, ok := s.(interface{ HasCapability(string) bool })
+		return ok && caps.HasCapability(t.value)
 	case "ENC": // The output encoding
 		return s.Encoding() == t.value
 	case "IP": // The source address is in the prefix

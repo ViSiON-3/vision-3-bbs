@@ -17,11 +17,15 @@ import (
 // for row 1 but have a modifier parameter of at least 2, never column 1.
 const (
 	cursorFence      = "\x1b[s\x1b[H\x1b[6n\x1b[u"
-	identifyTerminal = "\x1b[0c\x1b[!_\r" + cursorFence
-	queryCTerm       = "\x1b[<0c\x1b[=3n\x1b_SyncTERM:Q;JXL\x1b\\\x1b_SyncTERM:Q;libsndfile\x1b\\" + cursorFence
+	identifyTerminal = "\x1b[0c\x1b[?u\x1b[!_\r" + cursorFence
+	queryCTerm       = "\x1b[<0c\x1b[=3n\x1b[?67$p\x1b[?2;1S\x1b_SyncTERM:VER\x1b\\\x1bP$q$~\x1b\\\x1b_SyncTERM:Q;JXL\x1b\\\x1b_SyncTERM:Q;libsndfile\x1b\\" + cursorFence
 )
 
 var (
+	kittyReply      = regexp.MustCompile(`^\x1b\[\?[0-9]{1,5}u$`)
+	pixelsReply     = regexp.MustCompile(`^\x1b\[\?2;([0-3]);([0-9]{1,6});([0-9]{1,6})S$`)
+	statusReply     = regexp.MustCompile(`^\x1bP1\$r[012]\$~\x1b\\$`)
+	nameReply       = regexp.MustCompile(`^\x1b_SyncTERM:VER;([A-Za-z0-9][A-Za-z0-9 ._()+/-]{0,62})\x1b\\$`)
 	ripReply        = regexp.MustCompile("^RIPSCRIP([0-9]{2})([0-9]{2})[0-9]{2}$")
 	ctermReply      = regexp.MustCompile("^\x1b\\[=67;84;101;114;109;([0-9]{1,5});([0-9]{1,5})(;[0-9]{1,5})?c$")
 	attributesReply = regexp.MustCompile("^\x1b\\[([?<])([0-9]{1,5}(;[0-9]{1,5})*)c$")
@@ -32,6 +36,9 @@ var (
 // one deadline and a byte limit so a silent client or a paste cannot stall login.
 func ProbeTerminalCapabilities(s ssh.Session, timeout time.Duration) session.TerminalCapabilities {
 	var caps session.TerminalCapabilities
+	if sc := s.Context(); sc != nil {
+		defer func() { sc.SetValue(terminalFieldsKey{}, caps.Fields()) }()
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	send := func(query string) bool {
@@ -56,8 +63,10 @@ func ProbeTerminalCapabilities(s ssh.Session, timeout time.Duration) session.Ter
 		if err != nil {
 			break
 		}
-		if b == 27 {
-			start = len(keys)
+		// Only ESC followed by a backslash terminates APC and DCS.
+		// A fresh CSI after a truncated reply must still be recognized.
+		if len(keys) > contiguous && keys[len(keys)-1] == 27 && b != '\\' {
+			start = len(keys) - 1
 		}
 		keys = append(keys, b)
 		// A RIP reply has no escape prefix. Never join caller input across a
@@ -100,7 +109,7 @@ func ProbeTerminalCapabilities(s ssh.Session, timeout time.Duration) session.Ter
 			settling = true
 			continue
 		}
-		if (b == 'c' || b == 'n') && consumeTerminalReply(&caps, seq, extended) {
+		if strings.IndexByte("cnySu\\", b) >= 0 && consumeTerminalReply(&caps, seq, extended) {
 			keys = keys[:start]
 			start, contiguous = -1, len(keys)
 		}
@@ -111,6 +120,10 @@ func ProbeTerminalCapabilities(s ssh.Session, timeout time.Duration) session.Ter
 // consumeTerminalReply accepts only the response grammars of the current batch.
 // See Synchronet src/conio/cterm.adoc and src/syncterm/ripper.c.
 func consumeTerminalReply(c *session.TerminalCapabilities, seq []byte, extended bool) bool {
+	if kittyReply.Match(seq) {
+		c.Kitty = true
+		return true
+	}
 	if !extended {
 		if m := ctermReply.FindSubmatch(seq); m != nil {
 			c.CTerm = string(m[1]) + "." + string(m[2]) + strings.ReplaceAll(string(m[3]), ";", ".")
@@ -163,12 +176,39 @@ func consumeTerminalReply(c *session.TerminalCapabilities, seq []byte, extended 
 	if !extended {
 		return false
 	}
+	if m := pixelsReply.FindSubmatch(seq); m != nil {
+		w, _ := strconv.Atoi(string(m[2]))
+		h, _ := strconv.Atoi(string(m[3]))
+		if m[1][0] == '0' && w > 0 && h > 0 {
+			c.PixelCols = w
+			c.PixelRows = h
+		}
+		return true
+	}
+	if statusReply.Match(seq) {
+		c.StatusControl = true
+		return true
+	}
+	if m := nameReply.FindSubmatch(seq); m != nil {
+		c.Name = strings.TrimSpace(string(m[1]))
+		return true
+	}
+	// Consume unsuccessful replies without treating them as capabilities.
+	if len(seq) >= 4 && string(seq[len(seq)-2:]) == "\x1b\\" && (strings.HasPrefix(string(seq), "\x1b_SyncTERM:VER;") || strings.HasPrefix(string(seq), "\x1bP0$r")) {
+		return true
+	}
 	if m := cellReply.FindSubmatch(seq); m != nil {
 		c.CellHeight, _ = strconv.Atoi(string(m[1]))
 		c.CellWidth, _ = strconv.Atoi(string(m[2]))
 		return true
 	}
 	switch string(seq) {
+	case "\x1b[?67;1$y", "\x1b[?67;3$y":
+		c.Backspace = 8
+	case "\x1b[?67;2$y", "\x1b[?67;4$y":
+		c.Backspace = 127
+	case "\x1b[?67;0$y":
+		return true
 	case "\x1b[=1;1-n":
 		c.JXL = session.ProbeYes
 	case "\x1b[=1;0-n":

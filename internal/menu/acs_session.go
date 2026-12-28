@@ -1,6 +1,7 @@
 package menu
 
 import (
+	"strings"
 	"sync/atomic"
 
 	"github.com/gliderlabs/ssh"
@@ -20,6 +21,19 @@ type acsCallInfo struct {
 
 // acsCallKey is the session context key for a call's *acsCallInfo.
 type acsCallKey struct{}
+
+type terminalFieldsKey struct{}
+
+// HasCapability checks a positive login result. Terminal claims are only
+// suitable for choosing presentation, never for granting privileges.
+func (a acsSession) HasCapability(name string) bool {
+	if a.s == nil || a.s.Context() == nil {
+		return false
+	}
+	fields, _ := a.s.Context().Value(terminalFieldsKey{}).(map[string]string)
+	v := fields["TERM_"+strings.ToUpper(name)]
+	return v != "" && v != "0"
+}
 
 // acsCallInfoOf returns s's call info, or nil before it is recorded.
 func acsCallInfoOf(s ssh.Session) *acsCallInfo {

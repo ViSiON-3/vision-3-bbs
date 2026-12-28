@@ -437,6 +437,11 @@ func explainTerm(n *Node, ctx Context) (bool, Reason, string) {
 		if !result {
 			detail += ", not " + t.value
 		}
+	case "TERMINAL=":
+		detail = t.value + " support is unconfirmed"
+		if result {
+			detail = t.value + " support is confirmed"
+		}
 	case "ENC":
 		detail = fmt.Sprintf("the encoding is %s", ctx.Session.Encoding())
 		if !result {

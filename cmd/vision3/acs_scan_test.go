@@ -175,7 +175,7 @@ func TestScanACSWithoutSession(t *testing.T) {
 	// writes them and what the rule guards; the advice lists every session
 	// term, from acs.
 	const all = "every session term fails without one, !L and CONN=ssh included " +
-		"(the session terms are L (LOCAL), A (TERMINAL), NODE, CONN, ENC, WIDTH and IP:); see docs/sysop/reference/acs.md."
+		"(the session terms are L (LOCAL), A (TERMINAL), NODE, CONN, ENC, TERMINAL=, WIDTH and IP:); see docs/sysop/reference/acs.md."
 	want := []check{
 		{doctorWarn,
 			`area LOCALS, acs_write "S20|!LOCAL": uses the session term LOCAL, which fails the whole string for replies uploaded through the QWK API, where there is no session`,

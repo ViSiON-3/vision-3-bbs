@@ -50,6 +50,11 @@ func (m Model) drawDetails(s *screen, g geometry) {
 			{"Last Activity", formatTimestamp(n.LastActivity)},
 			{"Time Left", formatTimeLeft(n.TimeLeftMins, n.TimeUnlimited)},
 		}
+		for _, row := range []detailRow{{"Terminal", n.Terminal}, {"Graphics", n.TerminalDisplay}, {"Input/status", n.TerminalInput}} {
+			if row.value != "" {
+				rows = append(rows, row)
+			}
+		}
 		if n.Invisible {
 			rows = append(rows, detailRow{"Invisible", "yes"})
 		}

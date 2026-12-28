@@ -71,6 +71,7 @@ func executeSyncJSDoor(ctx *DoorCtx) error {
 		TimeLimit:        ctx.User.TimeLimit,
 		TimesCalled:      ctx.User.TimesCalled,
 		Location:         ctx.User.GroupLocation,
+		TerminalFields:   ctx.Executor.terminalFields(ctx.NodeNumber),
 		ScreenWidth:      ctx.User.ScreenWidth,
 		ScreenHeight:     ctx.User.ScreenHeight,
 		NodeNumber:       ctx.NodeNumber,

@@ -37,6 +37,9 @@ const (
 // TerminalCapabilities records replies at login. The snapshot is immutable
 // after registration. Attribute lists advertise only positive capabilities.
 type TerminalCapabilities struct {
+	Name                                                    string
+	Backspace, PixelCols, PixelRows                         int
+	StatusControl, Kitty                                    bool
 	CTerm, RIP                                              string
 	Fonts, BrightBG, Palette, FontSelect, PaletteExt, Evdev bool
 	JXL, Sound                                              ProbeReply

@@ -94,3 +94,11 @@ func TestBuildSnapshotChatCredit(t *testing.T) {
 		t.Errorf("node 2 TimeLeftMins = %d, want 50", got)
 	}
 }
+
+func TestSnapshotShowsNodeTerminalAndGraphics(t *testing.T) {
+	reg := &fakeRegistry{sessions: []*session.BbsSession{{NodeID: 1, Capabilities: session.TerminalCapabilities{Name: "SyncTERM", PixelCols: 640, PixelRows: 384, Sixel: true, Backspace: 8, StatusControl: true}}}}
+	node := BuildSnapshot(reg, "Test", time.Now(), time.Now(), Counters{}, nil, nil).Nodes[0]
+	if node.Terminal != "SyncTERM" || node.TerminalDisplay != "640x384 SIXEL" || node.TerminalInput != "BS=8 Status" {
+		t.Fatalf("terminal details %+v", node)
+	}
+}
