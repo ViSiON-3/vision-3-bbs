@@ -15,7 +15,7 @@ what makes upgrading safe, and also what makes two steps necessary:
 - The binaries in `bin/` (`binkd`, `sexyz`) are prebuilt — a source build
   (`git pull` + `build.sh`) never touches them, so they stay at the version you
   first installed. Most releases don't change them; when one does, the release
-  notes and the worked example below say so.
+  notes and the worked examples below say so.
 
 Nothing warns you about any of these, so this is the part of an upgrade worth
 reading.
@@ -291,9 +291,9 @@ logging directory and rolling settings. The full list is under
 
 ## Coming from a version older than v0.9.8
 
-The worked example below covers one step, v0.9.8 to v0.9.9. Upgrade notes are
+The examples below cover v0.9.8 through v0.9.10. Upgrade notes are
 cumulative: coming from further back, work through each release you are
-skipping, oldest first, before the one below. The notes for v0.9.0 to v0.9.3
+skipping, oldest first, before the examples below. The notes for v0.9.0 to v0.9.3
 are in the guide as it stood at v0.9.3, and the later ones in the guide as it
 stood at each release:
 
@@ -371,3 +371,14 @@ Run [the doctor check](#check-the-board-with-doctor) before restarting.
 Review any theme and string overrides it reports. After restarting, check
 the Email Menu and user settings, launch any doors you changed, and test
 a room join and history read on each board using network chat.
+
+## Worked example: upgrading to v0.9.10
+
+From v0.9.9, back up the board and replace the programs as described
+above. No menu or configuration changes are required for the SSH and
+Telnet fixes. Restart the board to load the new programs.
+
+If you use `sexyz`, keep your existing `bin/sexyz.ini`. If it is missing,
+copy your v0.9.9 `configs/sexyz.ini` there or use the new bundle's
+`bin/sexyz.ini`. The macOS setup fix applies to new installations.
+You do not need to rerun setup on a working board.
