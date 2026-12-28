@@ -474,6 +474,19 @@ Dynamic `@CODE@` placeholders are available in prompts, ANSI files, and template
   only; in the `LASTCALL`, `WHOONLN`, `LASTNET` and `WHONET` templates `@UN@`
   is the caller's handle, as before
 
+**Ending a call with `@HANGUP@`**
+
+In a menu screen or a login `DISPLAYFILE` file, put `@HANGUP@` exactly
+where the call should end. For example, `Back at 6 PM.@HANGUP@` sends the
+notice and disconnects the caller immediately, with normal logoff cleanup.
+The code and everything after it are skipped. A code inside a hidden
+conditional region on a menu screen has no effect.
+
+Only the literal uppercase code in the screen file ends the call. It has
+no width or alignment options. Menu prompts, `%file` string includes,
+rumors, messages, file descriptions and files opened in the file viewer
+cannot trigger it.
+
 **Width formats:**
 
 | Format | Example | Description |

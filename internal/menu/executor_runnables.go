@@ -66,6 +66,9 @@ func runImmediateLogoffCommand(c *cmdCtx, args string) (*user.User, string, erro
 	outputMode := c.outputMode
 
 	if displayErr := e.displayFileIfPresent(terminal, "GOODBYE.ANS", outputMode, c.termWidth, c.termHeight); displayErr != nil {
+		if errors.Is(displayErr, io.EOF) {
+			return currentUser, "LOGOFF", displayErr
+		}
 		slog.Warn("failed to display GOODBYE.ANS before logoff", "node", nodeNumber, "error", displayErr)
 		_ = e.writeString(terminal, outputMode, e.Strings().ExecGoodbye)
 	}

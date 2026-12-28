@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"strconv"
@@ -62,6 +63,7 @@ func (st *runLoopState) renderMenuAnsi() (ansi.ProcessAnsiResult, error) {
 
 	// Process the associated ANSI file to get display bytes and coordinates
 	rawAnsiContent, readErr := ansi.GetAnsiFileContent(fullAnsPath)
+	st.hangupAfterScreen = false
 	if readErr == nil {
 		// Resolve {{acs}}...{{/}} conditional regions first, before any
 		// |TOKEN substitution, so tokens inside hidden regions never expand.
@@ -75,6 +77,7 @@ func (st *runLoopState) renderMenuAnsi() (ansi.ProcessAnsiResult, error) {
 		}
 		keywords := resolveRegionKeywords(st.currentUser, areas, e.GetServerConfig())
 		rawAnsiContent = applyConditionalRegions(rawAnsiContent, st.currentUser, st.s, st.sessionStartTime, keywords)
+		rawAnsiContent, st.hangupAfterScreen = cutHangup(rawAnsiContent)
 		if st.currentMenuName == "ADMIN" {
 			pendingCount := pendingValidationCount(userManager)
 			rawAnsiContent = bytes.ReplaceAll(rawAnsiContent, []byte("{{PENDING_VALIDATIONS}}"), []byte(strconv.Itoa(pendingCount)))
@@ -165,7 +168,7 @@ func (st *runLoopState) displayMenuScreen(res ansi.ProcessAnsiResult, menuRec *M
 		if menuRec.GetClrScrBefore() {
 			displayBytes = append([]byte(ansi.ClearScreen()), displayBytes...)
 		}
-		if st.termHeight > 0 {
+		if st.termHeight > 0 && !st.hangupAfterScreen {
 			lines := bytes.Split(displayBytes, []byte("\n"))
 			if len(lines) > st.termHeight {
 				displayBytes = bytes.Join(lines[:st.termHeight], []byte("\n"))
@@ -182,6 +185,9 @@ func (st *runLoopState) displayMenuScreen(res ansi.ProcessAnsiResult, menuRec *M
 		if wErr != nil {
 			slog.Error("failed writing ANSI screen", "menu", st.currentMenuName, "error", wErr)
 			return fmt.Errorf("failed displaying screen: %w", wErr)
+		}
+		if st.hangupAfterScreen {
+			return io.EOF
 		}
 	}
 	return nil

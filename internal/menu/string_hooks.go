@@ -222,7 +222,7 @@ func (e *MenuExecutor) render(terminal *term.Terminal, outputMode ansi.OutputMod
 		return none, writeStringText(terminal, outputMode, text(h.Rest))
 	case stringhook.File:
 		width, height := stringHookTermSize(terminal)
-		if err := e.displayFileIfPresent(terminal, h.Target, outputMode, width, height); err != nil {
+		if err := e.displayStringFile(terminal, h.Target, outputMode, width, height); err != nil {
 			warnStringHookOnce(value, "file not found", "file", h.Target, "error", err)
 			if werr := writeStringText(terminal, outputMode, h.Prefix); werr != nil {
 				return none, werr

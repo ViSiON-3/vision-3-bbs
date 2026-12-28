@@ -128,6 +128,9 @@ func (st *runLoopState) runAutoRunCommands(commands []CommandRecord) (act loopAc
 					autoRunLog[autoRunKey] = true
 				}
 				nextAction, nextMenu, userResult, _ := e.executeCommandAction(cmd.Command, s, terminal, userManager, st.currentUser, nodeNumber, sessionStartTime, outputMode, termWidth, termHeight)
+				if nextAction == "DISCONNECT" {
+					return loopReturn, "LOGOFF", io.EOF
+				}
 				if nextAction == "GOTO" {
 					st.previousMenuName = st.currentMenuName
 					st.currentMenuName = nextMenu
@@ -197,6 +200,8 @@ func (st *runLoopState) dispatchMatchedAction(nextAction, nodeActivity, menuDefa
 		st.cancelChain()
 	}
 	switch nextActionType {
+	case "DISCONNECT":
+		return loopReturn, "LOGOFF", io.EOF
 	case "GOTO":
 		st.previousMenuName = st.currentMenuName // Store current before going to next
 		st.currentMenuName = nextMenuName

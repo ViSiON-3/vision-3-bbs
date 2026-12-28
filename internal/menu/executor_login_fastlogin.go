@@ -36,9 +36,12 @@ func runFastLogin(c *cmdCtx, args string) (*user.User, string, error) {
 		fastlognMenu = loadedMenu
 	}
 
-	renderFastLoginScreen := func() {
+	renderFastLoginScreen := func() error {
 		clearFirst := fastlognMenu != nil && fastlognMenu.GetClrScrBefore()
 		if displayErr := e.displayFile(terminal, "FASTLOGN.ANS", outputMode, c.termWidth, termHeight, clearFirst); displayErr != nil {
+			if errors.Is(displayErr, io.EOF) {
+				return io.EOF
+			}
 			slog.Warn("failed to display FASTLOGN.ANS", "node", nodeNumber, "error", displayErr)
 		}
 
@@ -55,6 +58,7 @@ func runFastLogin(c *cmdCtx, args string) (*user.User, string, error) {
 				terminalio.WriteProcessedBytes(terminal, ansi.ReplacePipeCodes([]byte(prompt)), outputMode)
 			}
 		}
+		return nil
 	}
 
 	// Load FASTLOGN commands
@@ -71,7 +75,9 @@ func runFastLogin(c *cmdCtx, args string) (*user.User, string, error) {
 		return currentUser, "", nil
 	}
 
-	renderFastLoginScreen()
+	if err := renderFastLoginScreen(); err != nil {
+		return nil, "LOGOFF", err
+	}
 
 	// Check for lightbar BAR file.
 	barPath := e.menuFile("bar", "FASTLOGN.BAR")
@@ -234,6 +240,8 @@ func runFastLogin(c *cmdCtx, args string) (*user.User, string, error) {
 		}
 
 		e.showUndefinedMenuInput(terminal, outputMode, nodeNumber)
-		renderFastLoginScreen()
+		if err := renderFastLoginScreen(); err != nil {
+			return nil, "LOGOFF", err
+		}
 	}
 }

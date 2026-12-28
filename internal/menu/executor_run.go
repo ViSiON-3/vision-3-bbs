@@ -43,7 +43,8 @@ type runLoopState struct {
 	isLightbarMenu   bool
 	// artScrolls notes that the current menu's art, as displayed, scrolls the
 	// screen, so coordinates taken from it no longer match (see setToastAnchor).
-	artScrolls bool
+	artScrolls        bool
+	hangupAfterScreen bool
 	// commands is the current menu's command list, which hot-key input
 	// consults to decide whether a key completes a command on its own.
 	commands []CommandRecord

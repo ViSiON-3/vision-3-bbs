@@ -15,7 +15,7 @@ import (
 )
 
 // executeCommandAction handles the logic for executing a command string (GOTO, RUN, DOOR, LOGOFF).
-// Returns: actionType (GOTO, LOGOFF, CONTINUE), nextMenu, resultingUser, and
+// Returns: actionType (GOTO, LOGOFF, DISCONNECT, CONTINUE), nextMenu, resultingUser, and
 // failed, which is true when the command did not do its job: its handler
 // returned an error, it names a handler or door runner that does not exist,
 // or its action type is not one this knows. The menu carries on after a
@@ -52,6 +52,9 @@ func (e *MenuExecutor) executeCommandAction(action string, s ssh.Session, termin
 			slog.Debug("calling registered function for RUN", "node", nodeNumber, "target", runTarget)
 			// RunnableFunc now returns user, nextActionString, error
 			authUser, nextActionStr, runErr := runnableFunc(&cmdCtx{e: e, s: s, terminal: terminal, userManager: userManager, currentUser: currentUser, nodeNumber: nodeNumber, sessionStartTime: sessionStartTime, outputMode: outputMode, termWidth: termWidth, termHeight: termHeight}, runArgs)
+			if errors.Is(runErr, errDisplayHangup) {
+				return "DISCONNECT", "", authUser, false
+			}
 			if runErr != nil {
 				actionType, userResult = e.commandFailure("RUN", runTarget, func() error {
 					return e.writeStringf(terminal, outputMode, e.Strings().ExecRunCommandError, runTarget, runErr)
