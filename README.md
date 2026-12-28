@@ -6,7 +6,14 @@
 
 This project is a work-in-progress refactor and modernization of the classic ViSiON/2 BBS software. The goal is to recreate the core functionality of the classic BBS experience using modern technologies.
 
-There's detailed SysOp documentation [here](https://vision3bbs.com/sysop/).
+[Download ViSiON/3](https://github.com/ViSiON-3/vision-3-bbs/releases/latest) · [Read the SysOp guide](https://vision3bbs.com/sysop/) · [Upgrade an existing board](docs/sysop/getting-started/upgrading.md)
+
+### Highlights in [v0.9.9](https://github.com/ViSiON-3/vision-3-bbs/releases/tag/v0.9.9)
+
+- **Menus and callers.** Choose board and caller colours, offer multiple themes and personal prompts, and draw [scripted menus](docs/sysop/menus/scripted-menus.md) with VPL. The Email Menu adds a new-mail scan, and SysOps can enable welcome mail.
+- **Doors and terminals.** [DOORDROP.INI 1.0](docs/sysop/doors/doors.md#doordropini) passes terminal capabilities and caller preferences to doors. Use `RUN:TERMINFO` to see what the client reported and [door statistics](docs/sysop/doors/generated-menu.md) to show popular or recently played doors.
+- **Network chat (preview).** [V3Net Central](docs/sysop/v3net/central.md) adds signed room and history requests, hub-enforced limits, moderation and caller reports. Upgrade the hub and participating chat boards together.
+- **File transfers.** Telnet binary negotiation fixes repeated ZMODEM CRC errors with SyncTERM. Archive detection checks file signatures before falling back to extensions.
 
 **Note:** This is currently under active development and is not quite feature-complete.
 
@@ -141,7 +148,7 @@ Your reward? The satisfaction of knowing that somewhere, someone is reliving the
 | FTN Setup Wizard              | ✅ Working | Guided setup in `./config`: pick network, download echo list, auto-create areas + `binkd.conf`                     |
 | QWK Networking (QWKnet)       | ✅ Working | Node on QWK-based networks such as DOVE-Net: FTP poll of the hub, REP/QWK packing and tossing with HEADERS.DAT and Synchronet kludges, dupe and loop protection, setup wizard in `./config`. See [QWK Networking](docs/sysop/messages/qwk-networking.md). |
 | V3Net Networking              | 🧪 Experimental | Native inter-BBS message networking via REST+SSE (hub/leaf, signed area lists) — see the [V3Net docs](docs/sysop/v3net/message-areas.md)                                 |
-| V3Net Central                 | 🔬 Preview | Opt-in network board directory, Who's Online, Last Callers, network chat and activity alerts; a preview in 1.0 — see the [Central docs](docs/sysop/v3net/central.md) |
+| V3Net Central                 | 🔬 Preview | Opt-in network board directory, Who's Online, Last Callers, moderated network chat and activity alerts. See the [Central docs](docs/sysop/v3net/central.md) |
 | **Community Features**        |           |                                                                                                                     |
 | Voting System                 | ✅ Working | Voting booths, mandatory topics, SysOp management                                                                   |
 | News System                   | ✅ Working | SysOp-managed news items, auto-display on login                                                                     |
@@ -161,7 +168,7 @@ Your reward? The satisfaction of knowing that somewhere, someone is reliving the
 
 ## Technology Stack
 
-*   **Language:** Go 1.27+
+*   **Language:** Go 1.27.5 or later
 *   **SSH Server:** `github.com/gliderlabs/ssh` — pure-Go SSH server with legacy algorithm support (SyncTerm, NetRunner compatible)
 *   **TUI Framework:** Charmbracelet BubbleTea (`github.com/charmbracelet/bubbletea`) — full-screen terminal editors and admin tools (patched copies of `bubbletea` and `charmbracelet/x/term` live in `third_party/`)
 *   **JavaScript Engine:** `github.com/dop251/goja` — embedded JS runtime for V3 scripting and SyncJS door support
@@ -261,26 +268,53 @@ vision-3-bbs/
 
 ## Setup & Installation
 
-> **Third-party binaries:** `sexyz` (ZMODEM file transfers) and `binkd` (FTN echomail/netmail) are not built by this project. Pre-compiled binaries for these — along with all ViSiON/3 binaries — are available on the [GitHub Releases page](https://github.com/ViSiON-3/vision-3-bbs/releases).
-
 ### Option 1: Download a Pre-Built Release
 
-The fastest way to get started — no Go toolchain required.
+**Already running a board?** Follow the [upgrade guide](docs/sysop/getting-started/upgrading.md).
+Extracting a full bundle over your board can overwrite your configuration, menus and data.
 
-1. Download the archive for your platform from the [GitHub Releases page](https://github.com/ViSiON-3/vision-3-bbs/releases)
-2. Extract it and run the setup script:
-    ```bash
-    tar -xzf vision3_<platform>.tar.gz   # Linux/macOS
-    cd vision3
-    ./setup.sh                            # Linux/macOS
-    .\setup.ps1                           # Windows (PowerShell)
-    ```
-3. Edit `configs/config.json` with your BBS settings
-4. Run the server:
-    ```bash
-    ./vision3         # Linux/macOS
-    .\vision3.exe     # Windows
-    ```
+For a new installation, download the [bundle for your platform](https://github.com/ViSiON-3/vision-3-bbs/releases/latest).
+It includes `sexyz` for ZMODEM and `binkd` for FTN. The files are at the archive
+root. Start in the download directory and use a new, empty destination.
+Substitute your actual filename for the v0.9.9 examples below.
+
+**Linux (amd64)**
+
+```bash
+mkdir vision3 &&
+tar -xzf vision3-bundle-linux-amd64-v0.9.9.tar.gz -C vision3 &&
+cd vision3 &&
+./setup.sh
+```
+
+For Linux on ARM, use the `linux-arm64` or `linux-armv7` archive.
+
+**macOS (Intel and Apple Silicon)**
+
+```bash
+mkdir vision3 &&
+tar -xzf vision3-bundle-darwin-universal-v0.9.9.tar.gz -C vision3 &&
+cd vision3 &&
+./setup.sh
+```
+
+If v0.9.9 setup stops at the quarantine step, follow the
+[macOS setup instructions](docs/sysop/getting-started/installation.md#macos-setup-on-v099)
+before starting the BBS.
+
+**Windows (PowerShell, 64-bit Windows)**
+
+```powershell
+Expand-Archive -Path .\vision3-bundle-windows-amd64-v0.9.9.zip -DestinationPath .\vision3 -ErrorAction Stop
+Set-Location .\vision3
+.\setup.ps1
+```
+
+For 32-bit Windows, use the `windows-386` archive.
+
+Edit `configs/config.json`, then run `./vision3` on Linux or macOS, or
+`.\vision3.exe` on Windows. Change the [default login](#default-login)
+before opening the board to callers.
 
 ### Option 2: Docker (Recommended for Production)
 
@@ -294,7 +328,7 @@ See [Docker Deployment Guide](docs/sysop/getting-started/docker.md) for detailed
 
 ### Option 3: Build from Source
 
-**Go 1.27+** is the only build requirement.
+Building the ViSiON/3 programs requires **Go 1.27.5 or later**.
 
 1. **Clone and set up:**
     ```bash
@@ -365,10 +399,10 @@ Download SyncTerm: https://syncterm.bbsdev.net/
   - `cp437`: Force CP437 output for authentic DOS/BBS experience
 - `--doctor` / `doctor`: Check the current board's configuration and exit without starting listeners
 - `--json` (with doctor): Write the diagnostic report as JSON
-- `--fix` (with doctor): Create missing standard data directories
-- `--dry-run` (with `--fix`): Preview those directory creations without changing files
+- `--fix` (with doctor) creates missing standard data directories, removes shipped defaults and unused keys from `strings.json`, trims redundant theme overrides and moves custom overlay colours into `config.json` under `theme.colors`. Doctor backs up affected configuration files under `data/backups/` first.
+- `./vision3 doctor --fix --dry-run` previews [all proposed repairs](docs/sysop/configuration/configuration.md#safe-fixes---fix) without writing changes.
 
-Doctor exits with status `0` when checks pass, `1` when there are warnings, and `2` when a check fails. It is read-only by default; `--fix` only creates missing standard data directories, and `--dry-run` previews those changes.
+Doctor is read-only by default. It exits with status `0` when checks pass, `1` for warnings and `2` for failures.
 
 The report also checks FTN/BinkD configuration agreement, QWKnet and V3Net setup, message/file area routing and paths, menu command targets, door programs, InfoForms, signup settings, default sysop credentials, bad-name lists, and secret-file permissions. Writable-path checks use the account running `vision3`; on Windows they are a permission-bit hint because Windows ACLs are not evaluated.
 

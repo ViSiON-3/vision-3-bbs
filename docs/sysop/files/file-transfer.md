@@ -20,55 +20,45 @@ program can be added alongside sexyz.
 
 ## Installing sexyz
 
-sexyz is included as a pre-built binary at `bin/sexyz` in the release bundle.
-If it is missing, or you need it for another platform, build it from source.
+The [ViSiON/3 bundles](https://github.com/ViSiON-3/vision-3-bbs/releases)
+include the transfer helper. Version 0.9.9 ships **sexyz 3.7** on all six
+targets. If you build ViSiON/3 from source, the simplest way to get the
+matching helper is to extract the bundle for your platform into a separate
+directory and copy the binary into your board's `bin/` directory.
 
 ### Building sexyz from Source
 
-sexyz is **not available through standard package managers**. It must be
-built from source or obtained from Synchronet BBS.
-
-- Website: https://www.synchro.net
-- Source: https://gitlab.synchro.net
-
-The recommended approach is to build sexyz v3.2 from the Synchronet source repository:
+To reproduce the v0.9.9 helper, use the
+[release build scripts](https://github.com/ViSiON-3/vision-3-release/tree/v0.9.9/scripts).
+The release pins a Synchronet revision and applies a patch for Windows
+standard input and output. The following example builds for Linux amd64
+with Git, Bash, GCC and the standard build tools installed.
 
 ```bash
-# Clone the Synchronet source
-git clone https://gitlab.synchro.net/main/sbbs.git
-cd sbbs
-
-# Build sexyz
-cd src/sbbs3
-make RELEASE=1 sexyz
-
-# The binary will be at:
-# src/sbbs3/*/sexyz (platform-specific subdirectory)
+git clone --depth 1 --branch v0.9.9 https://github.com/ViSiON-3/vision-3-release.git
+cd vision-3-release
+SYNC_REPO=SynchronetBBS/sbbs SYNC_REF=ec922cc6528fb987592ffb5c719b75c2e91c9350 \
+  SEXYZ_SUBDIR=src/sbbs3 TARGET_OS=linux TARGET_ARCH=amd64 \
+  OUTPUT_DIR=output/bin bash scripts/build_sexyz.sh
 ```
 
 ### Installing the binary
 
-```bash
-cp sexyz /path/to/vision3/bin/sexyz
-chmod +x /path/to/vision3/bin/sexyz
-```
-
-Verify it works:
+From the release repo after the build above, replace `/path/to/vision3`
+with your board directory and run the following commands.
 
 ```bash
-bin/sexyz -help
+mkdir -p /path/to/vision3/bin
+install -m 755 output/bin/sexyz /path/to/vision3/bin/sexyz
 ```
-
-You should see version and usage information from Synchronet External X/Y/ZMODEM.
 
 ### Platform Availability
 
-| Platform     | How to Obtain                           |
-| ------------ | --------------------------------------- |
-| Linux x86_64 | Build from source (recommended)         |
-| Linux ARM64  | Build from source                       |
-| macOS        | Build from source                       |
-| Windows      | Pre-built .exe from Synchronet builds   |
+| Platform | Bundle target | File inside the bundle |
+| --- | --- | --- |
+| Linux | `linux-amd64`, `linux-arm64`, `linux-armv7` | `bin/sexyz` |
+| macOS | `darwin-universal` | `bin/sexyz` |
+| Windows | `windows-amd64`, `windows-386` | `bin/sexyz.exe` |
 
 ## Configuration
 
