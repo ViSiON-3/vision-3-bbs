@@ -11,6 +11,8 @@ func (m Model) View() string {
 		return m.viewSplash()
 	}
 	switch m.mode {
+	case modeBRE:
+		return m.viewBRE()
 	case modeTopMenu:
 		return m.viewTopMenu()
 	case modeCategoryMenu:

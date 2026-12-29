@@ -1,0 +1,50 @@
+package main
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strconv"
+	"testing"
+)
+
+func TestBREInitializationNeverResetsExistingData(t *testing.T) {
+	t.Chdir(t.TempDir())
+	old := game
+	defer func() { game = old }()
+	game = "1"
+	if err := os.MkdirAll("drive/1/DATA", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := initialize(context.Background()); err == nil || err.Error() != "refusing reset of existing data" {
+		t.Fatalf("expected refusal before DOS startup, got %v", err)
+	}
+	if _, err := os.Stat("drive/1/INIT.COM"); !os.IsNotExist(err) {
+		t.Fatal("installed reset keys on existing game")
+	}
+}
+
+func TestBREBusyCycleDefersWithoutReleasingPlayerLock(t *testing.T) {
+	t.Chdir(t.TempDir())
+	old := game
+	defer func() { game = old }()
+	root, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile("board.json", []byte(`{"game":`+strconv.Quote(filepath.Join(root, "drive", "1"))+`,"boards":{"1":"a"}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Mkdir("cycle.lock", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = dispatch("cycle"); err != nil {
+		t.Fatal(err)
+	}
+	if err = dispatch("play"); err == nil {
+		t.Fatal("second player admitted")
+	}
+	if _, err = os.Stat("cycle.lock"); err != nil {
+		t.Fatal(err)
+	}
+}

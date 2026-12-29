@@ -1,0 +1,147 @@
+package configeditor
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/protocol"
+)
+
+type breFile struct {
+	path string
+	data []byte
+}
+
+func brePath(root, path string) string {
+	if filepath.IsAbs(path) {
+		return filepath.Clean(path)
+	}
+	return filepath.Join(root, path)
+}
+
+func breJSON(path string, v any) (breFile, error) {
+	data, err := json.MarshalIndent(v, "", "  ")
+	return breFile{path, append(data, '\n')}, err
+}
+
+// The private league uses a shared virtual address book and direct delivery.
+// The sysop mounts drive as C: so no host path ever enters a DOS control file.
+func breJoinFiles(base string, c protocol.BREConfig, node, sysop string) ([]breFile, error) {
+	board := c.Board(node)
+	if board == 0 || len(c.Boards) < 2 {
+		return nil, errors.New("no valid board assignment")
+	}
+	var roster strings.Builder
+	for i := 1; i <= len(c.Boards); i++ {
+		if c.Boards[i] == "" {
+			return nil, errors.New("this wizard requires consecutive boards starting at 1")
+		}
+		fmt.Fprintf(&roster, "%d\r\nBoard%d\r\n1:1/%d\r\nV3Net\r\n--\r\n---\r\n\r\n", i, i, i)
+	}
+	c.Game = filepath.Join(base, "drive", fmt.Sprint(board))
+	c.Spool = filepath.Join(base, "spool")
+	for _, file := range []string{"BRE.EXE", "BRE.OVR"} {
+		info, e := os.Lstat(filepath.Join(c.Game, file))
+		if e != nil || !info.Mode().IsRegular() {
+			return nil, fmt.Errorf("install %s in %s", file, c.Game)
+		}
+	}
+	for _, file := range []string{"INUSE.FLG", "ROUTE.CFG"} {
+		if _, e := os.Lstat(filepath.Join(c.Game, file)); !errors.Is(e, os.ErrNotExist) {
+			return nil, fmt.Errorf("check %s before configuring direct delivery", file)
+		}
+	}
+	sysop = strings.TrimSpace(sysop)
+	if sysop == "" || len(sysop) > 35 || breLine(sysop) != sysop {
+		sysop = "SysOp"
+	}
+	cfg := fmt.Sprintf("%s\r\nBoard%d\r\n1:1/%d\r\nC:\\%d\\IN\r\nC:\\%d\\NET\r\n%d\r\nNONE\r\n", sysop, board, board, board, board, c.League)
+	local, err := breJSON(filepath.Join(base, "board.json"), c)
+	if err != nil {
+		return nil, err
+	}
+	return []breFile{
+		{filepath.Join(c.Game, "BBS.CFG"), []byte(cfg)},
+		{filepath.Join(c.Game, "BRNODES.DAT"), []byte(roster.String())},
+		local,
+	}, nil
+}
+
+// Check every target before creating anything. Publication via Link never
+// replaces a file created by another process after the preview.
+func breMissing(files []breFile) ([]breFile, error) {
+	var missing []breFile
+	for _, file := range files {
+		info, e := os.Lstat(file.path)
+		if errors.Is(e, os.ErrNotExist) {
+			missing = append(missing, file)
+			continue
+		}
+		if e != nil {
+			return nil, e
+		}
+		if info.Mode().IsRegular() && info.Size() == int64(len(file.data)) {
+			old, e := os.ReadFile(file.path)
+			if e == nil && bytes.Equal(old, file.data) {
+				continue
+			}
+		}
+		return nil, fmt.Errorf("existing file differs: %s", file.path)
+	}
+	return missing, nil
+}
+
+func publishBRE(file breFile) error {
+	f, err := os.CreateTemp(filepath.Dir(file.path), ".bre-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(f.Name()) }()
+	_, err = f.Write(file.data)
+	if err = errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	return os.Link(f.Name(), file.path)
+}
+
+func saveBRE(files []breFile) (err error) {
+	pending, err := breMissing(files)
+	if err != nil {
+		return err
+	}
+	if len(files) == 3 {
+		game := filepath.Dir(files[0].path)
+		flag := filepath.Join(game, "INUSE.FLG")
+		lock, e := os.OpenFile(flag, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if e != nil {
+			return fmt.Errorf("cannot reserve idle game: %w", e)
+		}
+		defer func() { err = errors.Join(err, os.Remove(flag)) }()
+		if e = lock.Close(); e != nil {
+			return e
+		}
+		if _, e = os.Lstat(filepath.Join(game, "ROUTE.CFG")); !os.IsNotExist(e) {
+			return errors.New("check ROUTE.CFG before configuring direct delivery")
+		}
+		for _, name := range []string{"IN", "NET", "OUTBOUND"} {
+			path := filepath.Join(game, name)
+			if err = os.MkdirAll(path, 0700); err != nil {
+				return err
+			}
+			if info, e := os.Lstat(path); e != nil || !info.IsDir() {
+				return fmt.Errorf("expected directory: %s", path)
+			}
+		}
+	}
+	for _, file := range pending {
+		if err = publishBRE(file); err != nil {
+			return err
+		}
+	}
+	return nil
+}

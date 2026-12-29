@@ -60,6 +60,9 @@ func (m Model) selectCategoryMenuItem() (Model, tea.Cmd) {
 	if item.Mode != 0 {
 		m.returnMode = modeCategoryMenu
 		// FTN wizard needs initialization before entering.
+		if item.Mode == modeBRE {
+			return m.enterBRE()
+		}
 		if item.Mode == modeFTNWizardForm {
 			return m.enterFTNWizard()
 		}

@@ -70,6 +70,7 @@ const (
 	modeAreaSyncConfirm                          // Apply an Auto-Create change to the network's existing areas
 	modeColorRamp                                // Colour ramp editor over the edit screen (color_ramp.go)
 	modeColorAttr                                // Colour attribute picker over the edit screen (color_attr.go)
+	modeBRE                                      // BRE league creation and board setup
 )
 
 // topMenuItem defines an entry in the top-level menu.
@@ -153,6 +154,7 @@ type wizardState struct {
 
 // Model is the BubbleTea model for the config editor TUI.
 type Model struct {
+	bre *breSetup
 	// Config data
 	configs    *allConfigs
 	origServer config.ServerConfig // snapshot for dirty tracking
@@ -459,6 +461,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case subscribeAreasMsg:
 		return m.handleSubscribeAreasMsg(msg)
 
+	case breLoaded:
+		return m.finishBRE(msg)
 	case fetchNodesMsg:
 		return m.handleFetchNodesMsg(msg)
 
@@ -492,6 +496,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch m.mode {
 		case modeTopMenu:
 			result, cmd = m.updateTopMenu(msg)
+		case modeBRE:
+			result, cmd = m.updateBRE(msg)
 		case modeCategoryMenu:
 			result, cmd = m.updateCategoryMenu(msg)
 		case modeSysConfigMenu:
@@ -690,6 +696,7 @@ func (m Model) selectTopMenuItem() (Model, tea.Cmd) {
 		m.catMenuItems = []categoryMenuItem{
 			{Label: "Doors", RecordType: "door"},
 			{Label: "Door Categories", RecordType: "doorcategory"},
+			{Label: "BRE League Setup", Mode: modeBRE},
 		}
 		m.catMenuCursor = 0
 		m.mode = modeCategoryMenu

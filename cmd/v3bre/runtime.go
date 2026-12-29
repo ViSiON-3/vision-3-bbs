@@ -1,0 +1,234 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+)
+
+var game string
+
+func dispatch(mode string) error {
+	if mode != "play" && mode != "cycle" && mode != "initialize" {
+		return run(mode)
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	if mode == "initialize" && !strings.HasPrefix(filepath.Base(wd), ".bre-init-") {
+		return errors.New("initialization requires isolated wizard staging")
+	}
+	raw, err := os.ReadFile("board.json")
+	if err != nil {
+		return err
+	}
+	var cfg config
+	if err = json.Unmarshal(raw, &cfg); err != nil {
+		return err
+	}
+	game = filepath.Base(cfg.Game)
+	n, err := strconv.Atoi(game)
+	if err != nil || n < 1 || n > 255 || strconv.Itoa(n) != game || cfg.Boards[n] == "" {
+		return errors.New("invalid game directory")
+	}
+	if mode != "initialize" && filepath.Join(wd, "drive", game) != cfg.Game {
+		return errors.New("wrong game path")
+	}
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	play := mode == "play"
+	if err = os.Mkdir("cycle.lock", 0700); err != nil {
+		if !play && errors.Is(err, os.ErrExist) {
+			slog.Warn("BRE busy, cycle deferred")
+			return nil
+		}
+		return fmt.Errorf("BRE busy or interrupted: %w", err)
+	}
+	defer func() { _ = os.Remove("cycle.lock") }()
+	if mode == "initialize" {
+		ctx, stop := context.WithTimeout(ctx, 15*time.Second)
+		defer stop()
+		return initialize(ctx)
+	}
+	if _, err = os.Stat(filepath.Join(cfg.Game, "DATA", "GAME.DAT")); err != nil {
+		return err
+	}
+	var e error
+	if _, e = os.Stat("drive/" + game + "/INUSE.FLG"); !os.IsNotExist(e) {
+		return errors.New("game in use or interrupted; inspect INUSE.FLG")
+	}
+	if play {
+		id, err := strconv.ParseUint(os.Getenv("BBS_USERID"), 10, 32)
+		if err != nil || id == 0 {
+			return errors.New("required BBS user ID missing")
+		}
+		name := "V" + strconv.FormatUint(id, 36)
+		mins, _ := strconv.Atoi(os.Getenv("BBS_TIMELEFT"))
+		if mins <= 0 {
+			return errors.New("no time left")
+		}
+		if e = os.WriteFile("needs-export", nil, 0600); e != nil {
+			return e
+		}
+		return door(ctx, name, min(mins, 30))
+	}
+	ctx, cancel = context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
+	slog.Info("cycle start")
+	if e = syncGame(ctx); e != nil {
+		return e
+	}
+	day := time.Now().Format("2006-01-02")
+	last, e := os.ReadFile("last-day")
+	if e != nil && !os.IsNotExist(e) {
+		return e
+	}
+	in, e := os.ReadDir("drive/" + game + "/IN")
+	if e != nil {
+		return e
+	}
+	_, pending := os.Stat("needs-export")
+	if pending != nil && !os.IsNotExist(pending) {
+		return pending
+	}
+	if string(last) == day && len(in) == 0 && os.IsNotExist(pending) {
+		slog.Info("idle poll complete")
+		return nil
+	}
+	// Retain the export request if an import succeeds but its reply fails.
+	if e = os.WriteFile("needs-export", nil, 0600); e != nil {
+		return e
+	}
+	if string(last) != day {
+		if e = maintenance(ctx, "planetary"); e != nil {
+			return e
+		}
+		if e = os.WriteFile("last-day", []byte(day), 0600); e != nil {
+			return e
+		}
+	} else {
+		if e = maintenance(ctx, "inbound"); e != nil {
+			return e
+		}
+		if e = maintenance(ctx, "outbound"); e != nil {
+			return e
+		}
+	}
+	if e = syncGame(ctx); e != nil {
+		return e
+	}
+	if e = os.Remove("needs-export"); e != nil {
+		return e
+	}
+	slog.Info("cycle complete")
+	return nil
+}
+func syncGame(ctx context.Context) error {
+	exe, e := os.Executable()
+	if e != nil {
+		return e
+	}
+	cmd := exec.CommandContext(ctx, exe, "board.json")
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	return cmd.Run()
+}
+func dos(ctx context.Context, serial, command string) (*exec.Cmd, error) {
+	cfg := "[cpu]\ncpu_cycles=60000\n[serial]\nserial1=" + serial + "\n"
+	if e := os.WriteFile("dos.conf", []byte(cfg), 0600); e != nil {
+		return nil, e
+	}
+	bin, err := os.ReadFile("dosbox.path")
+	if err != nil {
+		return nil, err
+	}
+	p := exec.CommandContext(ctx, string(bin), "-conf", "dos.conf", "-c", "mount c drive", "-c", "c:", "-c", "config -securemode", "-c", "cd "+game, "-c", command, "-c", "exit")
+	p.Env = append(os.Environ(), "SDL_VIDEODRIVER=dummy", "SDL_AUDIODRIVER=dummy")
+	p.Stderr = io.Discard
+	return p, p.Start()
+}
+func maintenance(ctx context.Context, mode string) error {
+	slog.Info("BRE maintenance", "mode", mode)
+	prefix := ""
+	if mode == "reset" {
+		prefix = "init.com\r\n"
+	}
+	if e := os.WriteFile("drive/"+game+"/CYCLE.BAT", []byte(prefix+"bre "+mode+" /detailed\r\nif errorlevel 1 goto fail\r\necho done > c:\\DONE\r\n:fail\r\nexit\r\n"), 0600); e != nil {
+		return e
+	}
+	if e := os.Remove("drive/DONE"); e != nil && !os.IsNotExist(e) {
+		return e
+	}
+	p, e := dos(ctx, "disabled", "cycle")
+	if e != nil {
+		return e
+	}
+	if e = p.Wait(); e != nil {
+		return e
+	}
+	if _, e = os.Stat("drive/DONE"); e != nil {
+		return fmt.Errorf("%s failed: %w", mode, e)
+	}
+	return nil
+}
+func door(ctx context.Context, name string, mins int) error {
+	l, e := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if e != nil {
+		return e
+	}
+	defer func() { _ = l.Close() }()
+	drop := fmt.Sprintf("%s\r\n1\r\n1\r\n24\r\n38400\r\n1\r\n%d\r\n%s\r\n", name, mins, name)
+	if e = os.WriteFile("drive/"+game+"/DOORFILE.SR", []byte(drop), 0600); e != nil {
+		return e
+	}
+	p, e := dos(ctx, fmt.Sprintf("nullmodem server:127.0.0.1 port:%d transparent:1 rxdelay:2", l.Addr().(*net.TCPAddr).Port), "bre")
+	if e != nil {
+		return e
+	}
+	_ = l.SetDeadline(time.Now().Add(5 * time.Second))
+	c, e := l.AcceptTCP()
+	if e != nil {
+		_ = p.Process.Kill()
+		_ = p.Wait()
+		return e
+	}
+	defer func() { _ = c.Close() }()
+	_ = l.Close()
+	go func() { _, _ = io.Copy(c, os.Stdin); _ = c.CloseWrite() }()
+	_, _ = io.Copy(os.Stdout, c)
+	return p.Wait()
+}
+
+// The wizard mounts only the disposable, freshly populated staging tree.
+// INIT.COM queues Enter, Escape and N (decline coordinator league reset).
+// Rebuild with nasm -f bin testdata/reset.asm and compare with the bytes here.
+func initialize(ctx context.Context) error {
+	dir := filepath.Join("drive", game)
+	if _, err := os.Lstat(filepath.Join(dir, "DATA")); !os.IsNotExist(err) {
+		return errors.New("refusing reset of existing data")
+	}
+	keys := []byte{0xba, 0xd, 0x1, 0xb8, 0x1c, 0x25, 0xcd, 0x21, 0xba, 0x3f, 0x1, 0xcd, 0x27, 0x2e, 0xfe, 0xe, 0x34, 0x1, 0x75, 0x1f, 0x2e, 0xc6, 0x6, 0x34, 0x1, 0x6, 0x60, 0x1e, 0xe, 0x1f, 0x8b, 0x36, 0x35, 0x1, 0xad, 0x85, 0xc0, 0x74, 0xa, 0x89, 0x36, 0x35, 0x1, 0x89, 0xc1, 0xb4, 0x5, 0xcd, 0x16, 0x1f, 0x61, 0xcf, 0x11, 0x37, 0x1, 0xd, 0x1c, 0x1b, 0x1, 0x6e, 0x31, 0x0, 0x0}
+	if err := os.WriteFile(filepath.Join(dir, "INIT.COM"), keys, 0600); err != nil {
+		return err
+	}
+	if err := maintenance(ctx, "reset"); err != nil {
+		return err
+	}
+	info, err := os.Stat(filepath.Join(dir, "DATA", "GAME.DAT"))
+	if err != nil || info.Size() == 0 {
+		return errors.New("BRE did not create GAME.DAT")
+	}
+	return nil
+}

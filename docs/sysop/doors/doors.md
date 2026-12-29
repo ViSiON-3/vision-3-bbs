@@ -4,6 +4,8 @@ Doors are external programs launched from the BBS: games, utilities, anything th
 
 This page explains every door setting and how doors behave while they run. **Setting up your first door?** Start with [Setting Up Doors](how-to-guides/doors.md), which walks through a DOS door, a native door, a Synchronet JS door and a VPL script step by step. The hand-edited `configs/doors.json` file, the dropfile formats, placeholders and environment variables are in the [Technical Reference](#technical-reference) at the bottom.
 
+For a private Barren Realms Elite league, see [BRE League Setup](v3net/bre.md).
+
 Doors that live on another machine are set up differently: see [Door Servers](doors/door-servers.md) for connecting out to a shared door server over RLogin or Telnet.
 
 ## Door Types
