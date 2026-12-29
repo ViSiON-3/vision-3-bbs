@@ -808,7 +808,7 @@ readerLoop:
 					singleKey := rune(key)
 					// Check if it's a direct command key
 					switch unicode.ToUpper(singleKey) {
-					case 'N', 'R', 'S', 'T', 'P', 'J', 'M', 'L', 'Q', 'D', 'V', 'E', 'K', 'I', '?':
+					case 'N', 'R', 'S', 'T', 'P', 'J', 'M', 'L', 'Q', 'D', 'V', 'E', 'K', 'I', 'W', '?':
 						selectedKey = unicode.ToUpper(singleKey)
 					default:
 						// Not a recognized command, show lightbar
@@ -1278,6 +1278,23 @@ readerLoop:
 					if errors.Is(vErr, io.EOF) {
 						return nil, "LOGOFF", currentMsgNum, io.EOF
 					}
+				}
+				needsRedraw = true
+				continue
+
+			case 'W': // Write: send the message to the caller as a text file
+				svErr := e.saveMessage(s, terminal, currentUser, nodeNumber, outputMode, currentAreaTag, areaName, currentMsg, termHeight)
+				// The transfer had the session, so its input handler is new.
+				sessionIH = getSessionIH(s)
+				reader = bufio.NewReader(sessionIH)
+				if errors.Is(svErr, editor.ErrIdleTimeout) {
+					return nil, "LOGOFF", currentMsgNum, editor.ErrIdleTimeout
+				}
+				if errors.Is(svErr, io.EOF) {
+					return nil, "LOGOFF", currentMsgNum, io.EOF
+				}
+				if svErr != nil {
+					slog.Error("save message", "node", nodeNumber, "msg", currentMsg.MsgNum, "area", currentAreaID, "error", svErr)
 				}
 				needsRedraw = true
 				continue
