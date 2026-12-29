@@ -65,15 +65,17 @@ func messageFileText(msg *message.DisplayMessage, board, areaName string, mode a
 		lines[i] = ansi.DropControls(plainText(line))
 	}
 
-	body := bodyForDisplay(msg.Body, msg.Charset)
+	// Colours go before the art is drawn: a code left in would take up columns.
+	body := string(ansi.ReplaceColorPipeCodes([]byte(bodyForDisplay(msg.Body, msg.Charset))))
+	var rows []string
 	if detectAnsiArtInMessage(body) {
-		lines = append(lines, ansi.RenderANSIArtToLines(body, ansi.ArtWidth, 500)...)
+		rows = ansi.RenderANSIArtToLines(body, ansi.ArtWidth, 500)
 	} else {
 		body = strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(dropTruncatedEscapes(body))
-		lines = append(lines, strings.Split(body, "\n")...)
+		rows = strings.Split(body, "\n")
 	}
-	for i, line := range lines {
-		lines[i] = strings.TrimRight(plainText(line), " ")
+	for _, row := range rows {
+		lines = append(lines, strings.TrimRight(ansi.StripAnsi(row), " "))
 	}
 	text := strings.TrimRight(strings.Join(lines, "\r\n"), "\r\n") + "\r\n"
 	if mode == ansi.OutputModeCP437 {

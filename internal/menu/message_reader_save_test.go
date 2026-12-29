@@ -119,6 +119,13 @@ func TestMessageFileText(t *testing.T) {
 	if art := string(messageFileText(msg, "B", "Gen", ansi.OutputModeUTF8)); !strings.HasSuffix(art, "\r\nupper\r\n  lower\r\n") {
 		t.Errorf("art = %q", art)
 	}
+
+	// Colour codes take no columns, so what the cursor lands on is what the
+	// reader shows; a code the drawing itself spells out is text.
+	msg.Body = "|12ABC\x1b[1;4HD\x1b[2;1H|1\x1b[2;3H2"
+	if art := string(messageFileText(msg, "B", "Gen", ansi.OutputModeUTF8)); !strings.HasSuffix(art, "\r\nABCD\r\n|12\r\n") {
+		t.Errorf("coloured art = %q", art)
+	}
 }
 
 func TestMessageFileName(t *testing.T) {
