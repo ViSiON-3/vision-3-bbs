@@ -1580,10 +1580,9 @@ Colours you authored are not touched. The roles colour only what the BBS
 generates: highlights, command bars, hint rows and separator lines. ANSI
 art, the `.TOP`, `.MID` and `.BOT` templates (so the unselected rows of a
 list, which are drawn from the `.MID` template), menu prompts and
-`strings.json` keep the colours written in them. So do the generated door
-menu's unselected entries: they are drawn from its `.MID` template, in the
-colours written there (the terminal's default where it sets none), unless a
-`DOORMENUHI.BAR` gives them its regular colour.
+`strings.json` keep the colours written in them. The stock generated Doors
+menu uses the regular colour in `DOORMENUHI.BAR` for unselected rows.
+Set that screen to inherit to restore the row template colours.
 
 The board can override any of these without touching the theme; see
 [Board Colour Overrides](#board-colour-overrides) for that and the full

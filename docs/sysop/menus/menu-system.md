@@ -1156,10 +1156,10 @@ regular color for its rows. Like any menu file, a copy in
 | `MSGCONFHI.BAR` | Message conference list |
 | `DOORMENUHI.BAR` | [Generated door menu](doors/generated-menu.md) |
 
-The default theme ships none of these, so all five screens follow the shared
-colours. (`FILELISTHI`, `MSGAREAHI` and `MSGCONFHI` used to ship; they only
-repeated the shared highlight and were retired, with no change to how the
-screens look. A BAR of your own, in `menus/` or `menus.d/`, keeps working.)
+The stock v3 menu set ships `DOORMENUHI.BAR` for the generated Doors
+picker. It uses bright white on dark cyan for the selection and light gray
+on black for other rows. The other four screens use the shared colours
+unless you provide your own BAR.
 
 A screen with one of these files uses it over the theme's colours and the
 board's: it is the top layer of the

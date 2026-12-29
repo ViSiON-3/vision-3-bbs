@@ -214,12 +214,11 @@ file resolves through the usual menu-set overlay before shipped files.
   `menuedit` lists it with the other menus and edits these fields, saving to
   the overlay. It has no `.CFG`: the entries come from `doors.json`, so
   commands added under F10 are never read.
-- `bar/DOORMENUHI.BAR` (optional, not shipped): the first record supplies
-  highlight and regular colors for this menu only; coordinates are ignored.
-  Without it, or with an
-  [inherit marker](menus/menu-system.md#per-screen-lightbar-colors) in its
-  place, the highlight is the shared `lightbarSelected` colour, as in the
-  other lightbars, and rows keep their template colors.
+- `bar/DOORMENUHI.BAR` sets the selected row to bright white on dark cyan
+  (DOS attribute 63) and other rows to light gray on black (7). Only the
+  first record's colors matter. To use the caller or theme highlight and
+  restore template row colors, put an [inherit marker](menus/menu-system.md#per-screen-lightbar-colors)
+  in `menus.d/v3/bar/DOORMENUHI.BAR`.
 - `templates/DOORMENU.TOP`, `.MID`, `.BOT`: door header, repeated row, footer,
   used for any list without its own per-category art, including **Other** and
   a flat menu.
@@ -255,7 +254,16 @@ filling the final terminal column to prevent terminal-dependent autowrap.
 Header/footer and expanded row heights determine how many entries fit. Very
 small screens or art taller than the screen still show at least one entry.
 
-The shipped menu set includes generic art and an `EXAMPLES` category header.
+The stock six-line header spans 79 columns. It shows `Main > ^CN` in green
+with a bright cyan separator. The category picker uses the menu title for
+`^CN`. Inside a category it shows the category name. The Back hint begins
+at column 63, leaving 28 columns for the name with a space before the hint.
+Keep longer labels in mind when customizing the art.
+
+The stock footers show paging controls only on multi-page lists. If you
+override a header, include `[Q/ESC] Back` in your art or add it to the
+corresponding footer. Check existing footer overrides for duplicate hints.
+The shipped `EXAMPLES` header uses the same design as the generic header.
 
 Per-door custom hotkeys, dimmed locked entries and favourites are not part of this version.
 

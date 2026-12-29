@@ -176,7 +176,8 @@ func TestDoorMenuCategoryBackAndDirectAccess(t *testing.T) {
 	if _, _, err := runDoorMenu(c, ""); err != nil {
 		t.Fatal(err)
 	}
-	if len(*calls) != 1 || !strings.Contains(s.output(), "Categories") {
+	plain := ansi.StripAnsi(s.output())
+	if len(*calls) != 1 || strings.Count(plain, "Main > Doors") != 2 || !strings.Contains(plain, "Main > Games") {
 		t.Fatalf("calls %v output %q", *calls, s.output())
 	}
 	cfg.DoorCategories[0].MinAccessLevel = 100
@@ -284,7 +285,7 @@ func TestDoorMenuResizeAfterLaunch(t *testing.T) {
 		t.Fatal(*calls)
 	}
 	output := stripAreaAnsi(s.output())
-	if !strings.Contains(output, "Page 1 of 4") || !strings.Contains(output, "Page 1 of 2") {
+	if !strings.Contains(output, "Page 1 of 5") || !strings.Contains(output, "Page 1 of 2") {
 		t.Fatalf("missing resized pagination: %s", output)
 	}
 }
@@ -409,7 +410,7 @@ func TestDoorMenuColumnsLayout(t *testing.T) {
 		if strings.Contains(l, "Door D") {
 			rows = append(rows, l)
 		}
-		if ansi.VisibleLength(l) > 79 {
+		if ansi.VisibleLength(strings.TrimRight(l, "\r")) > 79 {
 			t.Errorf("line reaches the last column: %q", l)
 		}
 	}
@@ -454,7 +455,7 @@ func TestDoorMenuLightbarRepaintsInPlace(t *testing.T) {
 		if got := strings.Count(out, ansi.ClearScreen()); got != tc.clears {
 			t.Errorf("%q: %d screen clears, want %d", tc.input, got, tc.clears)
 		}
-		if tc.clears == 1 && !strings.Contains(out, ansi.SaveCursor()+ansi.MoveCursor(3, 1)) {
+		if tc.clears == 1 && !strings.Contains(out, ansi.SaveCursor()+ansi.MoveCursor(8, 1)) {
 			t.Errorf("%q: no in-place repaint of the first row", tc.input)
 		}
 	}
@@ -504,10 +505,46 @@ func TestDoorMenuRepaintBelowWideHeader(t *testing.T) {
 	}
 }
 
-// With no DOORMENUHI.BAR the bar follows the theme, like the other lightbars,
-// so a sysop recolours the board in one place.
+func TestDoorMenuShippedBar(t *testing.T) {
+	c, s, _ := doorMenuHarness(t, "lightbar", "q", 3)
+	if _, _, err := runDoorMenu(c, ""); err != nil {
+		t.Fatal(err)
+	}
+	out := s.output()
+	lines := strings.Split(out, "\n")
+	if len(lines) < 6 {
+		t.Fatal("incomplete header")
+	}
+	for i, line := range lines[:5] {
+		if _, width := ansi.ArtGeometry([]byte(strings.TrimRight(line, "\r")), 80); width != 79 {
+			t.Errorf("header row %d ends at column %d, want 79", i+1, width)
+		}
+	}
+	if !strings.Contains(out, colorCodeToAnsi(63)) || !strings.Contains(out, colorCodeToAnsi(7)) {
+		t.Fatal("expected white on cyan selection and grey on black rows")
+	}
+}
+
+func useInheritedDoorBar(t *testing.T, c *cmdCtx) {
+	t.Helper()
+	root := t.TempDir()
+	for _, dir := range []string{"templates", "mnu"} {
+		if err := os.CopyFS(filepath.Join(root, dir), os.DirFS(filepath.Join(c.e.MenuSetPath, dir))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(root, "bar"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "bar", "DOORMENUHI.BAR"), []byte("INHERIT\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	c.e.MenuSetPath = root
+}
+
 func TestDoorMenuHighlightFollowsTheme(t *testing.T) {
 	c, s, _ := doorMenuHarness(t, "lightbar", "q", 3)
+	useInheritedDoorBar(t, c)
 	c.e.SetTheme(config.ThemeConfig{YesNoHighlightColor: 47})
 	if _, _, err := runDoorMenu(c, ""); err != nil {
 		t.Fatal(err)
@@ -603,8 +640,8 @@ func TestDoorMenuNoPagingAtOnePageBoundary(t *testing.T) {
 			t.Fatal(err)
 		}
 		out = s.output()
-		if !strings.Contains(ansi.StripAnsi(out), "Q/ESC") || !strings.Contains(out, "Quit / Back") {
-			t.Fatalf("%d doors: missing quit reminder", n)
+		if strings.Count(ansi.StripAnsi(out), "[Q/ESC] Back") != 1 || strings.Contains(out, "Quit / Back") {
+			t.Fatalf("%d doors: expected one Back hint in the header", n)
 		}
 		return !strings.Contains(out, "Page") && strings.Contains(out, fmt.Sprintf("D%02d", n)), out
 	}
@@ -613,10 +650,10 @@ func TestDoorMenuNoPagingAtOnePageBoundary(t *testing.T) {
 		n++
 	}
 	// The stock 24-row layout keeps the quit reminder even when the page
-	// count is dropped, leaving 18 rows for one-line doors.
-	if n != 18 {
+	// count is dropped, leaving 14 rows for one-line doors.
+	if n != 14 {
 		_, out := fits(n + 1)
-		t.Fatalf("largest one-page list = %d doors, want 18; %d doors drew:\n%q", n, n+1, out)
+		t.Fatalf("largest one-page list = %d doors, want 14; %d doors drew:\n%q", n, n+1, out)
 	}
 	for _, count := range []int{n, n + 1} {
 		_, out := fits(count)
@@ -631,6 +668,7 @@ func TestDoorMenuNoPagingAtOnePageBoundary(t *testing.T) {
 func TestDoorMenuHighlightUnderChangedRole(t *testing.T) {
 	theme := config.ThemeConfig{YesNoHighlightColor: 31, LightbarSelected: config.SetColor(78)}
 	c, s, _ := doorMenuHarness(t, "lightbar", "q", 3)
+	useInheritedDoorBar(t, c)
 	c.e.SetTheme(theme)
 	if _, _, err := runDoorMenu(c, ""); err != nil {
 		t.Fatal(err)
