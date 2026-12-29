@@ -248,3 +248,23 @@ func TestAnsiGlyphs(t *testing.T) {
 		t.Errorf("no argument = %q", got)
 	}
 }
+
+// TestAnsiTemplateText checks both template encodings and basename restrictions.
+func TestAnsiTemplateText(t *testing.T) {
+	h := newHarness(t, harnessOpts{})
+	h.writeFile("menus/v3/templates/A.TOP", "\xdb|11{date}")
+	h.writeFile("menus/v3/templates/B.BOT", "\ufeff█|11{date}")
+	h.writeFile("scripts/private.json", "secret")
+	h.writeFile("scripts/sub/test.MID", "nested")
+	h.writeFile("outside.MID", "outside")
+	for _, name := range []string{"A.TOP", "B.BOT"} {
+		if got := h.eval(`v3.ansi.template("` + name + `")`).String(); got != "█|11{date}" {
+			t.Errorf("%s returned %q", name, got)
+		}
+	}
+	for _, name := range []string{"private.json", "sub/test.MID", "../outside.MID", "missing.TOP"} {
+		if !goja.IsUndefined(h.eval(`v3.ansi.template("` + name + `")`)) {
+			t.Errorf("unexpected template %q", name)
+		}
+	}
+}

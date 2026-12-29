@@ -943,6 +943,7 @@ Display ANSI art files (.ANS) from scripts, and draw art a script has read. `dis
 | Function | Description |
 |----------|-------------|
 | `display(filename)` | Read and display an .ANS file with pipe-code processing |
+| `template(filename)` | Read a .TOP, .MID or .BOT basename through the same art lookup. Returns Unicode text with pipe codes intact, or `undefined` if unavailable. Accepts UTF-8 or CP437 and strips SAUCE. See [AutoMessage](how-to-guides/door-vpl.md#automessage). |
 | `displayRaw(filename)` | Display an .ANS file without pipe-code processing |
 | `render(text, options)` | Draw art into rows of text (see below) |
 | `sauce(text)` | Read art's SAUCE title, author and group (see below) |

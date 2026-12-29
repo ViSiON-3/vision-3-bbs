@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/menuset"
 
@@ -17,6 +18,31 @@ import (
 func registerAnsi(v3 *goja.Object, eng *Engine) {
 	vm := eng.vm
 	obj := vm.NewObject()
+
+	// Return text before pipe expansion so a script can fill a template.
+	jsutil.Set(obj, "template", func(call goja.FunctionCall) goja.Value {
+		name := call.Argument(0).String()
+		if filepath.Base(name) != name || strings.ContainsAny(name, "/\\:") {
+			return goja.Undefined()
+		}
+		switch strings.ToUpper(filepath.Ext(name)) {
+		case ".TOP", ".MID", ".BOT":
+		default:
+			return goja.Undefined()
+		}
+		path := resolveAnsiPath(eng, name)
+		if path == "" {
+			return goja.Undefined()
+		}
+		data, err := ansi.GetAnsiFileContent(path)
+		if err != nil {
+			return goja.Undefined()
+		}
+		if !utf8.Valid(data) {
+			data = ansi.ConvertCP437ToUTF8(data)
+		}
+		return vm.ToValue(strings.TrimPrefix(string(data), "\uFEFF"))
+	})
 
 	// display(filename) — read and display an .ANS file with pipe-code processing.
 	// File path is resolved relative to the script's working directory,
