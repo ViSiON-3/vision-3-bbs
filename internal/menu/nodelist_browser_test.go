@@ -337,6 +337,24 @@ Hub,200,Hub_Two,Here,Me,-,300
 		screen, _ := browse(t, env, "dupnet", "/"+query+"\r\r")
 		wantOnScreen(t, screen, want...)
 	}
+	// The hubs can share an address as well.
+	hubs := nodelistBoard(t, map[string]string{"dupnet": `Zone,21,Dup_ZC,Here,Me,-,300
+Host,4,Net_Four,Here,Me,-,300
+Hub,100,Hub_One,Here,Me,-,300
+,1,First_System,Here,Ann,-,300
+Host,4,Net_Four_Again,Here,Me,-,300
+Hub,100,Hub_Two,Here,Me,-,300
+,1,Second_System,Here,Bob,-,300
+`})
+	for keys, want := range map[string][]string{
+		"/first\r\r":                            {"First System", "21:4/100 Hub One"},
+		"/second\r\r":                           {"Second System", "21:4/100 Hub Two"},
+		"/21:4/1\r" + keyDown + "\r":            {"Second System", "21:4/100 Hub Two"},
+		"\r" + keyDown + keyDown + "\r\x1b[F\r": {"Second System", "21:4/100 Hub Two"},
+	} {
+		screen, _ := browse(t, hubs, "dupnet", keys)
+		wantOnScreen(t, screen, want...)
+	}
 	screen, _ := browse(t, env, "dupnet", "/21:4/1\r")
 	wantOnScreen(t, screen, "First System", "Second System", "Third System")
 	screen, _ = browse(t, env, "dupnet", "/21:4/1\r"+keyDown+keyDown+"\r")
@@ -360,7 +378,7 @@ func TestNodelistBrowserWideText(t *testing.T) {
 		}
 		env := newMenuEnv(t)
 		b := &nodelistBrowser{c: &cmdCtx{e: env.e, outputMode: tc.mode, termWidth: 80, termHeight: 24}}
-		for _, line := range b.nodeScreen("widenet", n, "").lines {
+		for _, line := range b.nodeScreen("widenet", n, nil).lines {
 			if w := columnWidth(stripEscapes(string(ansi.ReplacePipeCodes([]byte(line)))), true, tc.mode); w > 80 {
 				t.Errorf("mode %v: %d columns: %q", tc.mode, w, line)
 			}

@@ -179,13 +179,13 @@ func (b *nodelistBrowser) netsScreen(network string, z ftn.NodelistZone) *nodeli
 // nodesScreen lists a net's systems: the entry that opens it, then the rest.
 func (b *nodelistBrowser) nodesScreen(network string, n ftn.NodelistNet) *nodelistScreen {
 	scr := &nodelistScreen{title: network + " " + netAddress(n.Head) + " " + n.Head.Name, network: network}
-	add := func(node ftn.CompiledNode, hub string) {
+	add := func(node ftn.CompiledNode, hub *ftn.CompiledNode) {
 		scr.rows = append(scr.rows, nodelistRow{
-			network: network, address: node.Address, node: node, under: hub != "",
+			network: network, address: node.Address, node: node, under: hub != nil,
 			open: func() []*nodelistScreen { return screens(b.nodeScreen(network, node, hub)) },
 		})
 	}
-	add(n.Head, "")
+	add(n.Head, nil)
 	for _, m := range n.Nodes {
 		add(m.CompiledNode, m.Hub)
 	}
@@ -216,7 +216,7 @@ var nodelistStatus = map[string]string{
 }
 
 // nodeScreen describes one system.
-func (b *nodelistBrowser) nodeScreen(network string, n ftn.CompiledNode, hub string) *nodelistScreen {
+func (b *nodelistBrowser) nodeScreen(network string, n ftn.CompiledNode, hub *ftn.CompiledNode) *nodelistScreen {
 	scr := &nodelistScreen{title: n.Address + " " + n.Name, network: network, variant: nodelistNode}
 	const labelWidth = 10
 	width := min(b.c.termWidth, ansi.ArtWidth) - labelWidth - 3
@@ -237,13 +237,8 @@ func (b *nodelistBrowser) nodeScreen(network string, n ftn.CompiledNode, hub str
 	line("Location", n.Location)
 	line("Sysop", n.Sysop)
 	line("Status", nodelistStatus[n.Status])
-	if hub != "" {
-		if a, err := ftn.ParseAddress(hub); err == nil {
-			if h, ok := b.c.e.Nodelists.Lookup(network, a); ok {
-				hub += " " + h.Name
-			}
-		}
-		line("Hub", hub)
+	if hub != nil {
+		line("Hub", hub.Address+" "+hub.Name)
 	}
 	if len(n.Flags) > 0 {
 		scr.lines = append(scr.lines, "")

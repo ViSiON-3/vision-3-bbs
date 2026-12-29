@@ -20,7 +20,9 @@ type NodelistNet struct {
 // NodelistMember is a system listed in a net.
 type NodelistMember struct {
 	CompiledNode
-	Hub string // address of the Hub entry it is listed under; "" when under none
+	// Hub is the Hub entry it is listed under, nil when under none. It is the
+	// entry itself, as a list can give several hubs one address.
+	Hub *CompiledNode
 }
 
 // NodelistZone is one zone of a nodelist.
@@ -47,11 +49,11 @@ func (n NodelistNet) Systems() int { return 1 + len(n.Nodes) }
 // it, and to the last Hub entry since that.
 func (c *CompiledNodelist) Zones() []NodelistZone {
 	var zones []NodelistZone
-	hub := ""
-	for _, n := range c.Nodes {
+	var hub *CompiledNode
+	for i, n := range c.Nodes {
 		if n.Status == "Zone" {
 			zones = append(zones, NodelistZone{Head: n, Nets: []NodelistNet{{Head: n}}})
-			hub = ""
+			hub = nil
 			continue
 		}
 		if len(zones) == 0 {
@@ -60,12 +62,12 @@ func (c *CompiledNodelist) Zones() []NodelistZone {
 		zone := &zones[len(zones)-1]
 		if n.Status == "Region" || n.Status == "Host" {
 			zone.Nets = append(zone.Nets, NodelistNet{Head: n})
-			hub = ""
+			hub = nil
 			continue
 		}
 		net := &zone.Nets[len(zone.Nets)-1]
 		if n.Status == "Hub" {
-			hub = n.Address
+			hub = &c.Nodes[i]
 			net.Nodes = append(net.Nodes, NodelistMember{CompiledNode: n})
 			continue
 		}
@@ -83,14 +85,14 @@ func (c *CompiledNodelist) Search(text string) []NodelistMember {
 		return nil
 	}
 	var found []NodelistMember
-	hub := ""
-	for _, n := range c.Nodes {
+	var hub *CompiledNode
+	for i, n := range c.Nodes {
 		m := NodelistMember{CompiledNode: n, Hub: hub}
 		switch n.Status {
 		case "Zone", "Region", "Host":
-			hub, m.Hub = "", ""
+			hub, m.Hub = nil, nil
 		case "Hub":
-			hub, m.Hub = n.Address, ""
+			hub, m.Hub = &c.Nodes[i], nil
 		}
 		if strings.Contains(strings.ToLower(n.Name), text) ||
 			strings.Contains(strings.ToLower(n.Location), text) ||
