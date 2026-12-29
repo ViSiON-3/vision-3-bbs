@@ -603,17 +603,20 @@ func TestDoorMenuNoPagingAtOnePageBoundary(t *testing.T) {
 			t.Fatal(err)
 		}
 		out = s.output()
+		if !strings.Contains(ansi.StripAnsi(out), "Q/ESC") || !strings.Contains(out, "Quit / Back") {
+			t.Fatalf("%d doors: missing quit reminder", n)
+		}
 		return !strings.Contains(out, "Page") && strings.Contains(out, fmt.Sprintf("D%02d", n)), out
 	}
 	n := 1
 	for ok, _ := fits(n + 1); ok; ok, _ = fits(n + 1) {
 		n++
 	}
-	// With the stock 24-row layout, 19 one-line doors fit once the paging
-	// footer is dropped.
-	if n != 19 {
+	// The stock 24-row layout keeps the quit reminder even when the page
+	// count is dropped, leaving 18 rows for one-line doors.
+	if n != 18 {
 		_, out := fits(n + 1)
-		t.Fatalf("largest one-page list = %d doors, want 19; %d doors drew:\n%q", n, n+1, out)
+		t.Fatalf("largest one-page list = %d doors, want 18; %d doors drew:\n%q", n, n+1, out)
 	}
 	if _, out := fits(n); func() bool { rows, _ := ansi.ArtGeometry([]byte(out), 80); return rows >= 24 }() {
 		t.Errorf("%d-door page reaches the bottom row", n)
