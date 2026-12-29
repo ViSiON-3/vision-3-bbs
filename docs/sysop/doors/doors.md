@@ -539,7 +539,7 @@ ViSiON/3 writes these keys:
 | `[preferences]` | `PREF_PAUSE`, `PREF_QUIET` |
 | `[x-vision3]` | `X_VISION3_LEVEL` (the user's access level) |
 
-**Terminal detection.** At login ViSiON/3 queries Telnet callers and SSH callers with a PTY. It waits up to 750 ms total for replies, saves the results for that connection, and reuses them for each door. No board settings are required. The terminal name alone never enables a feature. Clients that identify as CTerm receive a second set of queries for CTerm and SyncTERM features.
+**Terminal detection.** At login ViSiON/3 queries Telnet callers and SSH callers with a PTY. It waits up to 750 ms for replies, saves the results for that connection, and reuses them for each door. No board settings are required. The terminal name alone never enables a feature. Clients that identify as CTerm receive a second set of queries for CTerm and SyncTERM features, with up to 1.5 seconds more to answer on a slow connection.
 
 These optional keys appear in `[terminal]` when detected for native and serial DOS doors. DOS terminal mode omits them because dosemu redraws a text screen. A missing key means the door should use the format's default.
 
