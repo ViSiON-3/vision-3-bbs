@@ -23,6 +23,26 @@ direct category menu; when entered through the category picker, it returns to
 the category list. Returning from a door keeps that door selected and
 recalculates the page for the current terminal size.
 
+## Categories on a new board
+
+The supplied configuration uses a two-column lightbar and sorts doors by name.
+Only categories with a door the caller can see appear in the picker.
+
+| Category | Code | Bundled doors |
+| --- | --- | --- |
+| Community | `COMMUNITY` | Voting Booth |
+| Games | `GAMES` | Empty until you add a game |
+| Stats & Info | `INFO` | Last 10 Callers, System Stats, User Stats |
+| Examples | `EXAMPLES` | Hello World Example |
+
+If you install ArtVu, assign it to **Community**. For Yankee Trader, choose
+**Games**. Neither door ships with the board.
+
+Upgrades preserve your configuration. To adopt these defaults on an existing
+board, use **Door Programs → Door Categories** in `./config`, assign each
+door under **Door Programs → Doors**, then set **Door Menu Cols** to **2**
+under **System Setup → Default Settings**.
+
 ## Search
 
 Press **/** on any generated page, type part of a door name, code,
@@ -151,7 +171,7 @@ category's own **Door Sort** overrides the default. Categories themselves sort
 by **Sort Order**, then name and code. Category codes use the same 1–16
 character uppercase slug rules as door codes; `OTHER` is reserved.
 
-**Door Menu Cols** lays the list out in 1 to 4 columns (default 1), and a
+**Door Menu Cols** lays the list out in 1 to 4 columns (2 on new boards), and a
 category's **Columns** overrides it for that category's door list; the
 category picker uses the global setting. Entries are numbered down each
 column, and a page that is not full is split evenly across the columns. A
@@ -226,8 +246,7 @@ Header/footer and expanded row heights determine how many entries fit. Very
 small screens or art taller than the screen still show at least one entry.
 
 The shipped menu set includes generic art and an `EXAMPLES` category header.
-The default configuration puts the Hello World door in that category. The
-stock hand-drawn Doors menu is unchanged; bind `RUN:DOORMENU` to use the picker.
+The stock hand-drawn Doors menu is unchanged; bind `RUN:DOORMENU` to use the picker.
 
 Per-door custom hotkeys, dimmed locked entries and favourites are not part of this version.
 
@@ -241,19 +260,13 @@ The menu's global settings and the category list live in `config.json`:
 {
   "doorMenuMode": "lightbar",
   "doorMenuSort": "name",
-  "doorMenuColumns": 1,
+  "doorMenuColumns": 2,
   "doorMenuStatsLimit": 10,
   "doorCategories": [
-    {
-      "code": "GAMES",
-      "name": "Games",
-      "description": "Games for callers",
-      "min_access_level": 10,
-      "acs": "",
-      "sort_order": 0,
-      "sort": "name",
-      "columns": 2
-    }
+    {"code": "COMMUNITY", "name": "Community", "description": "Talk with other callers"},
+    {"code": "GAMES", "name": "Games", "description": "Door games"},
+    {"code": "INFO", "name": "Stats & Info", "description": "Callers and system statistics", "sort_order": 10},
+    {"code": "EXAMPLES", "name": "Examples", "description": "Bundled example scripts", "sort_order": 20}
   ]
 }
 ```
@@ -262,9 +275,9 @@ The menu's global settings and the category list live in `config.json`:
 | --- | --- | --- | --- |
 | `doorMenuMode` | string | `lightbar` | `lightbar` or `list` |
 | `doorMenuSort` | string | `name` | Default door ordering: `name`, `code`, `config` (order in `doors.json`) or `manual` (ascending `sort_order`, then code) |
-| `doorMenuColumns` | int | `1` | Columns in a door list and the category picker, 1 to 4 |
+| `doorMenuColumns` | int | `2` on new boards, `1` if omitted | Columns in a door list and the category picker, 1 to 4 |
 | `doorMenuStatsLimit` | int | `10` | Doors listed by a [statistics menu](#most-played-recent-and-longest), 1 to 100 |
-| `doorCategories` | array | none | The categories, in the shape below. With none defined the menu is flat |
+| `doorCategories` | array | Four on new boards, none if omitted | The categories, in the shape below. With none defined the menu is flat |
 
 Each entry of `doorCategories`:
 

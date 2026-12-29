@@ -749,3 +749,34 @@ func TestDoorSearchRestoresDoorAfterRegistryReload(t *testing.T) {
 		}
 	}
 }
+
+// TestShippedDoorCategories exercises the fresh-install picker before and
+// after a sysop adds the first game.
+func TestShippedDoorCategories(t *testing.T) {
+	dir := filepath.Join("..", "..", "templates", "configs")
+	cfg, err := config.LoadServerConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doors, err := config.LoadDoors(filepath.Join(dir, "doors.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.DoorMenuMode != "lightbar" || cfg.DoorMenuColumns != 2 || cfg.DoorMenuSort != "name" {
+		t.Errorf("unexpected picker defaults: %s, %d columns, sort %s", cfg.DoorMenuMode, cfg.DoorMenuColumns, cfg.DoorMenuSort)
+	}
+	check := func(category string, want ...string) {
+		t.Helper()
+		entries := buildDoorMenuEntries(doors, cfg, category, 25, func(acs string) bool { return acs == "" || acs == "*" }, "Other")
+		if got := doorMenuCodes(entries); !reflect.DeepEqual(got, want) {
+			t.Errorf("category %q lists %v, want %v", category, got, want)
+		}
+	}
+	check("", "COMMUNITY", "INFO", "EXAMPLES")
+	check("COMMUNITY", "VOTING")
+	check("INFO", "LAST10", "STATS", "USERSTATS")
+	check("EXAMPLES", "HELLO")
+	doors["GAME"] = config.DoorConfig{Name: "Example game", Category: "GAMES"}
+	check("", "COMMUNITY", "GAMES", "INFO", "EXAMPLES")
+	check("GAMES", "GAME")
+}
