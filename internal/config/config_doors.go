@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// DoorConfig defines the configuration for a single external door program.
+// DoorConfig defines the configuration for one door or built-in menu command.
 type DoorConfig struct {
 	Category    string `json:"category,omitempty"`
 	Description string `json:"description,omitempty"`
@@ -35,8 +35,9 @@ type DoorConfig struct {
 	CleanupCommand       string            `json:"cleanup_command,omitempty"`        // Command to run after door exits (optional)
 	CleanupArgs          []string          `json:"cleanup_args,omitempty"`           // Arguments for cleanup command (supports placeholders)
 	EnvironmentVars      map[string]string `json:"environment_variables,omitempty"`  // Additional environment variables (optional)
-	// Script door fields
-	Type         string   `json:"type,omitempty"`          // "synchronet_js", "v3_script", "rlogin", "telnet", or empty (legacy native/DOS)
+
+	Command      string   `json:"command,omitempty"`       // A single RUN: report for a menu_command door.
+	Type         string   `json:"type,omitempty"`          // "menu_command", "synchronet_js", "v3_script", "rlogin", "telnet", or empty (legacy native/DOS)
 	Script       string   `json:"script,omitempty"`        // Main JS file to execute (relative to working_directory)
 	LibraryPaths []string `json:"library_paths,omitempty"` // Search paths for load()/require()
 	Args         []string `json:"args,omitempty"`          // Script arguments (available as argv in JS)
@@ -63,6 +64,9 @@ type DoorConfig struct {
 	SendOnConnect string `json:"send_on_connect,omitempty"` // Sent to the server once connected, e.g. a login (placeholders supported)
 	RawTCP        bool   `json:"raw_tcp,omitempty"`         // Plain TCP: no telnet negotiation or escaping
 }
+
+// IsMenuCommand reports whether the door runs a report inside the menu session.
+func (d DoorConfig) IsMenuCommand() bool { return d.Type == "menu_command" }
 
 // IsRemote reports whether the door is an outbound connection to a door
 // server rather than a program run on this machine.

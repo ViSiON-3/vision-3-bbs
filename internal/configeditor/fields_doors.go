@@ -161,6 +161,8 @@ type doorEditProxy = config.DoorConfig
 // doorTypeLabel returns a short label for the door type, used in list views.
 func doorTypeLabel(d *config.DoorConfig) string {
 	switch d.Type {
+	case "menu_command":
+		return "Menu"
 	case "synchronet_js":
 		return "SyncJS"
 	case "v3_script":
@@ -265,9 +267,11 @@ func (m *Model) fieldsDoor() []fieldDef {
 	// Door type selector — determines which type-specific fields are shown
 	row++
 	fields = append(fields, fieldDef{
-		Label: "Type", Help: "Door type: Native, DOS (dosemu2), Synchronet JS, VPL script, RLogin, or Telnet", Type: ftLookup, Col: 3, Row: row, Width: 20,
+		Label: "Type", Help: "Door type: Native, DOS (dosemu2), Synchronet JS, VPL, Menu Command, RLogin or Telnet", Type: ftLookup, Col: 3, Row: row, Width: 20,
 		Get: func() string {
 			switch dPtr.Type {
+			case "menu_command":
+				return dPtr.Type
 			case "synchronet_js":
 				return "synchronet_js"
 			case "v3_script":
@@ -284,6 +288,9 @@ func (m *Model) fieldsDoor() []fieldDef {
 		},
 		Set: func(val string) error {
 			switch val {
+			case "menu_command":
+				dPtr.Type = val
+				dPtr.IsDOS = false
 			case "synchronet_js":
 				dPtr.Type = "synchronet_js"
 				dPtr.IsDOS = false
@@ -312,6 +319,7 @@ func (m *Model) fieldsDoor() []fieldDef {
 				{Value: "dos", Display: "DOS - DOS door via dosemu2"},
 				{Value: "synchronet_js", Display: "Synchronet JS - JavaScript door game"},
 				{Value: "v3_script", Display: "VPL Script - Vision/3 JavaScript script"},
+				{Value: "menu_command", Display: "Menu Command - built-in report"},
 				{Value: "rlogin", Display: "RLogin - Outbound link to a door server"},
 				{Value: "telnet", Display: "Telnet - Outbound link to a door server"},
 			}
@@ -319,12 +327,17 @@ func (m *Model) fieldsDoor() []fieldDef {
 	})
 
 	row++
-	fields = append(fields, fieldDef{
-		Label: "Working Dir", Help: "Directory to run the door in", Type: ftString, Col: 3, Row: row, Width: doorTextWidth, MaxLen: doorTextMaxLen,
-		Get: func() string { return dPtr.WorkingDirectory },
-		Set: func(val string) error { dPtr.WorkingDirectory = val; save(); return nil },
-	})
-
+	menuCommand := dPtr.IsMenuCommand()
+	if menuCommand {
+		fields = append(fields, fieldDef{Label: "Command", Help: "RUN:TOPTEN posts, RUN:TERMINFO or RUN:DOORMENU @RECENT", Type: ftString, Col: 3, Row: row, Width: doorTextWidth, MaxLen: doorTextMaxLen,
+			Get: func() string { return dPtr.Command }, Set: func(v string) error { dPtr.Command = strings.TrimSpace(v); save(); return nil }})
+	} else {
+		fields = append(fields, fieldDef{
+			Label: "Working Dir", Help: "Directory to run the door in", Type: ftString, Col: 3, Row: row, Width: doorTextWidth, MaxLen: doorTextMaxLen,
+			Get: func() string { return dPtr.WorkingDirectory },
+			Set: func(val string) error { dPtr.WorkingDirectory = val; save(); return nil },
+		})
+	}
 	if isSyncJS(dPtr) {
 		// Synchronet JS-specific fields
 		row++
@@ -483,7 +496,7 @@ func (m *Model) fieldsDoor() []fieldDef {
 				return nil
 			},
 		})
-	} else {
+	} else if !menuCommand {
 		// Native and DOS doors have commands and dropfiles
 		row++
 		fields = append(fields, fieldDef{
@@ -598,14 +611,15 @@ func (m *Model) fieldsDoor() []fieldDef {
 		},
 	})
 
-	row++
-	fields = append(fields, fieldDef{
-		Label: "Single Instance", Help: "Only allow one node to run this door at a time", Type: ftYesNo, Col: 3, Row: row, Width: 1,
-		Get: func() string { return uitext.BoolToYN(dPtr.SingleInstance) },
-		Set: func(val string) error { dPtr.SingleInstance = uitext.YNToBool(val); save(); return nil },
-	})
-
-	if !isSyncJS(dPtr) && !isV3Script(dPtr) {
+	if !menuCommand {
+		row++
+		fields = append(fields, fieldDef{
+			Label: "Single Instance", Help: "Only allow one node to run this door at a time", Type: ftYesNo, Col: 3, Row: row, Width: 1,
+			Get: func() string { return uitext.BoolToYN(dPtr.SingleInstance) },
+			Set: func(val string) error { dPtr.SingleInstance = uitext.YNToBool(val); save(); return nil },
+		})
+	}
+	if !menuCommand && !isSyncJS(dPtr) && !isV3Script(dPtr) {
 		// Cleanup and env vars for native/DOS doors only
 		row++
 		fields = append(fields, fieldDef{
@@ -643,7 +657,7 @@ func (m *Model) fieldsDoor() []fieldDef {
 		}
 	}
 
-	if dPtr.IsDOS && !isSyncJS(dPtr) && !isV3Script(dPtr) {
+	if !menuCommand && dPtr.IsDOS && !isSyncJS(dPtr) && !isV3Script(dPtr) {
 		// DOS-specific fields
 		row++
 		fields = append(fields, fieldDef{
@@ -675,7 +689,7 @@ func (m *Model) fieldsDoor() []fieldDef {
 			Get: func() string { return dPtr.DosemuConfig },
 			Set: func(val string) error { dPtr.DosemuConfig = val; save(); return nil },
 		})
-	} else if !dPtr.IsDOS && !isSyncJS(dPtr) && !isV3Script(dPtr) && !dPtr.IsRemote() {
+	} else if !menuCommand && !dPtr.IsDOS && !isSyncJS(dPtr) && !isV3Script(dPtr) && !dPtr.IsRemote() {
 		// Native-specific fields
 		row++
 		fields = append(fields, fieldDef{

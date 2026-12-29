@@ -55,6 +55,8 @@ type cmdCtx struct {
 	termHeight       int
 	// loginItem says the login sequence runs the command, not the caller.
 	loginItem bool
+	// inDoorStats prevents search from nesting another statistics picker.
+	inDoorStats bool
 }
 
 // RunnableFunc is the signature of a built-in command that a menu reaches with

@@ -833,6 +833,11 @@ func stringCatalog() []StringEntry {
 		{Label: "Door Menu: No Stats", Key: "doorMenuNoStats", Description: "Shown when a statistics door menu has nothing to list"},
 		{Label: "Door Menu: Never Played", Key: "doorMenuNeverPlayed", Description: "Last played (^LP) for a door nobody has launched"},
 
+		// Generated door search
+		{Label: "Door Menu: Search", Key: "doorMenuSearch", Description: "Heading for door search results"},
+		{Label: "Door Menu: Search Prompt", Key: "doorMenuSearchPrompt", Description: "Prompt for a door search term"},
+		{Label: "Door Menu: No Matches", Key: "doorMenuNoMatches", Description: "Shown when no accessible door matches a search"},
+
 		// The Nodelist Browser, RUN:NODELIST (#579)
 		{Label: "Nodelist: Title", Key: "nodelistTitle", Description: "Title of the Nodelist Browser's network list (@TITLE@ in the NODELIST templates). Plain text"},
 		{Label: "Nodelist: None", Key: "nodelistNone", Description: "Shown when no network has a compiled nodelist"},

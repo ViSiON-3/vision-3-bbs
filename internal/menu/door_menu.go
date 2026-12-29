@@ -2,6 +2,7 @@ package menu
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -137,6 +138,20 @@ func (c *cmdCtx) liveTermDims() (w, h int) {
 	return resolveTermDims(c.currentUser, w, h)
 }
 
+func promptDoorSearch(c *cmdCtx) (string, error) {
+	if _, err := c.terminal.Write([]byte("\r\n")); err != nil {
+		return "", err
+	}
+	if err := c.e.writeString(c.terminal, c.outputMode, c.e.Strings().DoorMenuSearchPrompt); err != nil {
+		return "", err
+	}
+	query, err := readLineFromSessionIHImpl(c.s, c.terminal, lineOpts{allowAbort: true, maxLen: 80})
+	if errors.Is(err, errInputAborted) {
+		return "", nil
+	}
+	return strings.TrimSpace(query), err
+}
+
 func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 	if c.currentUser == nil {
 		return nil, "", nil
@@ -183,7 +198,15 @@ func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 	category := strings.ToUpper(strings.TrimSpace(args))
 	var stat *doorStatMenu
 	statLimit := 0
-	if strings.HasPrefix(category, "@") {
+	directSearch := category == "@SEARCH"
+	query := ""
+	if directSearch {
+		query, err = promptDoorSearch(c)
+		if err != nil || query == "" {
+			return c.currentUser, "", err
+		}
+		category = ""
+	} else if strings.HasPrefix(category, "@") {
 		var ok bool
 		if stat, statLimit, ok = parseDoorStatMenu(category); !ok {
 			slog.Warn("DOORMENU: unknown statistics menu or bad number of doors", "node", c.nodeNumber, "args", args)
@@ -201,6 +224,9 @@ func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 	// menu goes by; without limited it lists every door the menu could show.
 	list := func(totals map[string]doorstats.Totals, limited bool) []doorMenuEntry {
 		cfg := e.GetServerConfig()
+		if query != "" {
+			return searchDoorEntries(e.DoorRegistry(), cfg, query, c.currentUser.AccessLevel, listAllows, e.Strings().DoorMenuOther)
+		}
 		if stat == nil {
 			return buildDoorMenuEntries(e.DoorRegistry(), cfg, category, c.currentUser.AccessLevel, listAllows, e.Strings().DoorMenuOther)
 		}
@@ -213,6 +239,11 @@ func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 		return buildDoorStatEntries(e.DoorRegistry(), cfg, stat, totals, limit, c.currentUser.AccessLevel, listAllows)
 	}
 	selected, rootSelected := 0, 0
+	// Repeating a search replaces the results but keeps the original return point.
+	var savedCategory string
+	var savedStat *doorStatMenu
+	var savedSelection int
+	var savedCode string
 	typed := ""
 	for first := true; ; first = false {
 		cfg := e.GetServerConfig()
@@ -225,6 +256,9 @@ func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 			return denied()
 		}
 		name := rec.Title
+		if query != "" {
+			name = e.Strings().DoorMenuSearch
+		}
 		if stat != nil {
 			name = stat.title(e.Strings())
 		}
@@ -246,7 +280,7 @@ func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 				return denied()
 			}
 		}
-		categories := stat == nil && category == "" && len(cfg.DoorCategories) > 0
+		categories := query == "" && stat == nil && category == "" && len(cfg.DoorCategories) > 0
 		template := func(part string) ([]byte, error) {
 			if stat != nil {
 				return e.doorStatTemplate(stat, part)
@@ -258,6 +292,17 @@ func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 			totals = e.doorTotals(stat, c.currentUser.ID)
 		}
 		entries := list(totals, true)
+		// Launches can reorder statistics or change which doors are visible.
+		// Restore once, after rebuilding the original list with current access.
+		if query == "" && savedCode != "" {
+			for i, entry := range entries {
+				if entry.code == savedCode {
+					selected = i
+					break
+				}
+			}
+			savedCode = ""
+		}
 		selected = max(0, min(selected, len(entries)-1))
 		w, h := c.liveTermDims()
 		c.termWidth, c.termHeight = w, h
@@ -325,7 +370,11 @@ func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 			// Description is replaced in the same pass as existing row tokens.
 			row := art[1]
 			if showStats {
-				row = expandDoorStatTokens(row, totals[entry.code], e.Strings().DoorMenuNeverPlayed)
+				stats := totals[entry.code]
+				if d.IsMenuCommand() {
+					stats = doorstats.Totals{}
+				}
+				row = expandDoorStatTokens(row, stats, e.Strings().DoorMenuNeverPlayed)
 			}
 			return formatDoorMenuLine(expand(row, pg, pt), idx, entry.code, d, entry.description, name)
 		}
@@ -395,6 +444,9 @@ func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 		}
 		if len(entries) == 0 {
 			empty := e.Strings().DoorMenuEmpty
+			if query != "" {
+				empty = e.Strings().DoorMenuNoMatches
+			}
 			if stat != nil {
 				empty = e.Strings().DoorMenuNoStats
 			}
@@ -499,6 +551,22 @@ func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 			switch key {
 			case editor.KeyEsc:
 				back = true
+			case '/':
+				term, err := promptDoorSearch(c)
+				if err != nil {
+					return c.currentUser, "", err
+				}
+				typed = ""
+				if term != "" {
+					if query == "" {
+						savedCategory, savedStat, savedSelection = category, stat, selected
+						if len(entries) > 0 {
+							savedCode = entries[selected].code
+						}
+					}
+					category, stat, selected, query = "", nil, 0, term
+					clear(listed)
+				}
 			case editor.KeyArrowUp, editor.KeyArrowDown, editor.KeyArrowLeft, editor.KeyArrowRight, editor.KeyHome, editor.KeyEnd:
 				to, ok := selected, true
 				switch key {
@@ -582,6 +650,11 @@ func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 			break
 		}
 		if back {
+			if query != "" && !directSearch {
+				category, stat, selected, query = savedCategory, savedStat, savedSelection, ""
+				typed = ""
+				continue
+			}
 			if category != "" && !direct {
 				category = ""
 				selected = rootSelected

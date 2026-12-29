@@ -498,6 +498,9 @@
   "doorMenuNeverPlayed": [
     "Never"
   ],
+  "doorMenuNoMatches": [
+    "|08No matching doors. Press / to search again.|07\r\n"
+  ],
   "doorMenuNoStats": [
     "|08No doors played yet.|07\r\n"
   ],
@@ -506,6 +509,12 @@
   ],
   "doorMenuRecent": [
     "Recently Played"
+  ],
+  "doorMenuSearch": [
+    "Search results"
+  ],
+  "doorMenuSearchPrompt": [
+    "|11Search doors|08: |07"
   ],
   "doorNoneConfigured": [
     "  |07No doors configured.\r\n"

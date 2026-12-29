@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/config"
+	"golang.org/x/text/cases"
 )
 
 type doorMenuEntry struct {
@@ -83,6 +84,33 @@ func buildDoorMenuEntries(doors map[string]config.DoorConfig, cfg config.ServerC
 	if cat, ok := cats[category]; ok && cat.Sort != "" {
 		order = cat.Sort
 	}
+	sortDoorEntries(entries, order)
+	return entries
+}
+
+// searchDoorEntries flattens only the groups visible to this caller.
+func searchDoorEntries(doors map[string]config.DoorConfig, cfg config.ServerConfig, query string, level int, allows func(string) bool, otherName string) []doorMenuEntry {
+	names := map[string]string{"OTHER": otherName}
+	for _, cat := range cfg.DoorCategories {
+		names[cat.Code] = cat.Name
+	}
+	fold := cases.Fold()
+	query = fold.String(query)
+	matches := func(s string) bool { return strings.Contains(fold.String(s), query) }
+	var entries []doorMenuEntry
+	for code, group := range doorMenuGroups(doors, cfg, level, allows) {
+		categoryMatch := matches(names[code])
+		for _, entry := range group {
+			if categoryMatch || matches(entry.name) || matches(entry.code) || matches(entry.description) {
+				entries = append(entries, entry)
+			}
+		}
+	}
+	sortDoorEntries(entries, cfg.DoorMenuSort)
+	return entries
+}
+
+func sortDoorEntries(entries []doorMenuEntry, order string) {
 	sort.Slice(entries, func(i, j int) bool {
 		a, b := entries[i], entries[j]
 		switch order {
@@ -103,7 +131,6 @@ func buildDoorMenuEntries(doors map[string]config.DoorConfig, cfg config.ServerC
 		}
 		return a.code < b.code
 	})
-	return entries
 }
 
 func doorMenuPageSize(height, top, bottom, prompt, rowHeight int) int {
