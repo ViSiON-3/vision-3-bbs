@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/config"
+	"golang.org/x/text/cases"
 )
 
 type doorMenuEntry struct {
@@ -93,8 +94,9 @@ func searchDoorEntries(doors map[string]config.DoorConfig, cfg config.ServerConf
 	for _, cat := range cfg.DoorCategories {
 		names[cat.Code] = cat.Name
 	}
-	query = strings.ToLower(query)
-	matches := func(s string) bool { return strings.Contains(strings.ToLower(s), query) }
+	fold := cases.Fold()
+	query = fold.String(query)
+	matches := func(s string) bool { return strings.Contains(fold.String(s), query) }
 	var entries []doorMenuEntry
 	for code, group := range doorMenuGroups(doors, cfg, level, allows) {
 		categoryMatch := matches(names[code])

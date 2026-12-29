@@ -714,3 +714,32 @@ func TestDoorSearchFromLastPageRestoresLightbarSelection(t *testing.T) {
 		t.Fatalf("calls %v err %v", *calls, err)
 	}
 }
+
+func TestDoorSearchFoldsGreekFinalSigma(t *testing.T) {
+	for _, tc := range []struct{ name, query string }{{"ΤΕΤΡΙΣ", "τετρις"}, {"τετρις", "ΡΙΣ"}, {"τετρισ", "ρις"}} {
+		doors := map[string]config.DoorConfig{"GAME": {Name: tc.name}}
+		got := searchDoorEntries(doors, config.ServerConfig{}, tc.query, 10, func(string) bool { return true }, "Other")
+		if len(got) != 1 {
+			t.Errorf("%q failed to find %q", tc.query, tc.name)
+		}
+	}
+}
+
+func TestDoorSearchRestoresDoorAfterRegistryReload(t *testing.T) {
+	for _, tc := range []struct{ removed, want string }{{"D01", "D02"}, {"D02", "D03"}} {
+		c, _, calls := doorMenuHarness(t, "lightbar", "\x1b[B/d03\r/d04\r\rq\rq", 4)
+		launch := c.e.RunRegistry["DOOR:"]
+		c.e.RunRegistry["DOOR:"] = func(c *cmdCtx, code string) (*user.User, string, error) {
+			doors := c.e.DoorRegistry()
+			delete(doors, tc.removed)
+			c.e.SetDoorRegistry(doors)
+			return launch(c, code)
+		}
+		if _, _, err := runDoorMenu(c, ""); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(*calls, ","); got != "D04,"+tc.want {
+			t.Errorf("removed %s: calls %s, want D04,%s", tc.removed, got, tc.want)
+		}
+	}
+}

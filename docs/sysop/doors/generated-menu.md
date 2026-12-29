@@ -34,7 +34,10 @@ The results use the regular door templates, board sort order, paging and
 selection keys. Launch a door by number or code, or press **Enter** on a
 highlighted row. Returning from the door keeps the results open. Press **/**
 to replace the search, or **Q** or **Esc** to return to the original selection.
-Esc or an empty line at the search prompt cancels the prompt.
+The highlight follows the original door or category even if the list changes
+order. If that entry disappears, the picker keeps the same row or moves to
+the last entry if the list is shorter. Esc or an empty line at the search
+prompt cancels the prompt.
 
 Bind `DOORMENU:@SEARCH` or `RUN:DOORMENU @SEARCH` to a key to start at the
 prompt. In this case leaving the results returns to the calling menu.
