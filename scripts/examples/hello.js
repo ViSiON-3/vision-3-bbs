@@ -32,12 +32,9 @@ v3.console.println("|07Total Users:  |15" + v3.users.count());
 v3.console.println("");
 
 // --- v3.data: persistent storage ---
-var visitCount = v3.data.get("visitCount");
-if (visitCount === undefined) {
-    visitCount = 0;
-}
-visitCount++;
-v3.data.set("visitCount", visitCount);
+var visitCount = v3.data.update("visitCount", function (count) {
+    return (count || 0) + 1;
+});
 
 var lastVisitor = v3.data.get("lastVisitor");
 if (lastVisitor) {
