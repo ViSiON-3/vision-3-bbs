@@ -182,7 +182,10 @@ func (m *Model) toggleYesNo(f fieldDef) {
 		} else {
 			val = "Y"
 		}
-		_ = f.Set(val) // Y/N field setters never fail
+		if err := f.Set(val); err != nil {
+			m.message = fmt.Sprintf("Invalid: %v", err)
+			return
+		}
 		m.dirty = true
 		m.message = ""
 		if f.AfterSet != nil {

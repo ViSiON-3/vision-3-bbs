@@ -289,6 +289,13 @@ func (m Model) renderRecordEditRow(row, boxW int) string {
 		if f.Row != row {
 			continue
 		}
+		if f.Strip != "" {
+			if fieldStr == "" {
+				fieldStr = fieldLabelStyle.Render(padRight(f.Strip, 16) + " : ")
+			}
+			fieldStr += m.renderStripField(i, f)
+			continue
+		}
 		fieldStr, _ = m.renderRecordField(i, f)
 	}
 
@@ -311,6 +318,16 @@ func (m Model) renderRecordEditRow(row, boxW int) string {
 	return fieldDisplayStyle.Render(strings.Repeat(" ", padBefore)) +
 		fieldStr +
 		fieldDisplayStyle.Render(strings.Repeat(" ", padAfter))
+}
+
+// renderStripField renders one field of a strip: its name and value, both
+// highlighted while it is the active field.
+func (m Model) renderStripField(fieldIdx int, f fieldDef) string {
+	name, value := f.StripName+" ", f.Get()
+	if m.editField == fieldIdx && m.mode == modeRecordEdit {
+		return fieldEditStyle.Render(name+value) + fieldDisplayStyle.Render("  ")
+	}
+	return fieldLabelStyle.Render(name) + fieldDisplayStyle.Render(value+"  ")
 }
 
 // renderRecordField renders a single record field.

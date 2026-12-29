@@ -49,6 +49,9 @@ type fieldDef struct {
 	// override so the inherited value shows again ("Use theme default",
 	// the D key). It reports whether there was one to remove.
 	Inherit func() bool
+	// Strip puts Y/N fields with the same Row side by side after this
+	// label, each under its StripName; Left and Right move between them.
+	Strip, StripName string
 }
 
 // acsMaxLen is how long an ACS field accepts, whatever its width on screen:

@@ -248,7 +248,7 @@ func (m Model) recordColumnHeader(boxW int) string {
 		// Widths leave a 2-space margin on each side of the 70-col box.
 		return fmt.Sprintf("  %-16s  %-40s  %-6s", "Code", "Name", "Type")
 	case "event":
-		return "  #  Name                                                     Enabled"
+		return fmt.Sprintf(" %3s  %-34s %-25s %s", "#", "Name", "Runs", "On")
 	case "ftn":
 		return "  Network                 Own Address                  Tosser"
 	case "ftnlink":
@@ -305,7 +305,8 @@ func (m Model) renderRecordRow(idx, boxW int) string {
 	case "event":
 		if idx < len(m.configs.Events.Events) {
 			e := m.configs.Events.Events[idx]
-			content = fmt.Sprintf(" %3d  %-56s %s", idx+1, padRight(e.Name, 56), uitext.BoolToYN(e.Enabled))
+			runs := truncateWithEllipsis(eventRuns(m.configs.Events.Events, e), 25)
+			content = fmt.Sprintf(" %3d  %s %s %s", idx+1, padRight(truncateWithEllipsis(e.Name, 34), 34), padRight(runs, 25), uitext.BoolToYN(e.Enabled))
 		}
 	case "ftn":
 		keys := m.ftnNetworkKeys()

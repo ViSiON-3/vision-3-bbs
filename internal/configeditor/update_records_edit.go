@@ -108,6 +108,17 @@ func (m Model) updateRecordEdit(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case tea.KeyLeft, tea.KeyRight:
+		dir := 1
+		if msg.Type == tea.KeyLeft {
+			dir = -1
+		}
+		if to := m.editField + dir; to >= 0 && to < len(m.recordFields) && sameStrip(m.recordFields[to], m.recordFields[m.editField]) {
+			m.editField = to
+			m.message = ""
+		}
+		return m, nil
+
 	case tea.KeyDown:
 		m.editField = m.nextRecordEditableField(1)
 		m.clampFieldScroll(m.recordFields)
@@ -130,6 +141,7 @@ func (m Model) updateRecordEdit(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.recordEditIdx >= 0 && total > 0 && m.recordEditIdx < total-1 {
 			m.warnIfLeavingUnrunnableDoor()
 			m.recordEditIdx++
+			m.eventAsCron = false
 			m.recordFields = m.buildRecordFields()
 			m.editField = 0
 			m.fieldScroll = 0
@@ -140,6 +152,7 @@ func (m Model) updateRecordEdit(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.recordEditIdx > 0 {
 			m.warnIfLeavingUnrunnableDoor()
 			m.recordEditIdx--
+			m.eventAsCron = false
 			m.recordFields = m.buildRecordFields()
 			m.editField = 0
 			m.fieldScroll = 0
@@ -149,16 +162,26 @@ func (m Model) updateRecordEdit(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// sameStrip reports whether two fields are side by side in one strip.
+func sameStrip(a, b fieldDef) bool { return a.Strip != "" && a.Strip == b.Strip && a.Row == b.Row }
+
+// nextRecordEditableField is the field above or below the active one, wrapping
+// round. A strip counts as one field, entered at its first.
 func (m Model) nextRecordEditableField(dir int) int {
 	n := len(m.recordFields)
 	if n == 0 {
 		return 0
 	}
-	idx := m.editField + dir
-	if idx > n-1 {
-		idx = 0
-	} else if idx < 0 {
-		idx = n - 1
+	at := m.recordFields[m.editField]
+	idx := m.editField
+	for {
+		idx = (idx + dir + n) % n
+		if idx == m.editField || !sameStrip(m.recordFields[idx], at) {
+			break
+		}
+	}
+	for idx > 0 && sameStrip(m.recordFields[idx-1], m.recordFields[idx]) {
+		idx--
 	}
 	return idx
 }
