@@ -579,6 +579,9 @@ type StringsConfig struct {
 	DoorTemplateError       string `json:"doorTemplateError"`
 	DoorInfoLoginRequired   string `json:"doorInfoLoginRequired"`
 	DoorMenuEmpty           string `json:"doorMenuEmpty"`
+	DoorMenuSearch          string `json:"doorMenuSearch"`
+	DoorMenuSearchPrompt    string `json:"doorMenuSearchPrompt"`
+	DoorMenuNoMatches       string `json:"doorMenuNoMatches"`
 	DoorMenuDenied          string `json:"doorMenuDenied"`
 	DoorMenuOther           string `json:"doorMenuOther"`
 	DoorMenuMostPlayed      string `json:"doorMenuMostPlayed"`
