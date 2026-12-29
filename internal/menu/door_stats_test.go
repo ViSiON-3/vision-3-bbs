@@ -217,3 +217,23 @@ func TestDoorRemovalWinsAgainstFinishingLaunches(t *testing.T) {
 		t.Fatalf("removed personal totals returned: %+v, %v", mine, err)
 	}
 }
+
+func TestDoorSearchRestoresRecentDoorAfterReordering(t *testing.T) {
+	c, _, calls := doorStatsHarness(t, "/d01\r\rq\rq", 3)
+	cfg := c.e.GetServerConfig()
+	cfg.DoorMenuMode = "lightbar"
+	c.e.SetServerConfig(cfg)
+	launch := c.e.RunRegistry["DOOR:"]
+	c.e.RunRegistry["DOOR:"] = func(c *cmdCtx, code string) (*user.User, string, error) {
+		if err := c.e.doorStats().Record(doorstats.Launch{Door: code, UserID: 7, Start: doorStatsT0.Add(5 * time.Hour), Seconds: 20}); err != nil {
+			t.Fatal(err)
+		}
+		return launch(c, code)
+	}
+	if _, _, err := runDoorMenu(c, "@RECENT"); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(*calls, ","); got != "D01,D03" {
+		t.Fatalf("calls %s, want D01 then originally highlighted D03", got)
+	}
+}

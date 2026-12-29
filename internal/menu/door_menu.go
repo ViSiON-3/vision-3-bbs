@@ -215,6 +215,7 @@ func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 	var savedCategory string
 	var savedStat *doorStatMenu
 	var savedSelection int
+	var savedCode string
 	typed := ""
 	for first := true; ; first = false {
 		cfg := e.GetServerConfig()
@@ -263,6 +264,17 @@ func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 			totals = e.doorTotals(stat, c.currentUser.ID)
 		}
 		entries := list(totals, true)
+		// Launches can reorder statistics or change which doors are visible.
+		// Restore once, after rebuilding the original list with current access.
+		if query == "" && savedCode != "" {
+			for i, entry := range entries {
+				if entry.code == savedCode {
+					selected = i
+					break
+				}
+			}
+			savedCode = ""
+		}
 		selected = max(0, min(selected, len(entries)-1))
 		w, h := c.termWidth, c.termHeight
 		if c.s != nil {
@@ -538,6 +550,9 @@ func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 				if term != "" {
 					if query == "" {
 						savedCategory, savedStat, savedSelection = category, stat, selected
+						if len(entries) > 0 {
+							savedCode = entries[selected].code
+						}
 					}
 					category, stat, selected, query = "", nil, 0, term
 					clear(listed)
