@@ -60,9 +60,11 @@ Run `./config`, press **7** for Door Programs and **1** for Doors, then **I** to
 
 Leave **Script Args** blank unless the script reads `v3.args`. **Max Run Mins** stops the script after that many minutes; leave it at `0` for the 30-minute default, or see [Run Time Limit](scripting/vpl-scripting.md#run-time-limit) for scripts callers stay in longer. Press **Esc** to leave the record, then **Q** and answer **Y** to save. If you prefer to edit JSON, the record is shown under [Manual Configuration](#manual-configuration).
 
-## 3. Add it to a menu
+## 3. Find it on the Doors menu
 
-Run `./menuedit`, open `DOORSM`, press **F5** to add a command, and set:
+Press **D** on the stock main menu and use **/** to find the door by name. The [generated menu](doors/generated-menu.md) lists visible doors automatically.
+
+If you use the hand-drawn `DOORSM` menu, run `./menuedit`, open `DOORSM`, press **F5** to add a command, and set:
 
 | Field | Value |
 | --- | --- |
@@ -70,7 +72,7 @@ Run `./menuedit`, open `DOORSM`, press **F5** to add a command, and set:
 | Command | `DOOR:GREETING` |
 | ACS | `*` |
 
-**W** is free on the stock doors menu; **G** is not, it logs the caller off. Press **Esc** to save; the editor writes the change to the `menus.d/v3/` overlay. The key works straight away. To show it on the doors screen, copy the shipped art into the overlay and add a `[W] Greeting` line with an ANSI editor:
+**W** is free on the hand-drawn doors menu; **G** is not, it logs the caller off. Press **Esc** to save; the editor writes the change to the `menus.d/v3/` overlay. The key works straight away. To show it on the doors screen, copy the shipped art into the overlay and add a `[W] Greeting` line with an ANSI editor:
 
 ```bash
 mkdir -p menus.d/v3/ansi
@@ -79,7 +81,7 @@ cp menus/v3/ansi/DOORSM.ANS menus.d/v3/ansi/
 
 ## 4. Try it
 
-Connect to the BBS, open the doors menu and press **W**. No restart is needed, and the script is read fresh each time it runs, so you can edit `greeting.js` and press **W** again to see the change.
+Connect to the BBS, press **D** and select the door. No restart is needed, and the script is read fresh each time it runs, so you can edit `greeting.js` and select it again to see the change.
 
 ## Passing arguments
 

@@ -48,9 +48,11 @@ The placeholders from [Door Programs](doors/doors.md#placeholders) work in all t
 
 Press **Esc**, then **Q** and **Y** to save. Leaving the record with Host blank, or with the port or disconnect key out of range, warns you that the door will not run — the record is still saved, so you can come back and finish it. The record the editor writes is shown under [Manual Configuration](#manual-configuration).
 
-## 4. Add it to a menu
+## 4. Find it on the Doors menu
 
-Run `./menuedit`, open `DOORSM`, press **F5**, and set **Keys** to `S`, **Command** to `DOOR:DOORSRV`, **ACS** to `*`. Press **Esc** to save; the editor writes to the `menus.d/v3/` overlay. To show the key, copy the shipped art into the overlay and add it there with an ANSI editor:
+Press **D** on the stock main menu and use **/** to find the door by name. The [generated menu](doors/generated-menu.md) lists visible doors automatically.
+
+If you use the hand-drawn `DOORSM` menu, run `./menuedit`, open `DOORSM`, press **F5**, and set **Keys** to `S`, **Command** to `DOOR:DOORSRV`, **ACS** to `*`. Press **Esc** to save; the editor writes to the `menus.d/v3/` overlay. To show the key, copy the shipped art into the overlay and add it there with an ANSI editor:
 
 ```bash
 mkdir -p menus.d/v3/ansi
@@ -59,7 +61,7 @@ cp menus/v3/ansi/DOORSM.ANS menus.d/v3/ansi/
 
 ## 5. Try it
 
-Connect, open the doors menu and press **S**. You should see a "Connecting" line and then the door server. **Ctrl-]** hangs up and returns you to the BBS.
+Connect, press **D** and select the door. You should see a "Connecting" line and then the door server. **Ctrl-]** hangs up and returns you to the BBS.
 
 If it does not work, `data/logs/vision3.log` records the address of every attempt. The handshake fields are logged at debug level only, because they can carry a password; raise the log level when you need to see them.
 

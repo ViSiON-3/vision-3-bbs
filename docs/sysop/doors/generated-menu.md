@@ -3,18 +3,22 @@
 The generated door menu draws a door list straight from `doors.json`: every
 door the caller may run, grouped into the categories you define, numbered,
 paged to fit their terminal and picked with a lightbar or a typed number.
-Adding a door means adding the record, not redrawing a screen. It is opt-in:
-the stock hand-drawn `DOORSM` menu and its `DOOR:CODE` entries keep working,
-and a board with a handful of doors may never need this. A board with twenty
-does.
+Press **D** on the stock main menu to open it. New doors appear as soon as
+they are visible to the caller in `doors.json`.
 
-## Turning it on
+## Main menu binding
 
-Bind the `DOORMENU` command to a key on any menu. Run `./menuedit`, open the
-menu (`MAIN` or `DOORSM`), press **F5** to add a command, and set **Keys** to
-the letter, **Command** to `RUN:DOORMENU` and **ACS** to `*`. The editor saves
-into the `menus.d/v3/` overlay. That is all a flat menu needs: with no
-categories defined, every door the caller may see is listed in one page set.
+The stock `MAIN.CFG` binds **D** to `RUN:DOORMENU` with ACS `*`. Category and
+door access rules still apply. Without categories the picker lists doors directly.
+
+An existing `menus.d/v3/cfg/MAIN.CFG` overrides the shipped file. To switch
+that board, open `MAIN` in `./menuedit` and change the existing **D** command
+to `RUN:DOORMENU`. Remove any earlier test binding for the same key.
+
+If your board relies on custom keys or commands in the hand-drawn `DOORSM`
+menu, set **D** to `GOTO:DOORSM` in the editor before upgrading the shipped
+menus. The editor saves to the overlay. The picker reads `doors.json` and
+does not import keys from `DOORSM.CFG`.
 
 `RUN:DOORMENU GAMES` opens the `GAMES` category directly instead of the
 category picker; `RUN:DOORMENU:GAMES` and `DOORMENU:GAMES` are the same
@@ -246,7 +250,6 @@ Header/footer and expanded row heights determine how many entries fit. Very
 small screens or art taller than the screen still show at least one entry.
 
 The shipped menu set includes generic art and an `EXAMPLES` category header.
-The stock hand-drawn Doors menu is unchanged; bind `RUN:DOORMENU` to use the picker.
 
 Per-door custom hotkeys, dimmed locked entries and favourites are not part of this version.
 

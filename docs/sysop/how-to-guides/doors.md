@@ -18,7 +18,7 @@ ViSiON/3 runs six kinds of door. Work out which one you have first, then follow 
 
 Not sure? A 16-bit `.EXE` from the DOS era, usually shipped with a `.DOC` that talks about FOSSIL drivers and COM ports, is a DOS door. A Windows `.EXE` is a native door and needs a Windows BBS; it will not run under dosemu2. A folder of `.js` files that came from Synchronet is a Synchronet JS door. A `.js` file written for ViSiON/3, or copied from `scripts/examples/`, is a VPL script. Anything that runs from your shell is native. If you have no door files at all, only an address someone gave you, that is a door server.
 
-Every ViSiON/3 install already has seven VPL script doors wired into the doors menu, so if you want to see a door run before setting one up, connect and press **H** on the doors menu for the "Hello World" example.
+On a fresh board, press **D** on the main menu and choose **Examples → Hello World Example** to try a bundled VPL door.
 
 ## Before you start
 
@@ -30,7 +30,7 @@ These three apply to doors that run on this machine. A door server connection ha
 
 **How a door is defined.** Each door is one record in the config editor. Run `./config`, press **7** for Door Programs and **1** for Doors, and press **I** to insert a record. Every record has a **Code**, which is the name you use in menus, a **Name** that callers see, and a **Type**. The walkthroughs list the other fields each type needs.
 
-**How a caller reaches it.** A menu command `DOOR:CODE` launches the door. Run `./menuedit`, open the `DOORSM` menu, press **F5** to add a command, set **Keys** to a letter no other command on that menu uses and **Command** to `DOOR:CODE`. The editor saves into `menus.d/v3/`, an overlay that upgrades leave alone. The stock doors screen is ANSI art, so a new key works immediately but is not drawn until you copy the shipped art into the overlay and add the key there with an ANSI editor:
+**How a caller reaches it.** The stock **D** menu lists visible doors automatically. For a direct shortcut on the optional hand-drawn menu, use `DOOR:CODE`. Run `./menuedit`, open the `DOORSM` menu, press **F5** to add a command, set **Keys** to a letter no other command on that menu uses and **Command** to `DOOR:CODE`. The editor saves into `menus.d/v3/`, an overlay that upgrades leave alone. The hand-drawn doors screen is ANSI art, so a new key works immediately but is not drawn until you copy the shipped art into the overlay and add the key there with an ANSI editor:
 
 ```bash
 mkdir -p menus.d/v3/ansi
