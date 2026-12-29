@@ -222,3 +222,47 @@ func TestTerminalInfoShowsReportsFromCallingNode(t *testing.T) {
 		t.Fatalf("screen %q: %v", s.output(), err)
 	}
 }
+
+// slowSession answers each round of queries one round trip after it is sent.
+type slowSession struct {
+	*testSession
+	roundTrip time.Duration
+	replies   []string
+	sent      chan string
+	unread    string
+}
+
+func (s *slowSession) Write(p []byte) (int, error) {
+	if len(s.replies) > 0 {
+		reply := s.replies[0]
+		s.replies = s.replies[1:]
+		time.AfterFunc(s.roundTrip, func() { s.sent <- reply })
+	}
+	return s.testSession.Write(p)
+}
+
+func (s *slowSession) Read(p []byte) (int, error) {
+	if s.unread == "" {
+		s.unread = <-s.sent
+	}
+	n := copy(p, s.unread)
+	s.unread = s.unread[n:]
+	return n, nil
+}
+
+func TestTerminalReportsOnSlowConnectionStayOutOfLogin(t *testing.T) {
+	const fence = "\x1b[1;1R"
+	const timeout = 300 * time.Millisecond
+	s := &slowSession{testSession: newTestSession(""), roundTrip: timeout * 2 / 3, sent: make(chan string, 3), replies: []string{
+		"\x1b[=67;84;101;114;109;1;326c" + fence,
+		"\x1b[<0;1;2;4c\x1b_SyncTERM:VER;SyncTERM 1.9\x1b\\\x1bP1$r0$~\x1b\\" + fence + "x",
+	}}
+	defer resetSessionIH(s)
+	caps := ProbeTerminalCapabilities(s, timeout)
+	if caps.Name != "SyncTERM 1.9" || !caps.Sixel || !caps.StatusControl {
+		t.Fatalf("second round lost: %+v", caps)
+	}
+	if b, err := getSessionIH(s).ReadByteUntil(nil); b != 'x' || err != nil {
+		t.Fatalf("login read %q, %v; want the caller's x", b, err)
+	}
+}

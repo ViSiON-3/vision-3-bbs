@@ -32,8 +32,11 @@ var (
 	cellReply       = regexp.MustCompile("^\x1b\\[=3;([0-9]{1,4});([0-9]{1,4})n$")
 )
 
-// ProbeTerminalCapabilities queries a PTY once at login. Both rounds share
-// one deadline and a byte limit so a silent client or a paste cannot stall login.
+// ProbeTerminalCapabilities queries a PTY once at login. A silent client costs
+// one timeout. Only a terminal that answered the first round is asked the
+// second, which has a timeout of its own: replies cut off by the first
+// round's deadline would reach the login prompt as typed text. A byte limit
+// keeps a paste from stalling login.
 func ProbeTerminalCapabilities(s ssh.Session, timeout time.Duration) session.TerminalCapabilities {
 	var caps session.TerminalCapabilities
 	if sc := s.Context(); sc != nil {
@@ -92,6 +95,11 @@ func ProbeTerminalCapabilities(s ssh.Session, timeout time.Duration) session.Ter
 			start, contiguous = -1, len(keys)
 			// Other terminals can display the contents of an unknown APC.
 			if !extended && caps.CTerm != "" {
+				// The first round trip took less than timeout, so twice that
+				// covers the second even when the line slows down.
+				ctx, cancel = context.WithTimeout(context.Background(), 2*timeout)
+				defer cancel()
+				stop = ctx.Done()
 				if !send(queryCTerm) {
 					break
 				}
