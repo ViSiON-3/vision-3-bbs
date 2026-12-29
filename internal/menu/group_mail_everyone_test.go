@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ViSiON-3/vision-3-bbs/internal/message"
 	"github.com/ViSiON-3/vision-3-bbs/internal/user"
 )
 
@@ -72,11 +71,7 @@ func TestMailEveryoneReply(t *testing.T) {
 	// The sender's own reply, from sent mail, goes to everyone again.
 	before := env.msgCount(privmailAreaID)
 	env.sub(t).run(runSentPrivateMail, env.sysop, "", "R"+"More.\x1a"+"Q")
-	var more []*message.DisplayMessage
-	for _, m := range privmailCopies(env)[before:] {
-		more = append(more, m)
-	}
-	if got := recipients(more); got != "Caller,Ann,Bob,Outsider" {
+	if got := recipients(privmailCopies(env)[before:]); got != "Caller,Ann,Bob,Outsider" {
 		t.Errorf("the sender's reply went to %q", got)
 	}
 }
