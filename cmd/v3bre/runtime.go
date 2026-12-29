@@ -136,15 +136,12 @@ func dispatch(mode string) error {
 	slog.Info("cycle complete")
 	return nil
 }
+
+// Share the cycle deadline so cancellation unwinds the game reservation.
 func syncGame(ctx context.Context) error {
-	exe, e := os.Executable()
-	if e != nil {
-		return e
-	}
-	cmd := exec.CommandContext(ctx, exe, "board.json")
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	return cmd.Run()
+	return exchange(ctx, "board.json")
 }
+
 func dos(ctx context.Context, serial, command string) (*exec.Cmd, error) {
 	cfg := "[cpu]\ncpu_cycles=60000\n[serial]\nserial1=" + serial + "\n"
 	if e := os.WriteFile("dos.conf", []byte(cfg), 0600); e != nil {

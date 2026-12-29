@@ -2,7 +2,10 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -96,7 +99,7 @@ func TestBREOfflineDeliveryAndIsolation(t *testing.T) {
 	reject(call("three", protocol.BRERequest{Action: "send", Season: 1, Packet: &p}))
 	reject(call("one", protocol.BRERequest{Action: "send", Season: 2, Packet: &p}))
 	check(os.WriteFile(in, []byte("old"), 0600))
-	reject(syncBoard("two"))
+	check(syncBoard("two"))
 	got, e := os.ReadFile(in)
 	check(e)
 	if string(got) != "old" {
@@ -122,6 +125,43 @@ func TestBREOfflineDeliveryAndIsolation(t *testing.T) {
 	check(e)
 	if !bytes.Equal(got, data) {
 		t.Fatal("lost reused filename")
+	}
+	// A reused name must wait for import without blocking maintenance.
+	check(os.Remove(in))
+	data = []byte("first")
+	put()
+	data = []byte("second")
+	put()
+	for _, want := range []string{"first", "second"} {
+		if err := syncBoard("two"); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(in)
+		if err != nil || string(b) != want {
+			t.Fatalf("want %s got %q, %v", want, b, err)
+		}
+		if err = os.Remove(in); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Cancellation during a poll must release the game reservation.
+	t.Chdir(dir)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	release := make(chan struct{})
+	slow := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		cancel()
+		<-release
+	}))
+	defer slow.Close()
+	defer close(release)
+	write("board.json", config{BRELeague: g, Hub: slow.URL, Pin: hk.PubKeyBase64(), Key: filepath.Join(dir, "one.key"), Game: filepath.Join(dir, "one"), Spool: filepath.Join(dir, "spool")})
+	if err := syncGame(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected cancellation, got %v", err)
+	}
+	if _, err := os.Stat(flag); !os.IsNotExist(err) {
+		t.Fatalf("stale game reservation: %v", err)
 	}
 }
 

@@ -163,7 +163,9 @@ A successful send means the hub stored the file. A receipt means the peer
 published it in `IN`. Only BRE can confirm import and report game outcomes.
 Retry a failed cycle after inspecting the error. Files moved to the spool
 take priority over new outbound files. A name collision leaves the queued
-packet at the hub. Process the earlier file before retrying. If a crash
+packet at the hub. Automatic cycles let BRE import the earlier file and
+retry delivery on the next exchange. With manual sync, run BRE INBOUND
+before retrying. If a crash
 leaves a lock or a `pending-` file, first stop all game and sync processes,
 back up and compare the file with `IN` and the import log. Only remove a
 stale lock after verifying the game is idle. If publication is confirmed,

@@ -36,6 +36,12 @@ func main() {
 }
 
 func run(path string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	return exchange(ctx, path)
+}
+
+func exchange(ctx context.Context, path string) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -62,8 +68,6 @@ func run(path string) error {
 		return errors.New("invalid BRE league or unlisted local key")
 	}
 	l := leaf.New(leaf.Config{Network: cfg.Network, Keystore: ks, HubURL: cfg.Hub, HubPubKeyB64: cfg.Pin})
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
 	s := syncer{cfg, b, l, filepath.Join(cfg.Spool, fmt.Sprintf("%s-%03d-%d-%s", cfg.Network, cfg.League, cfg.Season, ks.NodeID()))}
 	return s.sync(ctx)
 }
@@ -120,6 +124,8 @@ func (s syncer) sync(ctx context.Context) (err error) {
 	return nil
 }
 
+var errInboundBusy = errors.New("inbound filename in use")
+
 func (s syncer) receive(ctx context.Context) error {
 	for range 64 {
 		reply, e := s.call(ctx, protocol.BRERequest{Action: "poll"})
@@ -129,7 +135,11 @@ func (s syncer) receive(ctx context.Context) error {
 		if reply.Packet == nil {
 			return nil
 		}
-		if e = s.deliver(reply); e != nil {
+		if e = s.deliver(reply); errors.Is(e, errInboundBusy) {
+			// Leave the queue head unacknowledged until BRE consumes the earlier file.
+			slog.Info("BRE delivery deferred until import", "file", reply.Packet.Name)
+			return nil
+		} else if e != nil {
 			return e
 		}
 		ack, e := s.call(ctx, protocol.BRERequest{Action: "ack", Receipt: reply.ID})
@@ -223,7 +233,15 @@ func (s syncer) deliver(r protocol.BREResponse) error {
 	}
 	// Link publishes the complete file without replacing an unconsumed packet.
 	if err = os.Link(stage, target); err != nil {
-		return errors.Join(err, os.Remove(stage))
+		if cleanup := os.Remove(stage); cleanup != nil {
+			return errors.Join(err, cleanup)
+		}
+		if errors.Is(err, os.ErrExist) {
+			if info, e := os.Lstat(target); e == nil && info.Mode().IsRegular() {
+				return errInboundBusy
+			}
+		}
+		return err
 	}
 	if err = os.Rename(stage, done); err != nil {
 		return err
