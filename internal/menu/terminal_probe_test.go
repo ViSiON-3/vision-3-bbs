@@ -2,6 +2,7 @@ package menu
 
 import (
 	"context"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -229,6 +230,7 @@ type slowSession struct {
 	roundTrip time.Duration
 	replies   []string
 	sent      chan string
+	hungUp    chan struct{}
 	unread    string
 }
 
@@ -243,7 +245,11 @@ func (s *slowSession) Write(p []byte) (int, error) {
 
 func (s *slowSession) Read(p []byte) (int, error) {
 	if s.unread == "" {
-		s.unread = <-s.sent
+		select {
+		case s.unread = <-s.sent:
+		case <-s.hungUp:
+			return 0, io.EOF
+		}
 	}
 	n := copy(p, s.unread)
 	s.unread = s.unread[n:]
@@ -253,11 +259,12 @@ func (s *slowSession) Read(p []byte) (int, error) {
 func TestTerminalReportsOnSlowConnectionStayOutOfLogin(t *testing.T) {
 	const fence = "\x1b[1;1R"
 	const timeout = 300 * time.Millisecond
-	s := &slowSession{testSession: newTestSession(""), roundTrip: timeout * 2 / 3, sent: make(chan string, 3), replies: []string{
+	s := &slowSession{testSession: newTestSession(""), roundTrip: timeout * 2 / 3, sent: make(chan string, 2), hungUp: make(chan struct{}), replies: []string{
 		"\x1b[=67;84;101;114;109;1;326c" + fence,
 		"\x1b[<0;1;2;4c\x1b_SyncTERM:VER;SyncTERM 1.9\x1b\\\x1bP1$r0$~\x1b\\" + fence + "x",
 	}}
 	defer resetSessionIH(s)
+	defer close(s.hungUp)
 	caps := ProbeTerminalCapabilities(s, timeout)
 	if caps.Name != "SyncTERM 1.9" || !caps.Sixel || !caps.StatusControl {
 		t.Fatalf("second round lost: %+v", caps)
