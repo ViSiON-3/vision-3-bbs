@@ -139,7 +139,7 @@ func TestPostLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	um := user.NewUserMgrForTest(&user.User{ID: 1, Handle: "Sysop"})
-	h := newHarness(t, harnessOpts{providers: &Providers{MessageMgr: mm, UserMgr: um}})
+	h := newHarness(t, harnessOpts{providers: &Providers{MessageMgr: mm, UserMgr: um, CanRead: canReadAny, CanPost: canPostAny}})
 	post := func(fn string, area int, to, subject string, bodyLen int) string {
 		return fmt.Sprintf(`v3.message.%s(%d, {to: %q, subject: %q, body: "b".repeat(%d)})`, fn, area, to, subject, bodyLen)
 	}

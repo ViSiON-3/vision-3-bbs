@@ -24,4 +24,12 @@ type Providers struct {
 	// its list ACS. v3.file.areas, area, list, count, search and totalCount
 	// leave out the areas it refuses; nil means no area is visible.
 	CanList func(*file.FileArea) bool
+	// CanRead reports whether the caller may read a message area.
+	// v3.message.areas, area, count, get, newCount and totalCount leave out
+	// the areas it refuses; nil means no area is visible.
+	CanRead func(*message.MessageArea) bool
+	// CanPost reports whether the caller may post in a message area, or send
+	// a private message in it. v3.message.post and postPrivate need it; nil
+	// means no area takes posts.
+	CanPost func(a *message.MessageArea, private bool) bool
 }

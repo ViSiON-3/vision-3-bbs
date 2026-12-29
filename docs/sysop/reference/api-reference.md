@@ -540,6 +540,11 @@ type Providers struct {
     MessageMgr      *message.MessageManager
     FileMgr         *file.FileManager
     SessionRegistry *session.SessionRegistry // behind v3.nodes
+    // The caller's access to file and message areas; nil refuses every area
+    CanDownload func(*file.FileArea) bool
+    CanList     func(*file.FileArea) bool
+    CanRead     func(*message.MessageArea) bool
+    CanPost     func(a *message.MessageArea, private bool) bool
 }
 
 func NewEngine(ctx context.Context, session *SessionContext,

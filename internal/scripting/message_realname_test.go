@@ -23,7 +23,7 @@ func TestPostSignsWithRealNameWhereRequired(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := newHarness(t, harnessOpts{providers: &Providers{MessageMgr: mm}})
+	h := newHarness(t, harnessOpts{providers: &Providers{MessageMgr: mm, CanRead: canReadAny, CanPost: canPostAny}})
 
 	for _, tt := range []struct {
 		areaID int

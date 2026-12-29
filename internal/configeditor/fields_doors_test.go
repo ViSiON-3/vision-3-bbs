@@ -208,3 +208,26 @@ func TestMaxRunMinsFieldOnlyForVPL(t *testing.T) {
 		}
 	}
 }
+
+// Every message area is off for a VPL door until the sysop turns it on, and
+// other doors don't have the setting.
+func TestAllMsgAreasField(t *testing.T) {
+	m := newDoorModel(map[string]config.DoorConfig{
+		"SCORES": {Code: "SCORES", Name: "Scores", Type: "v3_script", Script: "scores.js"},
+	})
+	m.recordEditIdx = 0
+	fld := findField(t, m.buildRecordFields(), "All Msg Areas")
+	if got := fld.Get(); got != "N" {
+		t.Errorf("unset = %q, want N", got)
+	}
+	if err := fld.Set("Y"); err != nil || !m.configs.Doors["SCORES"].AllMessageAreas {
+		t.Errorf("Set(Y): %v, saved %v", err, m.configs.Doors["SCORES"].AllMessageAreas)
+	}
+	m = newDoorModel(map[string]config.DoorConfig{"LORD": {Code: "LORD", Name: "LORD"}})
+	m.recordEditIdx = 0
+	for _, f := range m.buildRecordFields() {
+		if f.Label == "All Msg Areas" {
+			t.Error("shown for a native door")
+		}
+	}
+}

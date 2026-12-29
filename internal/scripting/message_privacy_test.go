@@ -31,7 +31,7 @@ func TestMessageGetHidesOthersPrivateMail(t *testing.T) {
 		eng := NewEngine(context.Background(), &SessionContext{
 			Session: sess, OutputMode: ansi.OutputModeUTF8, ScreenWidth: 80, ScreenHeight: 24,
 			UserHandle: handle,
-		}, ScriptConfig{}, &Providers{MessageMgr: mm})
+		}, ScriptConfig{}, &Providers{MessageMgr: mm, CanRead: canReadAny, CanPost: canPostAny})
 		t.Cleanup(func() {
 			sess.closeInterrupt()
 			eng.Close()

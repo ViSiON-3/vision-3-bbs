@@ -392,6 +392,12 @@ func (m *Model) fieldsDoor() []fieldDef {
 				return nil
 			},
 		})
+		row++
+		fields = append(fields, fieldDef{
+			Label: "All Msg Areas", Help: "Y: the script uses every message area, not only those the caller may", Type: ftYesNo, Col: 3, Row: row, Width: 1,
+			Get: func() string { return uitext.BoolToYN(dPtr.AllMessageAreas) },
+			Set: func(val string) error { dPtr.AllMessageAreas = uitext.YNToBool(val); save(); return nil },
+		})
 	} else if isRLogin(dPtr) || isTelnet(dPtr) {
 		// Outbound door-server fields. There is no local program, so nothing
 		// here concerns commands, dropfiles or the environment. Host, port,
