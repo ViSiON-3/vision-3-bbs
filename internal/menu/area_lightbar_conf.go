@@ -2,6 +2,7 @@ package menu
 
 import (
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +16,43 @@ type confPickItem struct {
 	id          int
 	name        string
 	description string
+}
+
+// newMsgConfPicker is a picker over confs drawn from the MSGCONF templates,
+// with currentName as the conference its header names. The caller sets
+// onSelect.
+func newMsgConfPicker(c *cmdCtx, confs []confPickItem, currentName string, topBytes, midBytes []byte) *areaLightbarPicker[confPickItem] {
+	termWidth, termHeight := resolveTermDims(c.currentUser, c.termWidth, c.termHeight)
+	mid := string(ansi.ReplacePipeCodes(midBytes))
+	p := &areaLightbarPicker[confPickItem]{
+		e:           c.e,
+		terminal:    c.terminal,
+		outputMode:  c.outputMode,
+		currentUser: c.currentUser,
+		nodeNumber:  c.nodeNumber,
+		items:       confs,
+		buildItemLine: func(item confPickItem, displayIdx int) string {
+			line := strings.ReplaceAll(mid, "^CI", padRight(strconv.Itoa(displayIdx), 3))
+			line = strings.ReplaceAll(line, "^CN", padRight(truncateStr(item.name, 20), 20))
+			line = strings.ReplaceAll(line, "^CD", truncateStr(item.description, 53))
+			return strings.TrimRight(line, "\r\n")
+		},
+		hint:       "|08[ |15Up|08/|15Dn|08 ] Navigate  [ |15PgUp|08/|15PgDn|08 ] Page  [ |15Enter|08 ] Select  [ |15Q|08 ] Quit",
+		headerName: currentName,
+		topBytes:   topBytes,
+		hiColorSeq: resolveAreaHiColor(c.e, c.currentUser, "MSGCONFHI", c.nodeNumber),
+		termWidth:  termWidth,
+		termHeight: termHeight,
+	}
+	p.computeLayout(measureAreaHeaderRows(c.e, topBytes, c.currentUser, c.nodeNumber))
+	return p
+}
+
+// selectConf moves p's highlight to the conference with id, if it is listed.
+func selectConf(p *areaLightbarPicker[confPickItem], id int) {
+	if i := slices.IndexFunc(p.items, func(c confPickItem) bool { return c.id == id }); i >= 0 {
+		p.selectedIndex = i
+	}
 }
 
 // runChangeMsgConferenceLightbar is the lightbar version of runChangeMsgConference.
@@ -52,8 +90,6 @@ func runChangeMsgConferenceLightbar(c *cmdCtx, args string) (*user.User, string,
 		return runChangeMsgConference(&cmdCtx{e: e, s: s, terminal: terminal, userManager: userManager, currentUser: currentUser, nodeNumber: nodeNumber, sessionStartTime: sessionStartTime, outputMode: outputMode, termWidth: termWidth, termHeight: termHeight}, args)
 	}
 
-	processedMidTemplate := string(ansi.ReplacePipeCodes(midBytes))
-
 	// Build the accessible conference list.
 	var confs []confPickItem
 	currentConfName := "None"
@@ -73,36 +109,8 @@ func runChangeMsgConferenceLightbar(c *cmdCtx, args string) (*user.User, string,
 		return currentUser, "", nil
 	}
 
-	p := &areaLightbarPicker[confPickItem]{
-		e:           e,
-		terminal:    terminal,
-		outputMode:  outputMode,
-		currentUser: currentUser,
-		nodeNumber:  nodeNumber,
-		items:       confs,
-		buildItemLine: func(item confPickItem, displayIdx int) string {
-			line := processedMidTemplate
-			line = strings.ReplaceAll(line, "^CI", padRight(strconv.Itoa(displayIdx), 3))
-			line = strings.ReplaceAll(line, "^CN", padRight(truncateStr(item.name, 20), 20))
-			line = strings.ReplaceAll(line, "^CD", truncateStr(item.description, 53))
-			return strings.TrimRight(line, "\r\n")
-		},
-		hint:       "|08[ |15Up|08/|15Dn|08 ] Navigate  [ |15PgUp|08/|15PgDn|08 ] Page  [ |15Enter|08 ] Select  [ |15Q|08 ] Quit",
-		headerName: currentConfName,
-		topBytes:   topBytes,
-		hiColorSeq: resolveAreaHiColor(e, c.currentUser, "MSGCONFHI", nodeNumber),
-		termWidth:  termWidth,
-		termHeight: termHeight,
-	}
-	p.computeLayout(measureAreaHeaderRows(e, topBytes, currentUser, nodeNumber))
-
-	// Pre-select the current conference.
-	for i, cf := range confs {
-		if cf.id == currentUser.CurrentMsgConferenceID {
-			p.selectedIndex = i
-			break
-		}
-	}
+	p := newMsgConfPicker(c, confs, currentConfName, topBytes, midBytes)
+	selectConf(p, currentUser.CurrentMsgConferenceID)
 
 	p.onSelect = func(idx int) (bool, *user.User, string, error) {
 		chosen := confs[idx]

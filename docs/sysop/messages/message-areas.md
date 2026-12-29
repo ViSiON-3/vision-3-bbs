@@ -386,7 +386,9 @@ The `LISTMSGAR` function shows areas the user has read access to, grouped by con
 
 ### Selecting a Message Area
 
-The `SELECTMSGAREA` function displays the area list as a full-screen lightbar picker (arrow keys navigate, left/right switch conference, Enter joins), validates read ACS, and updates the user's current area and conference. When the `MSGAREA` templates are missing it falls back to a text listing that prompts for a tag or ID.
+The `SELECTMSGAREA` function is a full-screen lightbar picker. When more than one conference has areas the caller can read, it lists those conferences first (from the `MSGCONF` templates), then the areas of the one chosen. Arrow keys navigate, left/right switch conference, Enter joins, Esc goes back to the conferences and Q leaves. It validates read ACS and updates the user's current area and conference.
+
+To go straight to the areas of the caller's current conference, use `RUN:SELECTMSGAREA CURRENT`. When the `MSGAREA` templates are missing it falls back to a text listing that prompts for a tag or ID.
 
 Both forms show a `Total` / `New` / `Yours` column set per area, and the picker flags areas holding unread messages with `NEW` to the left of the area name.
 
@@ -811,7 +813,14 @@ The `NEWSCANCONFIG` function (key **Z** in the message menu) lets users manage t
 - **SPACE** / **ENTER** — Tag/untag an area
 - **A** — Tag all areas
 - **N** — Clear all tags
-- **ESC** — Save and exit
+- **ESC** / **Q** — Save and exit
+
+When the areas don't all fit on the caller's screen, the conferences are listed
+first, each with how many of its areas are tagged:
+
+- **ENTER** opens a conference, and **SPACE** tags or untags all of it
+- **A** and **N** act on every conference, or on the open one only
+- **ESC** goes from a conference's areas back to the list
 
 Tagged areas are saved to the user's profile in `users.json`.
 

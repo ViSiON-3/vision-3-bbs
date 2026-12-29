@@ -50,6 +50,9 @@ type areaLightbarPicker[T any] struct {
 	onSelect func(idx int) (done bool, u *user.User, next string, err error)
 	// onSideNav handles left/right arrows; nil means the keys are ignored.
 	onSideNav func(left bool)
+
+	// backedOut is set by run when the caller left with Esc, not Q.
+	backedOut bool
 }
 
 // resolveTermDims resolves terminal dimensions: prefer passed values, then
@@ -139,15 +142,7 @@ func (p *areaLightbarPicker[T]) clampSelection() {
 	if p.selectedIndex >= len(p.items) {
 		p.selectedIndex = len(p.items) - 1
 	}
-	if p.selectedIndex < p.topIndex {
-		p.topIndex = p.selectedIndex
-	}
-	if p.selectedIndex >= p.topIndex+p.visibleRows {
-		p.topIndex = p.selectedIndex - p.visibleRows + 1
-	}
-	if p.topIndex < 0 {
-		p.topIndex = 0
-	}
+	p.topIndex = scrollTop(p.topIndex, p.selectedIndex, p.visibleRows, len(p.items))
 }
 
 // moveSelection applies navigation keys that only change the selection or
@@ -201,6 +196,7 @@ func (p *areaLightbarPicker[T]) run(s ssh.Session) (*user.User, string, error) {
 	prevSelectedIndex := -1
 	prevTopIndex := -1
 	p.needFullRedraw = true
+	p.backedOut = false
 
 	for {
 		p.clampSelection()
@@ -252,6 +248,7 @@ func (p *areaLightbarPicker[T]) run(s ssh.Session) (*user.User, string, error) {
 				return u, next, err
 			}
 		case editor.KeyEsc:
+			p.backedOut = true
 			return p.currentUser, "", nil
 		default:
 			if keyInt == 'q' || keyInt == 'Q' {

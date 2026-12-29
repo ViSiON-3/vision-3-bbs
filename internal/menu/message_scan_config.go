@@ -16,7 +16,8 @@ import (
 	"github.com/ViSiON-3/vision-3-bbs/internal/user"
 )
 
-// runNewscanConfig allows users to tag/untag message areas for their personal newscan.
+// runNewscanConfig allows users to tag/untag message areas for their personal
+// newscan. Areas that don't fit on one screen are listed by conference first.
 func runNewscanConfig(c *cmdCtx, args string) (*user.User, string, error) {
 	e := c.e
 	s := c.s
@@ -80,10 +81,9 @@ func runNewscanConfig(c *cmdCtx, args string) (*user.User, string, error) {
 		return ai.ID < aj.ID
 	})
 
-	// Build accessible areas list
-	var accessibleAreas []areaListItem
-
-	// Build area list with conference headers
+	// Build the area list with conference headers, and the same areas by
+	// conference.
+	var accessibleAreas, conferences []areaListItem
 	currentConfID := -1
 	for _, area := range allAreas {
 		// Check read access
@@ -102,13 +102,13 @@ func runNewscanConfig(c *cmdCtx, args string) (*user.User, string, error) {
 				confName: confName,
 				isHeader: true,
 			})
+			conferences = append(conferences, areaListItem{confName: confName})
 		}
 
-		accessibleAreas = append(accessibleAreas, areaListItem{
-			area:     area,
-			confName: confNameMap[area.ConferenceID],
-			isHeader: false,
-		})
+		item := areaListItem{area: area, confName: confNameMap[area.ConferenceID]}
+		accessibleAreas = append(accessibleAreas, item)
+		conf := &conferences[len(conferences)-1]
+		conf.areas = append(conf.areas, item)
 	}
 
 	if len(accessibleAreas) == 0 {
@@ -121,13 +121,6 @@ func runNewscanConfig(c *cmdCtx, args string) (*user.User, string, error) {
 	taggedMap := make(map[string]bool)
 	for _, tag := range currentUser.TaggedMessageAreaTags {
 		taggedMap[tag] = true
-	}
-
-	// UI state
-	currentIdx := 0
-	// Skip to first non-header
-	for currentIdx < len(accessibleAreas) && accessibleAreas[currentIdx].isHeader {
-		currentIdx++
 	}
 
 	// Get terminal dimensions: prefer passed params, then user prefs, then defaults
@@ -161,6 +154,19 @@ func runNewscanConfig(c *cmdCtx, args string) (*user.User, string, error) {
 		availableRows = 5
 	}
 
+	// UI state. rows is what is on the screen: every area, the conferences, or
+	// the areas of the conference at openConf.
+	rows := accessibleAreas
+	byConference := len(conferences) > 1 && len(accessibleAreas) > availableRows
+	if byConference {
+		rows = conferences
+	}
+	openConf := -1
+	currentIdx := 0
+	// Skip to first non-header
+	for currentIdx < len(rows) && rows[currentIdx].isHeader {
+		currentIdx++
+	}
 	viewportOffset := 0
 	previousIdx := -1
 	previousViewportOffset := 0
@@ -174,8 +180,19 @@ func runNewscanConfig(c *cmdCtx, args string) (*user.User, string, error) {
 		return s + strings.Repeat(" ", width-n)
 	}
 
-	// Format a single area line to match the menu layout
-	formatAreaLine := func(item areaListItem, selected bool, tagged bool) string {
+	// countTagged is how many of a conference's areas are tagged.
+	countTagged := func(areas []areaListItem) int {
+		n := 0
+		for _, a := range areas {
+			if taggedMap[a.area.Tag] {
+				n++
+			}
+		}
+		return n
+	}
+
+	// Format a single line to match the menu layout
+	formatLine := func(item areaListItem, selected bool) string {
 		paddingStr := strings.Repeat(" ", leftPadding)
 
 		if item.isHeader {
@@ -188,9 +205,16 @@ func runNewscanConfig(c *cmdCtx, args string) (*user.User, string, error) {
 			prefix = " > "
 		}
 
-		statusIcon := " "
-		if tagged {
-			statusIcon = "\xFB" // CP437 checkmark (√)
+		nameWidth, areaName, statusIcon, tagged := 40, item.confName, " ", false
+		if item.area != nil {
+			areaName, tagged = item.area.Name, taggedMap[item.area.Tag]
+			if tagged {
+				statusIcon = "\xFB" // CP437 checkmark (√)
+			}
+		} else {
+			n := countTagged(item.areas)
+			statusIcon, tagged = fmt.Sprintf("%d/%d", n, len(item.areas)), n > 0
+			nameWidth -= len(statusIcon) - 1
 		}
 
 		// Use plain grey for unselected, dark cyan bg + white text for selected
@@ -201,16 +225,15 @@ func runNewscanConfig(c *cmdCtx, args string) (*user.User, string, error) {
 
 		// Truncate area name if too long. Runes, not bytes: area names are
 		// sysop-editable UTF-8 JSON and can hold multi-byte characters.
-		areaName := item.area.Name
-		if nameRunes := []rune(areaName); len(nameRunes) > 40 {
-			areaName = string(nameRunes[:37]) + "..."
+		if nameRunes := []rune(areaName); len(nameRunes) > nameWidth {
+			areaName = string(nameRunes[:nameWidth-3]) + "..."
 		}
 
 		var builder strings.Builder
 		builder.WriteString(paddingStr) // Add left padding for centering
 		builder.WriteString(colorSeq)
 		builder.WriteString(prefix)
-		builder.WriteString(padRight(areaName, 40))
+		builder.WriteString(padRight(areaName, nameWidth))
 		builder.WriteString(" [")
 
 		if tagged {
@@ -228,103 +251,40 @@ func runNewscanConfig(c *cmdCtx, args string) (*user.User, string, error) {
 		return builder.String()
 	}
 
-	// Adjust viewport to ensure currentIdx is visible
 	adjustViewport := func() {
-		if currentIdx < viewportOffset {
-			viewportOffset = currentIdx
-			// Include conference header if present
-			if currentIdx > 0 && accessibleAreas[currentIdx-1].isHeader {
-				viewportOffset = currentIdx - 1
-			}
-		}
-		if currentIdx >= viewportOffset+availableRows {
-			viewportOffset = currentIdx - availableRows + 1
-		}
-		if viewportOffset < 0 {
-			viewportOffset = 0
-		}
-		maxOffset := len(accessibleAreas) - availableRows
-		if maxOffset < 0 {
-			maxOffset = 0
-		}
-		if viewportOffset > maxOffset {
-			viewportOffset = maxOffset
-		}
+		viewportOffset = scrollTop(viewportOffset, currentIdx, availableRows, len(rows))
+	}
+
+	itemStartLine := headerLines + 2 // after the header and a blank line
+
+	// drawRow draws rows[i] in its place on the screen.
+	drawRow := func(i int) {
+		line := fmt.Sprintf("\x1b[%d;1H\x1b[2K", itemStartLine+i-viewportOffset) + formatLine(rows[i], i == currentIdx)
+		terminalio.WriteProcessedBytes(terminal, ansi.ReplacePipeCodes([]byte(line)), outputMode)
 	}
 
 	// Draw only the viewport items
 	drawItems := func() {
-		// Position cursor after header + blank line
-		itemStartLine := headerLines + 2 // +1 for header, +1 for blank line
-		terminalio.WriteProcessedBytes(terminal, []byte(fmt.Sprintf("\x1b[%d;1H", itemStartLine)), outputMode)
-
-		endIdx := viewportOffset + availableRows
-		if endIdx > len(accessibleAreas) {
-			endIdx = len(accessibleAreas)
-		}
-
-		lineNum := 0
-		for i := viewportOffset; i < endIdx && lineNum < availableRows; i++ {
-			item := accessibleAreas[i]
-			selected := (i == currentIdx)
-			tagged := false
-			if !item.isHeader && item.area != nil {
-				tagged = taggedMap[item.area.Tag]
+		for i := viewportOffset; i < viewportOffset+availableRows; i++ {
+			if i < len(rows) {
+				drawRow(i)
+				continue
 			}
-
-			// Clear line and draw
-			terminalio.WriteProcessedBytes(terminal, []byte("\x1b[2K"), outputMode)
-			line := formatAreaLine(item, selected, tagged)
-			terminalio.WriteProcessedBytes(terminal, ansi.ReplacePipeCodes([]byte(line+"\r\n")), outputMode)
-			lineNum++
+			clearLine := fmt.Sprintf("\x1b[%d;1H\x1b[2K", itemStartLine+i-viewportOffset)
+			terminalio.WriteProcessedBytes(terminal, []byte(clearLine), outputMode)
 		}
-
-		// Clear remaining lines in viewport
-		for lineNum < availableRows {
-			terminalio.WriteProcessedBytes(terminal, []byte("\x1b[2K\r\n"), outputMode)
-			lineNum++
-		}
+		previousIdx, previousViewportOffset = currentIdx, viewportOffset
 	}
 
 	// Smart redraw - only updates changed lines
 	smartRedraw := func() {
 		if previousViewportOffset != viewportOffset {
-			// Viewport changed - full redraw of items
 			drawItems()
-		} else if previousIdx >= viewportOffset && previousIdx < viewportOffset+availableRows &&
-			currentIdx >= viewportOffset && currentIdx < viewportOffset+availableRows {
-			// Same viewport, just selection changed - redraw two lines
-			// Redraw previous selection
-			itemStartLine := headerLines + 2
-			prevLineNum := previousIdx - viewportOffset
-			terminalio.WriteProcessedBytes(terminal, []byte(fmt.Sprintf("\x1b[%d;1H", itemStartLine+prevLineNum)), outputMode)
-			terminalio.WriteProcessedBytes(terminal, []byte("\x1b[2K"), outputMode)
-			item := accessibleAreas[previousIdx]
-			tagged := false
-			if !item.isHeader && item.area != nil {
-				tagged = taggedMap[item.area.Tag]
-			}
-			line := formatAreaLine(item, false, tagged)
-			terminalio.WriteProcessedBytes(terminal, ansi.ReplacePipeCodes([]byte(line)), outputMode)
-
-			// Redraw current selection
-			currLineNum := currentIdx - viewportOffset
-			terminalio.WriteProcessedBytes(terminal, []byte(fmt.Sprintf("\x1b[%d;1H", itemStartLine+currLineNum)), outputMode)
-			terminalio.WriteProcessedBytes(terminal, []byte("\x1b[2K"), outputMode)
-			item = accessibleAreas[currentIdx]
-			tagged = false
-			if !item.isHeader && item.area != nil {
-				tagged = taggedMap[item.area.Tag]
-			}
-			line = formatAreaLine(item, true, tagged)
-			terminalio.WriteProcessedBytes(terminal, ansi.ReplacePipeCodes([]byte(line)), outputMode)
-		} else {
-			// Full redraw needed
-			drawItems()
+			return
 		}
-
+		drawRow(previousIdx)
+		drawRow(currentIdx)
 		previousIdx = currentIdx
-		previousViewportOffset = viewportOffset
 	}
 
 	// Initial screen draw
@@ -348,10 +308,10 @@ func runNewscanConfig(c *cmdCtx, args string) (*user.User, string, error) {
 		idx := startIdx
 		for {
 			idx += direction
-			if idx < 0 || idx >= len(accessibleAreas) {
+			if idx < 0 || idx >= len(rows) {
 				return startIdx // Can't move
 			}
-			if !accessibleAreas[idx].isHeader {
+			if !rows[idx].isHeader {
 				return idx
 			}
 		}
@@ -366,23 +326,48 @@ func runNewscanConfig(c *cmdCtx, args string) (*user.User, string, error) {
 	adjustViewport()
 	drawItems()
 
-	// Draw footer at bottom with centering (with blank line above it)
-	footerLine := termHeight // Footer on last line, blank line naturally above it
-	terminalio.WriteProcessedBytes(terminal, []byte(fmt.Sprintf("\x1b[%d;1H", footerLine)), outputMode)
-
+	// drawFooter draws the keys on the last line, centered.
 	// Match footer style: Cyan command + Yellow colon + White description
-	footerText := "\x1b[36mSPACE\x1b[93m:\x1b[37mToggle  " +
-		"\x1b[36mA\x1b[93m:\x1b[37mAll  " +
-		"\x1b[36mN\x1b[93m:\x1b[37mNone  " +
-		"\x1b[36mESC\x1b[93m:\x1b[37mExit\x1b[0m"
-
-	// Center the footer (approximate visible length without ANSI codes)
-	footerVisibleLen := 34 // "SPACE:Toggle  A:All  N:None  ESC:Exit"
-	footerPadding := (termWidth - footerVisibleLen) / 2
-	if footerPadding > 0 {
-		terminalio.WriteProcessedBytes(terminal, []byte(strings.Repeat(" ", footerPadding)), outputMode)
+	drawFooter := func() {
+		keys := [][2]string{{"SPACE", "Toggle"}, {"A", "All"}, {"N", "None"}, {"ESC", "Exit"}}
+		switch {
+		case openConf >= 0:
+			keys = [][2]string{{"SPACE", "Toggle"}, {"A", "All"}, {"N", "None"}, {"ESC", "Conferences"}, {"Q", "Exit"}}
+		case byConference:
+			keys = append([][2]string{{"ENTER", "Open"}}, keys...)
+		}
+		var parts []string
+		for _, k := range keys {
+			parts = append(parts, "\x1b[36m"+k[0]+"\x1b[93m:\x1b[37m"+k[1])
+		}
+		text := strings.Join(parts, "  ")
+		padding := max(0, (termWidth-utf8.RuneCountInString(stripAreaAnsi(text)))/2)
+		line := fmt.Sprintf("\x1b[%d;1H\x1b[2K", termHeight) + strings.Repeat(" ", padding) + text + "\x1b[0m"
+		terminalio.WriteProcessedBytes(terminal, []byte(line), outputMode)
 	}
-	terminalio.WriteProcessedBytes(terminal, []byte(footerText), outputMode)
+	drawFooter()
+
+	// showRows replaces the list, with the highlight on idx.
+	showRows := func(items []areaListItem, idx int) {
+		rows, currentIdx, viewportOffset = items, idx, 0
+		adjustViewport()
+		drawItems()
+		drawFooter()
+	}
+
+	// setTagged tags or untags every area of items.
+	setTagged := func(items []areaListItem, on bool) {
+		for _, a := range items {
+			if a.area == nil {
+				continue
+			}
+			if on {
+				taggedMap[a.area.Tag] = true
+			} else {
+				delete(taggedMap, a.area.Tag)
+			}
+		}
+	}
 
 	for {
 		key, err := sessionIH.ReadKey()
@@ -425,14 +410,12 @@ func runNewscanConfig(c *cmdCtx, args string) (*user.User, string, error) {
 				currentIdx = newIdx
 				adjustViewport()
 				drawItems()
-				previousIdx = currentIdx
-				previousViewportOffset = viewportOffset
 			}
 
 		case editor.KeyPageDown, editor.KeyCtrlC: // Page Down
 			moved := 0
 			newIdx := currentIdx
-			for moved < availableRows && newIdx < len(accessibleAreas)-1 {
+			for moved < availableRows && newIdx < len(rows)-1 {
 				testIdx := findNextSelectable(newIdx, 1)
 				if testIdx == newIdx {
 					break
@@ -444,42 +427,45 @@ func runNewscanConfig(c *cmdCtx, args string) (*user.User, string, error) {
 				currentIdx = newIdx
 				adjustViewport()
 				drawItems()
-				previousIdx = currentIdx
-				previousViewportOffset = viewportOffset
 			}
 
-		case ' ', editor.KeyEnter: // Space or Enter - toggle
-			if !accessibleAreas[currentIdx].isHeader {
-				area := accessibleAreas[currentIdx].area
-				if taggedMap[area.Tag] {
-					// Untag
-					delete(taggedMap, area.Tag)
-				} else {
-					// Tag
-					taggedMap[area.Tag] = true
-				}
-				// Redraw just current line
-				itemStartLine := headerLines + 2
-				currLineNum := currentIdx - viewportOffset
-				terminalio.WriteProcessedBytes(terminal, []byte(fmt.Sprintf("\x1b[%d;1H", itemStartLine+currLineNum)), outputMode)
-				terminalio.WriteProcessedBytes(terminal, []byte("\x1b[2K"), outputMode)
-				line := formatAreaLine(accessibleAreas[currentIdx], true, taggedMap[area.Tag])
-				terminalio.WriteProcessedBytes(terminal, ansi.ReplacePipeCodes([]byte(line)), outputMode)
+		case ' ', editor.KeyEnter: // Space or Enter - toggle; Enter opens a conference
+			item := rows[currentIdx]
+			switch {
+			case item.area != nil:
+				setTagged(rows[currentIdx:currentIdx+1], !taggedMap[item.area.Tag])
+			case key == editor.KeyEnter:
+				openConf = currentIdx
+				showRows(item.areas, 0)
+				continue
+			default:
+				setTagged(item.areas, countTagged(item.areas) < len(item.areas))
 			}
+			drawRow(currentIdx)
 
 		case 'A', 'a': // Tag all
-			for _, item := range accessibleAreas {
-				if !item.isHeader {
-					taggedMap[item.area.Tag] = true
-				}
+			if openConf >= 0 {
+				setTagged(rows, true)
+			} else {
+				setTagged(accessibleAreas, true)
 			}
 			drawItems()
 
 		case 'N', 'n': // Untag all
-			taggedMap = make(map[string]bool)
+			if openConf >= 0 {
+				setTagged(rows, false)
+			} else {
+				taggedMap = make(map[string]bool)
+			}
 			drawItems()
 
-		case editor.KeyEsc, 'Q', 'q': // ESC or Q - exit
+		case editor.KeyEsc, 'Q', 'q': // ESC or Q - exit; ESC leaves a conference
+			if key == editor.KeyEsc && openConf >= 0 {
+				back := openConf
+				openConf = -1
+				showRows(conferences, back)
+				continue
+			}
 			// Save tagged areas to user
 			var taggedTags []string
 			for tag := range taggedMap {
