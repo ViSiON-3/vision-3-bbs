@@ -1689,13 +1689,13 @@ The BBS will fail to start if the host key is missing.
 
 > *Use the [Configuration Editor](#configuration-editor-tui) (System Setup → Logging) to manage logging settings interactively. The JSON structure below is for reference.*
 
-ViSiON/3 writes structured JSON logs (one object per line) to a configurable directory. All settings live under the `"logging"` key in `configs/config.json` and are shared by every binary (`vision3`, `v3mail`). If the key is absent, defaults are applied automatically so existing installs continue to work unchanged.
+ViSiON/3 writes structured JSON logs (one object per line) to a configurable directory. All settings live under the `"logging"` key in `configs/config.json` and are shared by every binary (`vision3`, `v3mail`). A new board starts with Size rolling, 10 MB a file and five backups, so each program's logs stay under about 60 MB. A board installed before that has no `"logging"` key, or has type `0`, and keeps one file that grows until you choose a **Rolling Type**. Restart the BBS after changing it.
 
 #### TUI: System Setup → Logging
 
 Open the configuration editor (`./config`), choose **System Setup**, then navigate to **Logging** (item 5).
 
-| Field | Description | Default |
+| Field | Description | If not set |
 |-------|-------------|---------|
 | Log Directory | Directory for log files (absolute or relative to BBS root) | `data/logs` |
 | Min Level | Minimum severity written: `DEBUG` / `INFO` / `WARN` / `ERROR` | `INFO` |
@@ -1719,7 +1719,7 @@ Open the configuration editor (`./config`), choose **System Setup**, then naviga
 |------|-----------|
 | `None` (0) | Single file, no rotation — grows indefinitely. Simple; fine for low-traffic systems |
 | `Size` (1) | Rotates when the file reaches **Max Size KB**. Old files shift: `vision3.log → vision3.log.1 → … → vision3.log.N`. Files beyond **Max Files** are deleted |
-| `Daily` (2) | Opens a new dated file each calendar day (`vision3.YYYY-MM-DD.log`). Files older than **Max Files** days are pruned |
+| `Daily` (2) | Opens a new dated file each calendar day (`vision3.YYYY-MM-DD.log`). Files older than **Max Files** days, today included, are deleted at the first write of a new day and each time the program starts. A `vision3.log` from before you chose Daily is left for you to delete |
 
 #### Write Caching
 

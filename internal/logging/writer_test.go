@@ -223,3 +223,53 @@ func TestWriter_WriteAfterCloseErrors(t *testing.T) {
 		t.Errorf("second Close should be a no-op, got %v", err)
 	}
 }
+
+// v3mail starts, writes and exits, so it is never running at midnight to roll:
+// starting has to remove the old files as well.
+func TestWriter_Daily_PrunesAtStart(t *testing.T) {
+	dir := t.TempDir()
+	other := []string{"v3mail.log", "v3mail.log.1", "v3mail.notes.log", "vision3.2026-01-01.log"}
+	for _, name := range append([]string{"v3mail.2026-01-01.log", "v3mail.2026-01-08.log", "v3mail.2026-01-09.log"}, other...) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("old\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clk := &fakeClock{t: time.Date(2026, 1, 10, 12, 0, 0, 0, time.UTC)}
+	newWriter(t, config.LoggingConfig{Dir: dir, Type: config.LogTypeDaily, MaxFiles: 2}, "v3mail.log", clk)
+
+	for _, day := range []string{"2026-01-01", "2026-01-08"} {
+		if _, err := os.Stat(filepath.Join(dir, "v3mail."+day+".log")); !os.IsNotExist(err) {
+			t.Errorf("%s should be gone, 2 days are kept (err %v)", day, err)
+		}
+	}
+	for _, name := range append([]string{"v3mail.2026-01-09.log", "v3mail.2026-01-10.log"}, other...) {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Errorf("%s should be kept: %v", name, err)
+		}
+	}
+}
+
+// The days kept are the board's own. Reading a file's date as UTC removed a
+// day too many west of Greenwich, down to the log being written.
+func TestWriter_Daily_CountsLocalDays(t *testing.T) {
+	for name, offset := range map[string]int{"west": -5 * 3600, "UTC": 0, "east": 10 * 3600} {
+		for _, keep := range []int{1, 2} {
+			dir := t.TempDir()
+			clk := &fakeClock{t: time.Date(2026, 1, 1, 12, 0, 0, 0, time.FixedZone(name, offset))}
+			w := newWriter(t, config.LoggingConfig{Dir: dir, Type: config.LogTypeDaily, MaxFiles: keep}, "vision3.log", clk)
+			for range 3 {
+				clk.advance(24 * time.Hour)
+				if _, err := w.Write([]byte("line\n")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			left, err := filepath.Glob(filepath.Join(dir, "*"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(left) != keep || filepath.Base(left[len(left)-1]) != "vision3.2026-01-04.log" {
+				t.Errorf("%s, keeping %d: left %q", name, keep, left)
+			}
+		}
+	}
+}
