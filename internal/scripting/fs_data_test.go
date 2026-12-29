@@ -422,6 +422,20 @@ func TestDataUpdateLeavesStoreAlone(t *testing.T) {
 	}
 }
 
+// Changing the value in place without returning it saves nothing, and update
+// returns what the store holds, not the callback's discarded copy.
+func TestDataUpdateReturnsStoredValue(t *testing.T) {
+	h := newHarness(t, harnessOpts{})
+	h.mustRun(`v3.data.set("k", {n: 1, tags: ["a"]})`)
+	got := h.eval(`
+		var got = v3.data.update("k", function (v) { v.n = 2; v.tags.push("b"); });
+		JSON.stringify([got, v3.data.get("k")])
+	`).String()
+	if want := `[{"n":1,"tags":["a"]},{"n":1,"tags":["a"]}]`; got != want {
+		t.Errorf("update and get returned %s, want %s", got, want)
+	}
+}
+
 // exit() inside the callback ends the script without saving.
 func TestDataUpdateExit(t *testing.T) {
 	h := newHarness(t, harnessOpts{})

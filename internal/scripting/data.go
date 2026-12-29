@@ -150,6 +150,22 @@ func registerDataUpdate(eng *Engine, obj *goja.Object, store *dataStore) {
 	// objects and arrays that it can change in place.
 	parse, _ := goja.AssertFunction(vm.Get("JSON").ToObject(vm).Get("parse"))
 
+	// read returns key's value as stored and as a fresh object for the script.
+	read := func(key string) ([]byte, goja.Value) {
+		stored, err := store.loadValue(key)
+		if err != nil {
+			panic(vm.NewGoError(err))
+		}
+		if stored == nil {
+			return nil, goja.Undefined()
+		}
+		value, err := parse(goja.Undefined(), vm.ToValue(string(stored)))
+		if err != nil {
+			panic(vm.NewGoError(err))
+		}
+		return stored, value
+	}
+
 	jsutil.Set(obj, "update", func(call goja.FunctionCall) goja.Value {
 		key := call.Argument(0).String()
 		fn, ok := goja.AssertFunction(call.Argument(1))
@@ -157,16 +173,7 @@ func registerDataUpdate(eng *Engine, obj *goja.Object, store *dataStore) {
 			panic(vm.NewTypeError("v3.data.update: the second argument must be a function"))
 		}
 		for range maxUpdateTries {
-			before, err := store.loadValue(key)
-			if err != nil {
-				panic(vm.NewGoError(err))
-			}
-			current := goja.Undefined()
-			if before != nil {
-				if current, err = parse(goja.Undefined(), vm.ToValue(string(before))); err != nil {
-					panic(vm.NewGoError(err))
-				}
-			}
+			before, current := read(key)
 			next, err := fn(goja.Undefined(), current)
 			var stop *goja.InterruptedError
 			if errors.As(err, &stop) {
@@ -179,7 +186,9 @@ func registerDataUpdate(eng *Engine, obj *goja.Object, store *dataStore) {
 				panic(err)
 			}
 			if goja.IsUndefined(next) {
-				return current
+				// fn may have changed current in place, which is not saved.
+				_, stored := read(key)
+				return stored
 			}
 			saved, err := store.replaceValue(key, before, next.Export())
 			if err != nil {
