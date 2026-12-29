@@ -2,7 +2,7 @@
   "TITLE": "Doors",
   "CLR": true,
   "USEPROMPT": true,
-  "PROMPT1": "|08[|07|TIME|08] |15Selection|08: |07",
+  "PROMPT1": "|08[|07|TIME|08] |08[|11/|08] |07Search  |15Selection|08: |07",
   "PROMPT2": "",
   "FALLBACK": "",
   "ACS": ""

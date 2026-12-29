@@ -832,5 +832,10 @@ func stringCatalog() []StringEntry {
 		{Label: "Door Menu: Longest", Key: "doorMenuLongest", Description: "Heading of the doors with the most play time (DOORMENU:@LONGEST)"},
 		{Label: "Door Menu: No Stats", Key: "doorMenuNoStats", Description: "Shown when a statistics door menu has nothing to list"},
 		{Label: "Door Menu: Never Played", Key: "doorMenuNeverPlayed", Description: "Last played (^LP) for a door nobody has launched"},
+
+		// Generated door search
+		{Label: "Door Menu: Search", Key: "doorMenuSearch", Description: "Heading for door search results"},
+		{Label: "Door Menu: Search Prompt", Key: "doorMenuSearchPrompt", Description: "Prompt for a door search term"},
+		{Label: "Door Menu: No Matches", Key: "doorMenuNoMatches", Description: "Shown when no accessible door matches a search"},
 	}
 }

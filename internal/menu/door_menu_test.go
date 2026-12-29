@@ -656,3 +656,61 @@ func TestDoorMenuHighlightUnderChangedRole(t *testing.T) {
 		t.Errorf("DOORMENUHI.BAR did not win over lightbarSelected:\n%q", out)
 	}
 }
+
+func TestDoorSearchMatchesVisibleFieldsAndExcludesRestrictedGroups(t *testing.T) {
+	cfg := config.ServerConfig{DoorMenuSort: "code", DoorCategories: []config.DoorCategory{{Code: "G", Name: "Arcade"}, {Code: "PRIVATE", ACS: "DENY"}, {Code: "ADMIN", MinAccessLevel: 100}}}
+	doors := map[string]config.DoorConfig{
+		"ZZ": {Name: "Night Flight", Description: "Space pilot", Category: "G"},
+		"AA": {Name: "Chess", Category: "G"},
+		"BB": {Name: "Space", Category: "MISSING"},
+		"CC": {Name: "Space", Hidden: true},
+		"DD": {Name: "Space", MinAccessLevel: 100},
+		"EE": {Name: "Space", ACS: "DENY"},
+		"FF": {Name: "Space", Category: "PRIVATE"},
+		"GG": {Name: "Space", Category: "ADMIN"},
+	}
+	for q, want := range map[string]string{"FLiG": "ZZ", "zz": "ZZ", "space": "BB,ZZ", "CaDe": "AA,ZZ", "misc": "BB", "missing": ""} {
+		got := searchDoorEntries(doors, cfg, q, 10, func(s string) bool { return s != "DENY" }, "Misc")
+		if codes := strings.Join(doorMenuCodes(got), ","); codes != want {
+			t.Errorf("search %q got %s want %s", q, codes, want)
+		}
+	}
+}
+
+func TestDoorSearchLaunchAndBackFromAnotherCategory(t *testing.T) {
+	for _, mode := range []string{"list", "lightbar"} {
+		c, s, calls := doorMenuHarness(t, mode, "/nothing\r/d02\r1\rq1\rq", 2)
+		cfg := c.e.GetServerConfig()
+		cfg.DoorCategories = []config.DoorCategory{{Code: "G", Name: "Games"}}
+		c.e.SetServerConfig(cfg)
+		doors := c.e.DoorRegistry()
+		d := doors["D01"]
+		d.Category = "G"
+		doors["D01"] = d
+		c.e.SetDoorRegistry(doors)
+		c.e.SetStrings(config.StringsConfig{DoorMenuSearchPrompt: "Find:", DoorMenuNoMatches: "No hits", DoorMenuSearch: "Matches"})
+		_, _, err := runDoorMenu(c, "G")
+		if err != nil || strings.Join(*calls, ",") != "D02,D01" || strings.Count(s.output(), "Find:") != 2 || !strings.Contains(s.output(), "No hits") {
+			t.Fatalf("%s: %v %v %q", mode, err, *calls, s.output())
+		}
+	}
+}
+
+func TestDoorSearchDirectCommandAndCancel(t *testing.T) {
+	for input, want := range map[string]string{" d03 \r\rq": "D03", "\r": "", "\x1b": ""} {
+		c, _, calls := doorMenuHarness(t, "lightbar", input, 5)
+		c.e.RunRegistry["DOORMENU"] = runDoorMenu
+		kind, _, _, failed := c.e.executeCommandAction("DOORMENU:@SEARCH", c.s, c.terminal, nil, c.currentUser, 1, time.Now(), c.outputMode, 80, 24)
+		if failed || kind != "CONTINUE" || strings.Join(*calls, ",") != want {
+			t.Errorf("%q: %s %v %v", input, kind, failed, *calls)
+		}
+	}
+}
+
+func TestDoorSearchFromLastPageRestoresLightbarSelection(t *testing.T) {
+	c, _, calls := doorMenuHarness(t, "lightbar", "\x1b[F/d01\r\rq\rq", 40)
+	_, _, err := runDoorMenu(c, "")
+	if err != nil || strings.Join(*calls, ",") != "D01,D40" {
+		t.Fatalf("calls %v err %v", *calls, err)
+	}
+}

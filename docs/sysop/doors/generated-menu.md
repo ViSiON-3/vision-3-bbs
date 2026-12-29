@@ -23,6 +23,24 @@ direct category menu; when entered through the category picker, it returns to
 the category list. Returning from a door keeps that door selected and
 recalculates the page for the current terminal size.
 
+## Search
+
+Press **/** on any generated page, type part of a door name, code,
+description or category name and press **Enter**. Search ignores case and
+covers every visible door the caller can access, even from a category or
+statistics menu. Hidden doors and restricted categories stay out of results.
+
+The results use the regular door templates, board sort order, paging and
+selection keys. Launch a door by number or code, or press **Enter** on a
+highlighted row. Returning from the door keeps the results open. Press **/**
+to replace the search, or **Q** or **Esc** to return to the original selection.
+Esc or an empty line at the search prompt cancels the prompt.
+
+Bind `DOORMENU:@SEARCH` or `RUN:DOORMENU @SEARCH` to a key to start at the
+prompt. In this case leaving the results returns to the calling menu.
+Edit `doorMenuSearchPrompt`, `doorMenuSearch` and `doorMenuNoMatches` in
+`./strings` to change the prompt, heading and empty result message.
+
 ## Most played, recent and longest
 
 The board counts every launch from a `DOOR:CODE` command, the generated menu
@@ -89,9 +107,8 @@ caller who passes its rules. Category access (**Min Access Level** and
 **ACS** on the category) governs this picker only: a door in a category the
 caller can't see still runs from a `DOOR:CODE` command when its own rules
 pass. Launches always check the door's own rules. The picker works out which
-doors and categories a caller passes when it opens and again after each door
-the caller runs, so an ACS time window that closes while the caller is
-browsing takes effect at launch rather than on the next page.
+doors and categories a caller passes when it opens, when the caller searches
+and after each door the caller runs. Changing pages reuses those checks.
 
 No restart is needed. The board checks `config.json` and `doors.json` every
 couple of seconds and reloads them, even with callers online, and the menu
@@ -117,7 +134,8 @@ one column.
 
 Both modes accept the displayed number or a door/category code followed by
 Enter. Numbers are global across pages. `[` / `]` or PgUp/PgDn change pages;
-Home/End jump to the beginning/end. Q or Esc goes back. Q is reserved when the
+Home/End jump to the beginning/end. Press `/` to [search](#search) from any
+page. Q or Esc goes back. Q is reserved when the
 input is empty; select a code starting with Q using its displayed number.
 
 Lightbar mode also accepts Up/Down and Enter to launch the highlighted entry,
@@ -182,8 +200,7 @@ The shipped menu set includes generic art and an `EXAMPLES` category header.
 The default configuration puts the Hello World door in that category. The
 stock hand-drawn Doors menu is unchanged; bind `RUN:DOORMENU` to use the picker.
 
-Per-door custom hotkeys, dimmed locked entries, favourites,
-and search are not part of this version.
+Per-door custom hotkeys, dimmed locked entries and favourites are not part of this version.
 
 ## Technical Reference
 
@@ -269,6 +286,7 @@ configuration and are documented with the other keys in the
 | --- | --- |
 | `RUN:DOORMENU` | Opens the category picker, or the flat list when no categories are defined |
 | `RUN:DOORMENU GAMES`, `RUN:DOORMENU:GAMES`, `DOORMENU:GAMES` | Opens the `GAMES` category directly; the caller must pass its access |
+| `DOORMENU:@SEARCH` | [Search](#search) all doors available to the caller |
 | `RUN:DOORMENU @MOSTPLAYED`, `@RECENT`, `@MYRECENT`, `@LONGEST` | Opens a [statistics menu](#most-played-recent-and-longest); a number after the name limits the list |
 
 A hand-written entry in a menu's CFG file looks like:
@@ -300,5 +318,6 @@ The string table supplies `doorMenuEmpty` (no doors to show), `doorMenuDenied`
 the **Other** category). The statistics menus use `doorMenuMostPlayed`,
 `doorMenuRecent`, `doorMenuMyRecent` and `doorMenuLongest` (their headings),
 `doorMenuNoStats` (nothing played yet) and `doorMenuNeverPlayed` (`^LP` for a
-door nobody has launched). Existing installations get defaults for missing
-entries.
+door nobody has launched). Search uses `doorMenuSearchPrompt` (prompt),
+`doorMenuSearch` (heading) and `doorMenuNoMatches` (empty results). Existing
+installations get defaults for missing entries.
