@@ -244,3 +244,30 @@ func menuExistsOK(t *testing.T, set menuset.Set, name string) bool {
 	}
 	return exists
 }
+
+// TestEditorKeepsDoorsBindingOnSave prevents unrelated MAIN edits losing a custom Doors menu.
+func TestEditorKeepsDoorsBindingOnSave(t *testing.T) {
+	set := menuset.FromPath(filepath.Join(t.TempDir(), "menus", "v3"))
+	for _, path := range []string{set.Path(menuset.LayerBase, "cfg", "MAIN.CFG"), set.WritePath("cfg", "DOORSM.CFG")} {
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(`[{"KEYS":"D","CMD":"RUN:DOORMENU"},{"KEYS":"Z","CMD":"RUN:DOORMENU"}]`), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmds, err := LoadCommands(set, "MAIN")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveCommands(set, "MAIN", cmds); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadCommands(set, "MAIN")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Command != "GOTO:DOORSM" || got[1].Command != "RUN:DOORMENU" {
+		t.Errorf("saved commands: %+v", got)
+	}
+}

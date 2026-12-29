@@ -11,14 +11,20 @@ they are visible to the caller in `doors.json`.
 The stock `MAIN.CFG` binds **D** to `RUN:DOORMENU` with ACS `*`. Category and
 door access rules still apply. Without categories the picker lists doors directly.
 
-An existing `menus.d/v3/cfg/MAIN.CFG` overrides the shipped file. To switch
-that board, open `MAIN` in `./menuedit` and change the existing **D** command
-to `RUN:DOORMENU`. Remove any earlier test binding for the same key.
+### Upgrading a customized Doors menu
 
-If your board relies on custom keys or commands in the hand-drawn `DOORSM`
-menu, set **D** to `GOTO:DOORSM` in the editor before upgrading the shipped
-menus. The editor saves to the overlay. The picker reads `doors.json` and
-does not import keys from `DOORSM.CFG`.
+An existing `menus.d/v3/cfg/MAIN.CFG` always controls **D**. If you use the
+shipped v3 main menu and have a `DOORSM.CFG`, `DOORSM.MNU`, `DOORSM.ANS`
+or `DOORSM.BAR` override in the corresponding `menus.d/v3/` directory,
+**D** keeps opening your hand-drawn menu through `GOTO:DOORSM`.
+The menu editor shows the same command. No files are rewritten on upgrade.
+
+To switch to the picker, open `MAIN` in `./menuedit`, change the existing
+**D** command to `RUN:DOORMENU` and save. This creates an explicit override.
+The picker reads `doors.json`. If you still need custom `DOORSM` shortcuts,
+bind another key to `GOTO:DOORSM`.
+
+### Direct category entry
 
 `RUN:DOORMENU GAMES` opens the `GAMES` category directly instead of the
 category picker; `RUN:DOORMENU:GAMES` and `DOORMENU:GAMES` are the same

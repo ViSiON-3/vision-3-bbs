@@ -98,6 +98,24 @@ func (s Set) Path(layer Layer, elem ...string) string {
 	return filepath.Join(append([]string{root}, elem...)...)
 }
 
+// EffectiveCommand keeps the stock v3 MAIN key connected to a sysop's
+// hand-drawn Doors menu across upgrades. An explicit MAIN overlay always
+// wins, including one that deliberately selects the generated picker.
+func (s Set) EffectiveCommand(layer Layer, menu, keys, command string) string {
+	if layer != LayerBase || menu != "MAIN" || keys != "D" || command != "RUN:DOORMENU" ||
+		!s.HasOverlay() || filepath.Base(s.Base) != DefaultTheme {
+		return command
+	}
+	for _, part := range []string{"cfg/DOORSM.CFG", "mnu/DOORSM.MNU", "ansi/DOORSM.ANS", "bar/DOORSM.BAR"} {
+		// An unreadable override still belongs to the sysop. Let the normal
+		// DOORSM loader report the error instead of bypassing its access rules.
+		if exists, err := statFile(s.Path(LayerOverlay, part)); exists || err != nil {
+			return "GOTO:DOORSM"
+		}
+	}
+	return command
+}
+
 // Resolve returns the overlay file if present, otherwise the shipped path.
 // Missing files return the shipped path without an error so readers can handle
 // absence as before. Other stat errors return the failing path and error;

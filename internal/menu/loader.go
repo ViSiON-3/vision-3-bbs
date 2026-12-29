@@ -39,7 +39,7 @@ func LoadMenu(menuName string, menus menuset.Set) (*MenuRecord, error) {
 // LoadCommands reads a .CFG file (assumed JSON) for the given menu name from
 // the menu set's cfg/ directory, overlay first.
 func LoadCommands(menuName string, menus menuset.Set) ([]CommandRecord, error) {
-	filePath, err := menus.Resolve("cfg", menuName+".CFG")
+	filePath, layer, _, err := menus.Locate("cfg", menuName+".CFG")
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +68,9 @@ func LoadCommands(menuName string, menus menuset.Set) ([]CommandRecord, error) {
 	}
 
 	// Optional: Log loaded commands for tracing
-	for _, cmd := range commands {
+	for i := range commands {
+		cmd := &commands[i]
+		cmd.Command = menus.EffectiveCommand(layer, menuName, cmd.Keys, cmd.Command)
 		slog.Debug("loaded command", "keys", cmd.Keys, "command", cmd.Command, "acs", cmd.ACS, "hidden", cmd.Hidden)
 	}
 

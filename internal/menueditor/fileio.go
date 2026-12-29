@@ -144,7 +144,7 @@ func LoadCommands(set menuset.Set, name string) ([]CmdData, error) {
 	if err != nil {
 		return nil, err
 	}
-	path, err := set.Resolve("cfg", n+".CFG")
+	path, layer, _, err := set.Locate("cfg", n+".CFG")
 	if err != nil {
 		return nil, err
 	}
@@ -161,6 +161,9 @@ func LoadCommands(set menuset.Set, name string) ([]CmdData, error) {
 	var cmds []CmdData
 	if err := json.Unmarshal(raw, &cmds); err != nil {
 		return nil, fmt.Errorf("parsing %s: %w", path, err)
+	}
+	for i := range cmds {
+		cmds[i].Command = set.EffectiveCommand(layer, n, cmds[i].Keys, cmds[i].Command)
 	}
 	return cmds, nil
 }
