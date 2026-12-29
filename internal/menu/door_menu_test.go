@@ -618,8 +618,11 @@ func TestDoorMenuNoPagingAtOnePageBoundary(t *testing.T) {
 		_, out := fits(n + 1)
 		t.Fatalf("largest one-page list = %d doors, want 18; %d doors drew:\n%q", n, n+1, out)
 	}
-	if _, out := fits(n); func() bool { rows, _ := ansi.ArtGeometry([]byte(out), 80); return rows >= 24 }() {
-		t.Errorf("%d-door page reaches the bottom row", n)
+	for _, count := range []int{n, n + 1} {
+		_, out := fits(count)
+		if rows, _ := ansi.ArtGeometry([]byte(out), 80); rows >= 24 {
+			t.Errorf("%d-door page reaches row %d, want below 24", count, rows)
+		}
 	}
 }
 

@@ -296,7 +296,7 @@ func runDoorWatched(ctx *DoorCtx, run func(*DoorCtx) error) error {
 	if err == nil && ctx.pauseAfter {
 		// Use the original session so the pause and next menu share one input reader.
 		ctx.watch.freeze()
-		return ctx.Executor.loginPausePrompt(caller, ctx.Terminal, ctx.NodeNumber, ctx.OutputMode, ctx.User.ScreenWidth, ctx.User.ScreenHeight)
+		return ctx.Executor.loginPausePrompt(unwrapSession(caller), ctx.Terminal, ctx.NodeNumber, ctx.OutputMode, ctx.User.ScreenWidth, ctx.User.ScreenHeight)
 	}
 	return err
 }

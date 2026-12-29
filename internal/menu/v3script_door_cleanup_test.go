@@ -206,3 +206,36 @@ func TestV3ScriptDoorHangUpWhileComputing(t *testing.T) {
 	}
 	s.checkReleased(t)
 }
+
+func TestV3ScriptTimeoutSkipsRequestedPause(t *testing.T) {
+	orig := v3ScriptRunLimit
+	v3ScriptRunLimit = func(config.DoorConfig) time.Duration { return 300 * time.Millisecond }
+	t.Cleanup(func() { v3ScriptRunLimit = orig })
+	s, err := runScriptDoor(t, `v3.console.pauseAfter(); v3.console.write("READY"); for (;;) {}`, func(ctx *DoorCtx, s *scriptDoorSession) {
+		ctx.Executor.Strings().PauseString = "PAUSE-HERE"
+		s.send("\r")
+	})
+	if err != nil || !strings.Contains(s.output(), "READY") || strings.Contains(s.output(), "PAUSE-HERE") {
+		t.Fatalf("timed-out script: output %q, error %v", s.output(), err)
+	}
+}
+
+func TestV3ScriptPauseReusesBorrowedInput(t *testing.T) {
+	s, err := runScriptDoor(t, `v3.console.pauseAfter();`, func(ctx *DoorCtx, s *scriptDoorSession) {
+		ctx.Executor.Strings().PauseString = "PAUSE-HERE"
+		_ = getSessionIH(s)
+		ctx.Session = borrowInputSession(s)
+		borrowed := ctx.Session
+		t.Cleanup(func() {
+			if _, ok := sessionInputHandlers.Load(borrowed); ok {
+				t.Error("pause started a second input handler on the borrowed session")
+				resetSessionIH(borrowed)
+			}
+		})
+		s.send("\rx")
+	})
+	if err != nil || !strings.Contains(s.output(), "PAUSE-HERE") {
+		t.Fatalf("requested pause: output %q, error %v", s.output(), err)
+	}
+	s.checkMenuReads(t, "x")
+}

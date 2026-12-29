@@ -45,8 +45,9 @@ func executeV3ScriptDoor(ctx *DoorCtx) error {
 		Menu:       ctx.Menu,
 		MaxRunTime: v3ScriptRunLimit(ctx.Config),
 	}
+	var pauseRequested bool
 	if ctx.Executor != nil && ctx.Prompt == "" && ctx.Menu == nil {
-		cfg.RequestPause = func() { ctx.pauseAfter = true }
+		cfg.RequestPause = func() { pauseRequested = true }
 	}
 	if ctx.Executor != nil {
 		cfg.MenuSetPath = ctx.Executor.MenuSetPath
@@ -113,6 +114,7 @@ func executeV3ScriptDoor(ctx *DoorCtx) error {
 	// before a disconnect is folded into a nil return below, so a script cut
 	// off after answering does not have that answer acted on.
 	if runErr == nil {
+		ctx.pauseAfter = pauseRequested
 		ctx.Answer, ctx.Answered = eng.Answer()
 	}
 
