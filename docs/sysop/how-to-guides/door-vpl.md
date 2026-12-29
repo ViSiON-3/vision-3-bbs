@@ -2,9 +2,17 @@
 
 VPL scripts are JavaScript files that run inside the BBS with access to the caller, the user database, messages and files. They need no external program, no dropfile and no emulator, which makes them the quickest door to set up and a good first one.
 
-Seven ship with every install under `scripts/examples/`, already defined in `configs/doors.json` and wired to the doors menu: a hello-world, one-liners, a voting booth, system stats, an auto-message board, user stats and the last ten callers. This walkthrough adds an eighth.
+Seven examples ship under `scripts/examples/`. The Doors menu lists Hello World, Voting Booth, System Stats, User Stats and Last 10 Callers. In the generated picker, **Q** or **Esc** goes back one level or exits at the top. One-liners stays on the main menu (**O**) and in the login sequence.
 
-## 1. Write the script
+## AutoMessage
+
+Open **% → A** as a level 255 sysop. Enter up to five lines and finish with a blank line. When a message exists, choose **N** to replace it or **C**, then **Y**, to clear it. **Q** or **Esc** leaves it alone. Normal logins show the message after Fast Login. The message uses the board’s prompt, text and stat color slots and lines up with the sender on the left. The board handles the configured pause when the script returns. A missing or blank message skips the screen and pause.
+
+Both doors run `scripts/examples/automsg.js` and share `scripts/data/automsg.json`. The hidden `AUTOMSG` door requires `S255`. The hidden `AUTOINFO` door passes `--login` to display the message without editing controls, even for sysops.
+
+On an existing board, merge the `AUTOMSG`, `AUTOINFO` and `ONELINERS` entries from `templates/configs/doors.json` into `configs/doors.json`. Place `{"command":"DOOR:AUTOINFO"}` after `FASTLOGIN` in `configs/login.json`. Keep any local customizations and check corresponding overrides in `menus.d/` for ADMIN, DOORSM, DOORCAT.BOT and DOORMENU.BOT.
+
+## 1. Write the greeting script
 
 Create `scripts/greeting.js`:
 

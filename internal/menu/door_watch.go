@@ -281,7 +281,8 @@ func runDoorWatched(ctx *DoorCtx, run func(*DoorCtx) error) error {
 	// The door reads the session next, so the trailer of an Enter read before
 	// it is the door's to drop.
 	ctx.enterTrailer = takeEnterTrailer(ctx.Session)
-	ctx.Session = wrapDoorSession(ctx.Session, ctx.watch)
+	caller := ctx.Session
+	ctx.Session = wrapDoorSession(caller, ctx.watch)
 
 	err := run(ctx)
 	// A door that failed before reading the session, such as one whose
@@ -291,6 +292,11 @@ func runDoorWatched(ctx *DoorCtx, run func(*DoorCtx) error) error {
 		slog.Info("door ended by the BBS", "node", ctx.NodeNumber, "door", ctx.DoorName,
 			"reason", reason.String(), "doorError", err)
 		return reason.err()
+	}
+	if err == nil && ctx.pauseAfter {
+		// Use the original session so the pause and next menu share one input reader.
+		ctx.watch.freeze()
+		return ctx.Executor.loginPausePrompt(caller, ctx.Terminal, ctx.NodeNumber, ctx.OutputMode, ctx.User.ScreenWidth, ctx.User.ScreenHeight)
 	}
 	return err
 }

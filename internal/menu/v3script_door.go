@@ -45,6 +45,9 @@ func executeV3ScriptDoor(ctx *DoorCtx) error {
 		Menu:       ctx.Menu,
 		MaxRunTime: v3ScriptRunLimit(ctx.Config),
 	}
+	if ctx.Executor != nil && ctx.Prompt == "" && ctx.Menu == nil {
+		cfg.RequestPause = func() { ctx.pauseAfter = true }
+	}
 	if ctx.Executor != nil {
 		cfg.MenuSetPath = ctx.Executor.MenuSetPath
 	}

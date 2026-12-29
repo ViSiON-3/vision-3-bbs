@@ -303,6 +303,7 @@ Text is sent in the caller's encoding: UTF-8 terminals receive UTF-8, and CP437 
 | `getnum(max)` | `number` | Read a number. Clamps to `max` if exceeded. Returns `0` on empty input |
 | `yesno(prompt)` | `boolean` | Display prompt with `(Y/n)?` — returns `true` unless user presses N |
 | `noyes(prompt)` | `boolean` | Display prompt with `(N/y)?` — returns `true` (No) unless user presses Y |
+| `pauseAfter()` | — | Request the board’s configured pause once the door finishes successfully. The script continues until it returns. Available in ordinary VPL doors, including login doors. Check for this method before use on older builds or in prompt and menu scripts. |
 | `pause()` | — | Display `[Press any key]` and wait for keypress |
 
 **getstr options object:**

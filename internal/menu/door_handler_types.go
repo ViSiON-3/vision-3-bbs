@@ -62,6 +62,9 @@ type DoorCtx struct {
 	// nil for every other door.
 	Menu []scripting.MenuItem
 
+	// pauseAfter asks the BBS for its normal pause once VPL releases input.
+	pauseAfter bool
+
 	// Only the runner knows when setup succeeded and cleanup begins.
 	startedAt time.Time
 	playTime  time.Duration
