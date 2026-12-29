@@ -13,7 +13,8 @@
         "name": "Oneliners",
         "type": "v3_script",
         "script": "oneliners.js",
-        "working_directory": "scripts/examples"
+        "working_directory": "scripts/examples",
+        "hidden": true
     },
     {
         "code": "VOTING",
@@ -42,7 +43,20 @@
         "name": "Auto Message",
         "type": "v3_script",
         "script": "automsg.js",
-        "working_directory": "scripts/examples"
+        "working_directory": "scripts/examples",
+        "hidden": true,
+        "acs": "S255"
+    },
+    {
+        "code": "AUTOINFO",
+        "name": "Auto Message at Login",
+        "type": "v3_script",
+        "script": "automsg.js",
+        "working_directory": "scripts/examples",
+        "hidden": true,
+        "args": [
+            "--login"
+        ]
     },
     {
         "code": "USERSTATS",

@@ -50,7 +50,8 @@ type harnessOpts struct {
 	// workingDir overrides the engine working dir (relative to root).
 	workingDir string
 	// prompt is the prompt kind the script stands in for (ScriptConfig.Prompt).
-	prompt string
+	prompt       string
+	requestPause func()
 }
 
 // newHarness builds an engine for one test and registers its cleanup.
@@ -101,11 +102,12 @@ func newHarness(t *testing.T, o harnessOpts) *scriptHarness {
 		ctx = context.Background()
 	}
 	eng := NewEngine(ctx, sc, ScriptConfig{
-		Script:     "test.js",
-		WorkingDir: wd,
-		Args:       o.args,
-		MaxRunTime: o.maxRunTime,
-		Prompt:     o.prompt,
+		Script:       "test.js",
+		WorkingDir:   wd,
+		Args:         o.args,
+		MaxRunTime:   o.maxRunTime,
+		Prompt:       o.prompt,
+		RequestPause: o.requestPause,
 	}, o.providers)
 
 	h := &scriptHarness{

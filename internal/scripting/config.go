@@ -30,6 +30,9 @@ type ScriptConfig struct {
 	// looks up art: the caller's own theme (#1099), or "" for the one the
 	// server runs.
 	MenuSetPath string
+	// RequestPause schedules the board's pause after the script releases input.
+	// Nil for prompt scripts, which must never invoke themselves recursively.
+	RequestPause func()
 }
 
 // SessionContext holds the BBS session state needed by the V3 script engine.

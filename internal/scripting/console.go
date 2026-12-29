@@ -187,6 +187,11 @@ func registerConsole(v3 *goja.Object, eng *Engine) {
 		return vm.ToValue(strings.ToUpper(key) != "Y")
 	})
 
+	// The menu reader and the script must never wait on the same session.
+	if eng.cfg.RequestPause != nil {
+		jsutil.Set(obj, "pauseAfter", eng.cfg.RequestPause)
+	}
+
 	// pause() — "press any key" prompt
 	jsutil.Set(obj, "pause", func(call goja.FunctionCall) goja.Value {
 		eng.writeRaw("\r\n[Press any key] ")
