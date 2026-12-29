@@ -24,7 +24,7 @@ Copy any of these files from `menus/v3/templates/` to `menus.d/v3/templates/` an
 | `AUTOMSG.MID` | One row per message line. Include `{line}` and leave 60 columns for its value. |
 | `AUTOMSG.BOT` | Signature and bottom border. `{handle}` is the author. |
 
-Use CP437 or UTF-8. Pipe colors work in the templates and message. For example, try this one-line MID override to add a blue marker and restore the board text color before the message.
+Use CP437 or UTF-8. If CP437 art such as `█▓` also forms valid UTF-8 bytes, put `#!cp437` alone on the first line to force CP437 decoding. The marker is omitted from the display. Pipe colors work in the templates and message. For example, try this one-line MID override to add a blue marker and restore the board text color before the message.
 
 ```text
   |09▌ |C3{line}|C3

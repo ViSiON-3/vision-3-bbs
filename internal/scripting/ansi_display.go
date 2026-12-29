@@ -1,6 +1,7 @@
 package scripting
 
 import (
+	"bytes"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -38,7 +39,13 @@ func registerAnsi(v3 *goja.Object, eng *Engine) {
 		if err != nil {
 			return goja.Undefined()
 		}
-		if !utf8.Valid(data) {
+		// Some CP437 pairs (for example, DB B2) also form valid UTF-8.
+		first, rest, found := bytes.Cut(data, []byte("\n"))
+		forceCP437 := found && bytes.Equal(bytes.TrimSuffix(first, []byte("\r")), []byte("#!cp437"))
+		if forceCP437 {
+			data = rest
+		}
+		if forceCP437 || !utf8.Valid(data) {
 			data = ansi.ConvertCP437ToUTF8(data)
 		}
 		return vm.ToValue(sessionGlyphs(eng, strings.TrimPrefix(string(data), "\uFEFF")))

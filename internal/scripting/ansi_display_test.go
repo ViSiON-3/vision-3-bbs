@@ -284,3 +284,13 @@ func TestTemplateControlGlyphsFollowSession(t *testing.T) {
 		}
 	}
 }
+
+func TestTemplateExplicitCP437PreservesAmbiguousPair(t *testing.T) {
+	h := newHarness(t, harnessOpts{})
+	for _, newline := range []string{"\n", "\r\n"} {
+		h.writeFile("menus/v3/templates/PAIR.MID", "#!cp437"+newline+"|11\xdb\xb2 {line}")
+		if got := h.eval(`v3.ansi.template("PAIR.MID")`).String(); got != "|11█▓ {line}" {
+			t.Errorf("ambiguous pair rendered as %q", got)
+		}
+	}
+}
