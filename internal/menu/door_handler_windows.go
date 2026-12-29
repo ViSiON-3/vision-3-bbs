@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/ansi"
+	"github.com/ViSiON-3/vision-3-bbs/internal/config"
 	"github.com/ViSiON-3/vision-3-bbs/internal/snoop"
 	"github.com/ViSiON-3/vision-3-bbs/internal/terminalio"
 	"github.com/ViSiON-3/vision-3-bbs/internal/user"
@@ -460,6 +461,10 @@ func runOpenDoor(c *cmdCtx, args string) (*user.User, string, error) {
 			continue
 		}
 
+		if doorConfig.IsMenuCommand() {
+			return runDoorCommand(c, doorConfig.Command)
+		}
+
 		ctx := buildDoorCtx(e, s, terminal,
 			currentUser.ID, currentUser.Handle, currentUser.RealName,
 			currentUser.AccessLevel, currentUser.TimeLimit, currentUser.TimesCalled,
@@ -577,6 +582,10 @@ func runDoorInfo(c *cmdCtx, args string) (*user.User, string, error) {
 		terminalio.WriteProcessedBytes(terminal, []byte("\r\n"), outputMode)
 		doorType := "Native Windows"
 		switch {
+		case doorConfig.IsMenuCommand():
+			doorType = "Menu Command"
+			// A converted door may still have inactive program settings.
+			doorConfig = config.DoorConfig{MinAccessLevel: doorConfig.MinAccessLevel}
 		case doorConfig.Type == "v3_script":
 			doorType = "VPL Script"
 		case doorConfig.Type == "synchronet_js":

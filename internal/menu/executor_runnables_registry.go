@@ -80,6 +80,10 @@ func registerPlaceholderRunnables(registry map[string]RunnableFunc) { // Use loc
 			return nil, "", nil
 		}
 
+		if doorConfig.IsMenuCommand() {
+			return runDoorCommand(c, doorConfig.Command)
+		}
+
 		// Build door context and execute
 		// Use passed termWidth/termHeight (from user preferences) instead of reading from User struct
 		ctx := buildDoorCtx(e, s, terminal,

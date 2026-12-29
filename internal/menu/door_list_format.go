@@ -17,6 +17,8 @@ func formatDoorListLine(template string, displayIdx int, code string, d config.D
 func formatDoorMenuLine(template string, displayIdx int, code string, d config.DoorConfig, description, category string) string {
 	doorType := "Native"
 	switch {
+	case d.IsMenuCommand():
+		doorType = "Menu Command"
 	case d.Type == "v3_script":
 		doorType = "VPL"
 	case d.Type == "synchronet_js":

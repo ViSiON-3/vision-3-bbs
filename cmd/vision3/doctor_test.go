@@ -567,3 +567,21 @@ func TestCheckBadUserNamesConfiguredInvalidFile(t *testing.T) {
 		t.Fatalf("invalid file: %#v", checks)
 	}
 }
+
+func TestDoctorWarnsOnMissingAndUnknownMenuCommands(t *testing.T) {
+	dir := t.TempDir()
+	writeDoctorFixture(t, filepath.Join(dir, "doors.json"), `[
+ {"code":"EMPTY","type":"menu_command"},
+ {"code":"BAD","type":"menu_command","command":"RUN:UNKNOWN"},
+ {"code":"OK","type":"menu_command","command":"RUN:TERMINFO","commands":["./missing"]}
+ ]`)
+	var warnings []string
+	checkDoors(dir, dir, func(_ string, status doctorSeverity, msg, _ string) {
+		if status == doctorWarn {
+			warnings = append(warnings, msg)
+		}
+	})
+	if len(warnings) != 2 || !strings.Contains(warnings[0], "BAD") || !strings.Contains(warnings[1], "EMPTY") {
+		t.Fatalf("warnings %v", warnings)
+	}
+}
