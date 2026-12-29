@@ -192,6 +192,7 @@ All of these apply to the logged-in user. The stock main menu binds `K` to `USER
 
 | Command | Data | What it does | Access |
 | --- | --- | --- | --- |
+| `NODELIST` | optional network name | Browses the compiled FTN nodelists: networks, zones, nets and systems, with search. With a network name it opens that network. See [Nodelist Browser](messages/nodelists.md#nodelist-browser). | |
 | `BBSLIST` | none | Split-panel lightbar browser of BBS listings. | |
 | `BBSLISTADD` | none | Prompts for name, address, ports and other fields, then adds a listing owned by the caller. | |
 | `BBSLISTEDIT` | none | Asks for an entry number and edits it. | Owner or CoSysOp+ |

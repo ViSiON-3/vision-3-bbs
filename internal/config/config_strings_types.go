@@ -797,6 +797,16 @@ type StringsConfig struct {
 	TopTenUploaded   string `json:"topTenUploaded"`
 	TopTenDownloaded string `json:"topTenDownloaded"`
 	TopTenNobody     string `json:"topTenNobody"`
+
+	// The Nodelist Browser, RUN:NODELIST (#579).
+	NodelistTitle        string `json:"nodelistTitle"`
+	NodelistNone         string `json:"nodelistNone"`
+	NodelistHelp         string `json:"nodelistHelp"`
+	NodelistNodeHelp     string `json:"nodelistNodeHelp"`
+	NodelistSearchPrompt string `json:"nodelistSearchPrompt"`
+	NodelistNoMatch      string `json:"nodelistNoMatch"`
+	NodelistResults      string `json:"nodelistResults"`
+	NodelistPoints       string `json:"nodelistPoints"`
 }
 
 // GlobalStrings holds the loaded configuration.

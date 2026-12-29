@@ -20,8 +20,8 @@ if (choices.length === 0) {
     choices = ["Yes", "No", "Maybe"];
 }
 
-function loadPoll() {
-    var poll = v3.data.get("poll_" + topicID);
+// withChoices returns poll, or a new one with no votes when there is none yet.
+function withChoices(poll) {
     if (!poll) {
         poll = { votes: {}, voters: {} };
         for (var i = 0; i < choices.length; i++) {
@@ -31,8 +31,18 @@ function loadPoll() {
     return poll;
 }
 
-function savePoll(poll) {
-    v3.data.set("poll_" + topicID, poll);
+// castVote records the caller's vote and returns the poll with it. update()
+// keeps votes cast on other nodes in the meantime. Voting twice, from two
+// nodes at once, counts only the first.
+function castVote(chosen) {
+    return v3.data.update("poll_" + topicID, function (poll) {
+        poll = withChoices(poll);
+        if (!poll.voters[v3.user.handle]) {
+            poll.votes[chosen] = (poll.votes[chosen] || 0) + 1;
+            poll.voters[v3.user.handle] = true;
+        }
+        return poll;
+    });
 }
 
 function displayResults(poll) {
@@ -57,7 +67,7 @@ v3.console.println("");
 v3.console.println("|11" + question);
 v3.console.println("");
 
-var poll = loadPoll();
+var poll = withChoices(v3.data.get("poll_" + topicID));
 
 // Check if user already voted.
 if (poll.voters[v3.user.handle]) {
@@ -77,9 +87,7 @@ var pick = v3.console.getnum(choices.length);
 
 if (pick >= 1 && pick <= choices.length) {
     var chosen = choices[pick - 1];
-    poll.votes[chosen] = (poll.votes[chosen] || 0) + 1;
-    poll.voters[v3.user.handle] = true;
-    savePoll(poll);
+    poll = castVote(chosen);
     v3.console.println("");
     v3.console.println("|10Vote recorded: |15" + chosen);
 }

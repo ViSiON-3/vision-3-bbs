@@ -201,9 +201,9 @@ v3.console.println("|07Access Level: |15" + v3.user.accessLevel);
 v3.console.println("|07Total Users:  |15" + v3.users.count());
 
 // Persistent storage
-var visits = v3.data.get("visitCount") || 0;
-visits++;
-v3.data.set("visitCount", visits);
+var visits = v3.data.update("visitCount", function (count) {
+    return (count || 0) + 1;
+});
 v3.console.println("|07Visit #|15" + visits);
 
 // Interactive input
@@ -229,7 +229,7 @@ Calls that move data between a script and the BBS have size limits, so a script 
 | `v3.fs.read` | A file of up to 4 MB |
 | `v3.fs.write`, `v3.fs.append` | Up to 4 MB a call; `append` also refuses to grow a file past 4 MB. The file is left as it was. Two nodes appending to the same file at the same moment can take it a little past 4 MB |
 | `v3.fs.list` | Up to 10,000 entries in one directory |
-| `v3.data.set`, `v3.data.delete` | The store file may be up to 4 MB. A change that would leave it larger is refused and the previous store is kept. A store already over 4 MB (from before this limit, or edited by hand) can still be read and made smaller |
+| `v3.data.set`, `v3.data.update`, `v3.data.delete` | The store file may be up to 4 MB. A change that would leave it larger is refused and the previous store is kept. A store already over 4 MB (from before this limit, or edited by hand) can still be read and made smaller |
 | `v3.message.post`, `v3.message.postPrivate` | `to` up to 35 characters, `subject` up to 71, `body` up to 64 KB. The FidoNet packet header holds To and subject in 36 and 72 bytes that end in a NUL, so a post within these limits can travel to an echo or netmail area without being cut. In a netmail area, a `to` of `Name@zone:net/node` counts only `Name`, since the address is split off when it is sent; anywhere else the whole `to` counts |
 | `v3.nodes.send`, `v3.nodes.broadcast` | A page of up to 255 characters |
 | `v3.util.padLeft`, `padRight`, `center` | A width of up to 4096 |
@@ -612,15 +612,16 @@ Per-script persistent key-value storage. Data is stored as JSON in `scripts/data
 |----------|---------|-------------|
 | `get(key)` | any \| `undefined` | Read a value by key |
 | `set(key, value)` | — | Write a value (creates the file if needed) |
+| `update(key, fn)` | any | Change a value that other nodes may be changing too. See [Changing a shared value](#changing-a-shared-value) |
 | `delete(key)` | — | Remove a key |
 | `keys()` | array | Array of all keys in the store |
 | `getAll()` | object | Entire store as a key-value object |
 
 ```javascript
 // Track visit count
-var count = v3.data.get("visits") || 0;
-count++;
-v3.data.set("visits", count);
+var count = v3.data.update("visits", function (visits) {
+    return (visits || 0) + 1;
+});
 
 // Store complex data
 v3.data.set("lastVisitor", {
@@ -632,20 +633,39 @@ v3.data.set("lastVisitor", {
 v3.data.delete("oldKey");
 ```
 
+#### Changing a shared value
+
+Use `update()` for counters, polls, lists and anything else where the new value depends on the old one. With `get()` and then `set()`, two callers can read the same value, and the second `set()` writes over the first caller's change.
+
+`update(key, fn)` calls `fn` with the current value, or `undefined` when the key is not set, and saves what it returns. It returns the saved value.
+
+```javascript
+v3.data.update("lines", function (lines) {
+    lines = lines || [];
+    lines.push(v3.user.handle + " was here");
+    return lines;
+});
+```
+
+- If another node changes the value while `fn` runs, nothing is saved and `fn` runs again with the new value. Ask the caller for input before `update()`, not inside `fn`.
+- If `fn` returns nothing, the store is left alone and `update()` returns the current value.
+- If `fn` throws, the store is left alone and the error reaches the script.
+- `fn` must not change its own key with `set()` or `delete()`. After 100 tries `update()` throws `"<key>" kept changing`.
+
 #### How the store is kept on disk
 
-Every `v3.data` call reads the whole JSON file and, for `set()` and `delete()`, writes it back. Several nodes running the same script take turns, so two callers saving at once cannot lose each other's change. The rules below decide what a sysop sees when something is wrong with the file itself.
+Every `v3.data` call reads the whole JSON file and, for `set()`, `update()` and `delete()`, writes it back. Several nodes running the same script take turns, so callers saving different keys at once keep each other's changes. For the same key, see [Changing a shared value](#changing-a-shared-value). The rules below decide what a sysop sees when something is wrong with the file itself.
 
 | Situation | What happens |
 |-----------|--------------|
 | No store file yet | Reads return `undefined` or an empty set; the first `set()` creates `scripts/data/` and the file |
 | File is not valid JSON, or is JSON but not an object (`null`, a list, a number) | Every `v3.data` call throws `decode script data <path>`. The damaged file is left exactly as it is, so a `set()` cannot wipe what was there. Fix the JSON by hand with the BBS stopped, or move the file aside to start fresh |
 | File cannot be read (permissions, or a symbolic link that points nowhere) | Every call throws `read script data <path>`. A dangling link is reported, not treated as an empty store |
-| File is read-only for the BBS user | Reads work; `set()` and `delete()` throw `open script data for writing <path>: permission denied` |
-| File is a symbolic link | Reads follow the link; `set()` and `delete()` throw `cannot safely replace script data at a symbolic link`. Replace the link with a real file |
-| File belongs to another user or group, or carries a file-specific ACL (POSIX ACL on Linux, extended ACL on macOS, custom DACL on Windows) | Reads work; `set()` and `delete()` throw `cannot safely replace script data ...`. The BBS will not rewrite a file whose access rules it cannot carry over to the new copy |
+| File is read-only for the BBS user | Reads work; `set()`, `update()` and `delete()` throw `open script data for writing <path>: permission denied` |
+| File is a symbolic link | Reads follow the link; `set()`, `update()` and `delete()` throw `cannot safely replace script data at a symbolic link`. Replace the link with a real file |
+| File belongs to another user or group, or carries a file-specific ACL (POSIX ACL on Linux, extended ACL on macOS, custom DACL on Windows) | Reads work; `set()`, `update()` and `delete()` throw `cannot safely replace script data ...`. The BBS will not rewrite a file whose access rules it cannot carry over to the new copy |
 | Operating system other than Linux, macOS or Windows | New stores can be created, but updating an existing one throws `safe script data replacement is unsupported on this platform` |
-| A change would leave the file over 4 MB | `set()` or `delete()` throws `the data store is ..., over the 4 MB limit` and the previous store is kept. A store already over 4 MB can still shrink. See [Limits](#limits) |
+| A change would leave the file over 4 MB | `set()`, `update()` or `delete()` throws `the data store is ..., over the 4 MB limit` and the previous store is kept. A store already over 4 MB can still shrink. See [Limits](#limits) |
 
 Writes are atomic: the new contents go to a temporary file in `scripts/data/` and then replace the store in one step, so a crash or power cut mid-save leaves either the old file or the new one, never a half-written one. An existing store keeps its permission bits across saves. A new store is created with mode `0644` less the process umask, so a board run under a restrictive umask gets correspondingly tighter files.
 
@@ -943,6 +963,7 @@ Display ANSI art files (.ANS) from scripts, and draw art a script has read. `dis
 | Function | Description |
 |----------|-------------|
 | `display(filename)` | Read and display an .ANS file with pipe-code processing |
+| `template(filename)` | Read a .TOP, .MID or .BOT basename through the same art lookup. Returns Unicode text with pipe codes intact, or `undefined` if unavailable. Accepts UTF-8 or CP437 and strips SAUCE. If CP437 art such as `█▓` also forms valid UTF-8 bytes, put `#!cp437` alone on the first line to force CP437 decoding. The marker is omitted from the display. See [AutoMessage](how-to-guides/door-vpl.md#automessage). |
 | `displayRaw(filename)` | Display an .ANS file without pipe-code processing |
 | `render(text, options)` | Draw art into rows of text (see below) |
 | `sauce(text)` | Read art's SAUCE title, author and group (see below) |

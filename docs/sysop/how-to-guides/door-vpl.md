@@ -6,11 +6,31 @@ Seven examples ship under `scripts/examples/`. The Doors menu lists Hello World,
 
 ## AutoMessage
 
-Open **% → A** as a level 255 sysop. Enter up to five lines and finish with a blank line. When a message exists, choose **N** to replace it or **C**, then **Y**, to clear it. **Q** or **Esc** leaves it alone. Normal logins show the message after Fast Login. The message uses the board’s prompt, text and stat color slots and lines up with the sender on the left. The board handles the configured pause when the script returns. A missing or blank message skips the screen and pause.
+Open **% → A** as a level 255 sysop. Choose **N** to replace a message. Enter up to five lines of 60 characters each, including any pipe colors. A blank line or the fifth line opens the preview. Only **S** saves. **R** starts a fresh draft and **Q** or **Esc** discards it. To remove the published message, choose **C**, then **Y**, on the editor screen.
+
+Normal logins show the published message after Fast Login, with the board’s configured pause. A missing or blank message skips both the screen and the pause. Preview and login share the same layout. On terminals narrower than 80 columns the script uses a simple text layout.
 
 Both doors run `scripts/examples/automsg.js` and share `scripts/data/automsg.json`. The hidden `AUTOMSG` door requires `S255`. The hidden `AUTOINFO` door passes `--login` to display the message without editing controls, even for sysops.
 
 On an existing board, merge the `AUTOMSG`, `AUTOINFO` and `ONELINERS` entries from `templates/configs/doors.json` into `configs/doors.json`. Place `{"command":"DOOR:AUTOINFO"}` after `FASTLOGIN` in `configs/login.json`. Keep any local customizations and check corresponding overrides in `menus.d/` for ADMIN, DOORSM, DOORCAT.BOT and DOORMENU.BOT.
+
+### Customize the AutoMessage screen
+
+Copy any of these files from `menus/v3/templates/` to `menus.d/v3/templates/` and edit the copy. For a different theme, substitute its directory name. Each file is read again when the screen is drawn.
+
+| File | What to put in it |
+|---|---|
+| `AUTOMSG.TOP` | Logo and timestamp. `{date}` expands to MM.DD.YY and `{time}` to HH:MM. |
+| `AUTOMSG.MID` | One row per message line. Include `{line}` and leave 60 columns for its value. |
+| `AUTOMSG.BOT` | Signature and bottom border. `{handle}` is the author. |
+
+Use CP437 or UTF-8. If CP437 art such as `█▓` also forms valid UTF-8 bytes, put `#!cp437` alone on the first line to force CP437 decoding. The marker is omitted from the display. Pipe colors work in the templates and message. For example, try this one-line MID override to add a blue marker and restore the board text color before the message.
+
+```text
+  |09▌ |C3{line}|C3
+```
+
+The VPL call `v3.ansi.template("AUTOMSG.MID")` reads the template without drawing it. The script fills the placeholders and prints each part separately with `v3.console.print()` for color expansion and terminal encoding. Missing sections fall back to plain text. Upgrade the executable along with the script to enable template loading.
 
 ## 1. Write the greeting script
 

@@ -85,6 +85,65 @@ for a nodelist that arrives by file echo. The flags are listed in the
 
 ## Where the BBS uses it
 
+### Nodelist Browser
+
+`RUN:NODELIST` lets callers browse the networks your board carries. On the
+stock Message Menu it is **B**. It lists every network with a compiled
+nodelist, then that network's zones, each zone's regions and nets, and each
+net's systems. Systems listed under a hub are indented below it.
+
+| Key | Does |
+| --- | --- |
+| Arrows, PgUp, PgDn, Home, End | Move |
+| Enter | Open the highlighted line |
+| Esc | Go back up a level |
+| S or `/` | Search |
+| Q | Leave the browser |
+
+A system's page shows its address, name, location, sysop, status and hub, and
+puts its flags into words: `INA:bbs.example.com` as its Internet address, and
+`IBN:24555` as BinkP on port 24555. The flags are also shown as listed.
+
+Search works in the network on screen, or in every network from the network
+list:
+
+- `21:4/158` opens that system, `21:4/` the net and `21:` the zone. A point's
+  address opens its node.
+- Anything else is looked for in system names, locations and sysop names.
+
+A new search takes the place of the last one: Esc from its results goes back to
+where the first search was made.
+
+If you installed your board before the browser was added, or have your own
+Message Menu, add a key for `RUN:NODELIST` to `MSGMENU.CFG` and list it on
+`MSGMENU.ANS`. The stock copies of both have it.
+
+Give the command a network name to start there: `RUN:NODELIST fsxnet`. A
+network needs a compiled nodelist to be shown; see
+[Compiling nodelists as they arrive](#compiling-nodelists-as-they-arrive).
+
+The screens are laid out by templates in `templates/`:
+
+| Template | Used for |
+| --- | --- |
+| `NODELIST.TOP`, `.MID`, `.BOT` | Header, one line per entry, and footer |
+| `NODELIST_NETWORKS.TOP`, `.MID`, `.BOT` | The network list, in place of those |
+| `NODELIST_NODE.TOP`, `.BOT` | One system's page, in place of those |
+
+`@CODE:N@` cuts or pads a value to N characters, and a negative N aligns it
+right. Only the first line of a `.MID` is used.
+
+| Code | Where | Value |
+| --- | --- | --- |
+| `@TITLE@` | `.TOP`, `.BOT` | What the screen shows |
+| `@PG@`, `@PT@` | `.TOP`, `.BOT` | Page and number of pages |
+| `@NW@` | `.MID` | Network |
+| `@AD@` | `.MID` | Address |
+| `@SN@`, `@LO@`, `@SO@` | `.MID` | System name, location and sysop |
+| `@ST@` | `.MID` | Zone, Region, Host, Hub, Pvt, Hold or Down; blank for other systems |
+| `@CT@` | `.MID` | Systems in the network, zone or net |
+| `@DT@`, `@DY@` | `.MID` | The list's date and day number, in the network list |
+
 ### Writing netmail
 
 Once a network has a compiled nodelist, a caller addressing netmail in one of

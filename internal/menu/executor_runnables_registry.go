@@ -241,6 +241,7 @@ func registerAppRunnables(registry map[string]RunnableFunc) { // Use local Runna
 	registry["VOTEMANDATORY"] = runVoteOnMandatory                   // Mandatory voting check (login sequence)
 	registry["LISTNUV"] = runNUVList                                 // List NUV candidates and vote tallies
 	registry["SCANNUV"] = runNUVScan                                 // Vote on pending NUV candidates
+	registry["NODELIST"] = runNodelist                               // Browse the compiled FTN nodelists
 	registry["BBSLIST"] = runBBSList                                 // List BBS directory entries
 	registry["BBSLISTADD"] = runBBSListAdd                           // Add new BBS listing
 	registry["BBSLISTEDIT"] = runBBSListEdit                         // Edit BBS listing (owner or sysop)

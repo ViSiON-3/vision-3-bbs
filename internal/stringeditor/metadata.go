@@ -837,5 +837,15 @@ func stringCatalog() []StringEntry {
 		{Label: "Door Menu: Search", Key: "doorMenuSearch", Description: "Heading for door search results"},
 		{Label: "Door Menu: Search Prompt", Key: "doorMenuSearchPrompt", Description: "Prompt for a door search term"},
 		{Label: "Door Menu: No Matches", Key: "doorMenuNoMatches", Description: "Shown when no accessible door matches a search"},
+
+		// The Nodelist Browser, RUN:NODELIST (#579)
+		{Label: "Nodelist: Title", Key: "nodelistTitle", Description: "Title of the Nodelist Browser's network list (@TITLE@ in the NODELIST templates). Plain text"},
+		{Label: "Nodelist: None", Key: "nodelistNone", Description: "Shown when no network has a compiled nodelist"},
+		{Label: "Nodelist: List Keys", Key: "nodelistHelp", Description: "Bottom row of the browser's lists. |15 and |08 follow the theme's hotkey and hint colours"},
+		{Label: "Nodelist: System Keys", Key: "nodelistNodeHelp", Description: "Bottom row while one system is shown. |15 and |08 follow the theme's hotkey and hint colours"},
+		{Label: "Nodelist: Search Prompt", Key: "nodelistSearchPrompt", Description: "Prompt for the browser's search"},
+		{Label: "Nodelist: No Match", Key: "nodelistNoMatch", Description: "Shown on the bottom row when a search finds nothing (%s=what was typed)"},
+		{Label: "Nodelist: Results Title", Key: "nodelistResults", Description: "Title of a search's results (%s=what was typed). Plain text"},
+		{Label: "Nodelist: Points Note", Key: "nodelistPoints", Description: "Last line of a system's details"},
 	}
 }

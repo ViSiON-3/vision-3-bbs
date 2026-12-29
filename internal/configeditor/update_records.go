@@ -42,6 +42,7 @@ func (m Model) updateRecordList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case tea.KeyEnter:
 		if total > 0 {
 			m.recordEditIdx = m.recordCursor
+			m.eventAsCron = false
 			m.recordFields = m.buildRecordFields()
 			m.editField = 0
 			m.fieldScroll = 0

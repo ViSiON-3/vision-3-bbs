@@ -197,6 +197,7 @@ type Model struct {
 	recordScroll  int
 	recordFields  []fieldDef // fields for current record
 	recordEditIdx int        // index of record being edited
+	eventAsCron   bool       // the event being edited has its schedule shown as cron
 	editField     int        // current field index
 	fieldScroll   int        // first visible field row in edit screens
 	stayOnField   bool       // if true, don't advance to next field after apply (e.g. FTN network rename)
