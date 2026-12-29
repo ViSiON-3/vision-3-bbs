@@ -11,12 +11,15 @@ function saveAutoMsg(msg) {
     v3.data.set("automsg", msg);
 }
 
-// Substitute once so tokens in a caller's handle or message remain literal.
+// Expand colors separately so a trailing pipe cannot consume the next color.
 function drawPart(part, fields) {
-    var text = part.replace(/\{(date|time|handle|line)\}/g, function (_, key) {
-        return fields[key] || "";
-    });
-    v3.console.println(text.replace(/\r\n?|\n/g, "\r\n").replace(/\r\n$/, ""));
+    var text = part.replace(/\r\n?|\n/g, "\r\n").replace(/\r\n$/, "");
+    var chunks = text.split(/\{(date|time|handle|line)\}/);
+    for (var i = 0; i < chunks.length; i++) {
+        var value = i % 2 ? fields[chunks[i]] : chunks[i];
+        if (value) v3.console.print(value);
+    }
+    v3.console.println("");
 }
 
 function displayAutoMsg(msg) {

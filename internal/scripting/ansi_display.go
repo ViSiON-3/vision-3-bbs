@@ -41,7 +41,7 @@ func registerAnsi(v3 *goja.Object, eng *Engine) {
 		if !utf8.Valid(data) {
 			data = ansi.ConvertCP437ToUTF8(data)
 		}
-		return vm.ToValue(strings.TrimPrefix(string(data), "\uFEFF"))
+		return vm.ToValue(sessionGlyphs(eng, strings.TrimPrefix(string(data), "\uFEFF")))
 	})
 
 	// display(filename) — read and display an .ANS file with pipe-code processing.

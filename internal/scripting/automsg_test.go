@@ -78,8 +78,8 @@ func TestAutoMessagePreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ name, keys, want string }{
-		{"cancel", "q", "original"},
-		{"enter", "\r", "original"},
+		{"cancel", "q", "original|"},
+		{"enter", "\r", "original|"},
 		{"save", "s", "|11draft {handle}"},
 		{"rewrite", "rsecond\r\rs", "second"},
 	} {
@@ -87,13 +87,16 @@ func TestAutoMessagePreview(t *testing.T) {
 			p, _ := newUserProviders(t)
 			p.CurrentUser.AccessLevel = 255
 			h := newHarness(t, harnessOpts{providers: p, input: "n|11draft {handle}\r\r" + tc.keys, maxRunTime: 2 * time.Second, requestPause: func() {}})
-			h.writeFile("scripts/data/test.json", `{"automsg":{"text":"original","handle":"Tester"}}`)
+			h.writeFile("scripts/data/test.json", `{"automsg":{"text":"original|","handle":"Tester"}}`)
 			h.writeFile("menus/v3/templates/AUTOMSG.TOP", "base header")
 			h.writeFile("menus.d/v3/templates/AUTOMSG.TOP", "\xdb override {date}\r\n")
-			h.writeFile("menus/v3/templates/AUTOMSG.MID", "body {line}")
+			h.writeFile("menus/v3/templates/AUTOMSG.MID", "body {line}|C3")
 			h.writeFile("menus/v3/templates/AUTOMSG.BOT", "signature {handle}")
 			h.mustRun(string(src))
 			out := h.output()
+			if !strings.Contains(out, "body original|"+pipe("|C3")) {
+				t.Errorf("missing reset after trailing pipe: %q", out)
+			}
 			if !strings.Contains(out, "\xdb override ") || strings.Contains(out, "base header") || !strings.Contains(out, "body "+pipe("|11")+"draft {handle}") || !strings.Contains(out, "signature Tester") || !strings.Contains(out, "[S]") {
 				t.Fatalf("unexpected preview %q", out)
 			}

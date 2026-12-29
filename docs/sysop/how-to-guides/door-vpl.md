@@ -30,7 +30,7 @@ Use CP437 or UTF-8. Pipe colors work in the templates and message. For example, 
   |09▌ |C3{line}|C3
 ```
 
-The VPL call `v3.ansi.template("AUTOMSG.MID")` reads the template without drawing it. The script fills the placeholders and passes the result to `v3.console.println()` for color expansion and terminal encoding. Missing sections fall back to plain text. Upgrade the executable along with the script to enable template loading.
+The VPL call `v3.ansi.template("AUTOMSG.MID")` reads the template without drawing it. The script fills the placeholders and prints each part separately with `v3.console.print()` for color expansion and terminal encoding. Missing sections fall back to plain text. Upgrade the executable along with the script to enable template loading.
 
 ## 1. Write the greeting script
 

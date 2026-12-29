@@ -268,3 +268,19 @@ func TestAnsiTemplateText(t *testing.T) {
 		}
 	}
 }
+
+func TestTemplateControlGlyphsFollowSession(t *testing.T) {
+	for _, tc := range []struct {
+		mode ansi.OutputMode
+		want string
+	}{
+		{ansi.OutputModeCP437, "\x10\x1f"},
+		{ansi.OutputModeUTF8, "►▼"},
+	} {
+		h := newHarness(t, harnessOpts{session: func(sc *SessionContext) { sc.OutputMode = tc.mode }})
+		h.writeFile("menus/v3/templates/G.MID", "\x10\x1f\r\n")
+		if got := h.eval(`v3.ansi.template("G.MID")`).String(); got != tc.want+"\r\n" {
+			t.Errorf("template glyphs = %q, want %q", got, tc.want)
+		}
+	}
+}
