@@ -6,7 +6,7 @@ The ViSiON/3 BBS includes a built-in event scheduler that runs maintenance tasks
 
 The event scheduler provides:
 
-- **Cron-style scheduling**: Standard 5-field cron syntax
+- **Scheduling**: At a time on chosen weekdays, every so many minutes, or by cron expression
 - **Concurrency control**: Limit how many events run at once; an event that fires while every slot is busy waits for one instead of being dropped
 - **Timeout protection**: Prevent runaway processes with configurable timeouts
 - **Event chaining**: Run an event when another finishes, with an optional delay
@@ -25,7 +25,7 @@ couple of seconds; no restart is needed.
 | Field | Meaning |
 |-------|---------|
 | Name | Shown in logs and the WFC Events tab |
-| Schedule | Cron expression such as `*/15 * * * *` or `@daily`; may be blank for an event that only follows another or runs at startup |
+| Event Type | What starts the event: **Timed**, **Interval**, **None** or **Advanced (cron)**. See [When an event runs](#when-an-event-runs) |
 | Command | Path to the program; `{BBS_ROOT}` expands to the BBS directory |
 | Args | Command-line arguments |
 | Working Dir | Directory the command runs in |
@@ -34,6 +34,34 @@ couple of seconds; no restart is needed.
 | Run At Start | Also run once when the BBS starts |
 | Run After | ID of the event this one follows (see [Event Chaining](#event-chaining-run_after)) |
 | Delay After | Seconds to wait after the followed event finishes |
+
+### When an event runs
+
+The **Event Type** decides which fields follow it:
+
+| Event Type | Fields | Example |
+|------------|--------|---------|
+| Timed | **Time** (`HH:MM`, 24-hour) and **Days to Run**, one switch per weekday | Mon-Fri at 08:00 |
+| Interval | **Every (min)**, from 1 minute to a week (10080) | Every 15 minutes |
+| None | None. Only **Run At Start** or **Run After** starts it | After "FTN poll" |
+| Advanced (cron) | **Schedule**, a cron expression | `0 3 1 * *`, 3am on the 1st of the month |
+
+**Run At Start** and **Run After** work with any type. On **Days to Run**, Left
+and Right choose a day and Space turns it on or off. At least one day must be
+on; turn **Enabled** off to stop an event.
+
+An interval that fits the clock runs at even times: every 15 minutes is :00,
+:15, :30 and :45, and every 2 hours is on the even hours. Any other, such as
+45 minutes, counts from when the BBS started or last reloaded `events.json`.
+
+The event list shows when each event runs, such as *Daily at 03:00*. A `+` after
+it means the event also runs at startup or after another event.
+
+`events.json` still stores the schedule as cron, so existing events need no
+changes. A schedule the first two types can't express, such as one for a day of
+the month or for several times a day, opens as **Advanced (cron)** and is kept as
+written until you edit it. `*/45 * * * *` is one: cron runs it at :00 and :45,
+not every 45 minutes.
 
 The FTN and QWK wizards create their own poll events (`echomail_poll_<network>`,
 `qwknet_poll_<key>`), so most boards only add the nightly message-base
@@ -70,8 +98,8 @@ cd /home/bbs/git/vision3
 ### FTN Mail Polling (Binkd)
 
 **Events** is where you configure scheduled FTN hub polling. The FTN wizard
-creates an enabled `echomail_poll_<network>` event with a `*/15 * * * *` schedule.
-Edit that event's schedule for a different cadence or polling window, or disable
+creates an enabled `echomail_poll_<network>` event that runs every 15 minutes.
+Edit that event's interval or type for a different cadence or polling window, or disable
 it to stop scheduled hub polls. The former **Poll Seconds** field in Echomail
 Networks did not control hub polling and has been removed; legacy
 `poll_interval_seconds` values in `ftn.json` are ignored.

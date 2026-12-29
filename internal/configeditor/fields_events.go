@@ -31,7 +31,7 @@ func (m *Model) fieldsEvent() []fieldDef {
 		return nil
 	}
 	e := &m.configs.Events.Events[idx]
-	return []fieldDef{
+	fields := []fieldDef{
 		{
 			Label: "Name", Help: "Display name for this event", Type: ftString, Col: 3, Row: 1, Width: 40,
 			Get: func() string { return e.Name },
@@ -72,18 +72,17 @@ func (m *Model) fieldsEvent() []fieldDef {
 				return nil
 			},
 		},
+	}
+	fields = append(fields, m.eventTimingFields(e, 2)...)
+	row := fields[len(fields)-1].Row
+	return append(fields, []fieldDef{
 		{
-			Label: "Schedule", Help: "Cron expression (e.g. 0 3 * * * for daily at 3am)", Type: ftString, Col: 3, Row: 2, Width: 30,
-			Get: func() string { return e.Schedule },
-			Set: func(val string) error { e.Schedule = val; return nil },
-		},
-		{
-			Label: "Command", Help: "Command to execute", Type: ftString, Col: 3, Row: 3, Width: 45,
+			Label: "Command", Help: "Command to execute", Type: ftString, Col: 3, Row: row + 1, Width: 45,
 			Get: func() string { return e.Command },
 			Set: func(val string) error { e.Command = val; return nil },
 		},
 		{
-			Label: "Args", Help: "Arguments (JSON array, e.g. [\"--config\",\"configs\"])", Type: ftString, Col: 3, Row: 4, Width: 45,
+			Label: "Args", Help: "Arguments (JSON array, e.g. [\"--config\",\"configs\"])", Type: ftString, Col: 3, Row: row + 2, Width: 45,
 			Get: func() string { return joinArgs(e.Args) },
 			Set: func(val string) error {
 				args, err := splitArgs(val)
@@ -95,12 +94,12 @@ func (m *Model) fieldsEvent() []fieldDef {
 			},
 		},
 		{
-			Label: "Working Dir", Help: "Directory to run the command in", Type: ftString, Col: 3, Row: 5, Width: 45,
+			Label: "Working Dir", Help: "Directory to run the command in", Type: ftString, Col: 3, Row: row + 3, Width: 45,
 			Get: func() string { return e.WorkingDirectory },
 			Set: func(val string) error { e.WorkingDirectory = val; return nil },
 		},
 		{
-			Label: "Timeout (sec)", Help: "Kill after this many seconds (0=no limit)", Type: ftInteger, Col: 3, Row: 6, Width: 6, Min: 0, Max: 999999,
+			Label: "Timeout (sec)", Help: "Kill after this many seconds (0=no limit)", Type: ftInteger, Col: 3, Row: row + 4, Width: 6, Min: 0, Max: 999999,
 			Get: func() string { return strconv.Itoa(e.TimeoutSeconds) },
 			Set: func(val string) error {
 				n, err := strconv.Atoi(val)
@@ -112,17 +111,17 @@ func (m *Model) fieldsEvent() []fieldDef {
 			},
 		},
 		{
-			Label: "Enabled", Help: "Enable or disable this event", Type: ftYesNo, Col: 3, Row: 7, Width: 1,
+			Label: "Enabled", Help: "Enable or disable this event", Type: ftYesNo, Col: 3, Row: row + 5, Width: 1,
 			Get: func() string { return uitext.BoolToYN(e.Enabled) },
 			Set: func(val string) error { e.Enabled = uitext.YNToBool(val); return nil },
 		},
 		{
-			Label: "Run At Start", Help: "Run when the BBS starts", Type: ftYesNo, Col: 3, Row: 8, Width: 1,
+			Label: "Run At Start", Help: "Run when the BBS starts", Type: ftYesNo, Col: 3, Row: row + 6, Width: 1,
 			Get: func() string { return uitext.BoolToYN(e.RunAtStartup) },
 			Set: func(val string) error { e.RunAtStartup = uitext.YNToBool(val); return nil },
 		},
 		{
-			Label: "Run After", Help: "Run after this event completes", Type: ftLookup, Col: 3, Row: 9, Width: 20,
+			Label: "Run After", Help: "Run after this event completes", Type: ftLookup, Col: 3, Row: row + 7, Width: 20,
 			Get: func() string {
 				if e.RunAfter == "" {
 					return "(none)"
@@ -154,7 +153,7 @@ func (m *Model) fieldsEvent() []fieldDef {
 			},
 		},
 		{
-			Label: "Delay After", Help: "Seconds to wait after dependent event", Type: ftInteger, Col: 3, Row: 10, Width: 6, Min: 0, Max: 999999,
+			Label: "Delay After", Help: "Seconds to wait after dependent event", Type: ftInteger, Col: 3, Row: row + 8, Width: 6, Min: 0, Max: 999999,
 			Get: func() string { return strconv.Itoa(e.DelayAfterSeconds) },
 			Set: func(val string) error {
 				n, err := strconv.Atoi(val)
@@ -165,5 +164,5 @@ func (m *Model) fieldsEvent() []fieldDef {
 				return nil
 			},
 		},
-	}
+	}...)
 }
