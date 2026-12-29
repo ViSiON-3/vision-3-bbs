@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 
@@ -79,6 +80,29 @@ func browse(t *testing.T, env *menuEnv, args, keys string) (screen *testterm.Ter
 		t.Errorf("keys %q: %v\n%s", keys, d, screen.Snapshot())
 	}
 	return screen, open
+}
+
+// browseStack types keys in the browser and returns the titles it still has
+// open, and how many closed screens its stack still refers to.
+func browseStack(t *testing.T, env *menuEnv, network, keys string) (titles []string, kept int) {
+	t.Helper()
+	sess := &hangupSession{Term: testterm.New(80, 24), keys: strings.NewReader(keys)}
+	t.Cleanup(func() { resetSessionIH(sess) })
+	b := &nodelistBrowser{c: &cmdCtx{e: env.e, s: sess, terminal: term.NewTerminal(sess, ""), userManager: env.um,
+		currentUser: env.um.GetAllUsers()[0], nodeNumber: 1, outputMode: env.outputMode, termWidth: 80, termHeight: 24}}
+	b.stack = screens(b.zonesScreen(network))
+	if err := b.run(); err != nil && !errors.Is(err, io.EOF) {
+		t.Fatal(err)
+	}
+	for _, scr := range b.stack {
+		titles = append(titles, scr.title)
+	}
+	for _, scr := range b.stack[len(b.stack):cap(b.stack)] {
+		if scr != nil {
+			kept++
+		}
+	}
+	return titles, kept
 }
 
 func wantOnScreen(t *testing.T, screen *testterm.Term, want ...string) {
@@ -194,6 +218,35 @@ func TestNodelistBrowserSearch(t *testing.T) {
 
 // Text from another system is shown as text: a pipe code in it doesn't clear
 // the screen, and an escape sequence doesn't reach the terminal.
+// Searching again takes the place of the last search and what was opened from
+// it, so a caller who keeps searching holds one set of results, and Esc from
+// them is back where the searching began.
+func TestNodelistBrowserRepeatedSearch(t *testing.T) {
+	env := nodelistBoard(t, map[string]string{"fsxnet": testNodelist})
+	const zones, zone = "fsxnet Oct 2, 2026 (day 275)", "fsxnet 21: fsxNet ZC"
+	for name, tc := range map[string]struct {
+		keys string
+		want []string
+	}{
+		"from the results":            {strings.Repeat("/e\r", 50), []string{zones, "Search: e"}},
+		"from a result":               {strings.Repeat("/example\r\r", 50) + "/hub\r", []string{zones, "Search: hub"}},
+		"addresses":                   {strings.Repeat("/21:4/158\r", 50), []string{zones, zone, "fsxnet 21:4 Net Four", "21:4/158 Example BBS"}},
+		"Esc":                         {strings.Repeat("/e\r", 50) + keyEsc, []string{zones}},
+		"Esc to a list further down":  {"\r" + strings.Repeat("/e\r", 50) + keyEsc, []string{zones, zone}},
+		"no match keeps the results":  {"/example\r/nobody\r", []string{zones, "Search: example"}},
+		"given up keeps the results":  {"/example\r/foo" + keyEsc, []string{zones, "Search: example"}},
+		"Esc from a result to others": {"/example\r\r" + keyEsc, []string{zones, "Search: example"}},
+	} {
+		titles, kept := browseStack(t, env, "fsxnet", tc.keys)
+		if !slices.Equal(titles, tc.want) {
+			t.Errorf("%s: open screens %q, want %q", name, titles, tc.want)
+		}
+		if kept > 0 {
+			t.Errorf("%s: %d closed screens are still held", name, kept)
+		}
+	}
+}
+
 func TestNodelistBrowserShowsNodelistTextAsText(t *testing.T) {
 	list := &ftn.CompiledNodelist{Nodes: []ftn.CompiledNode{
 		{Address: "21:21/0", Status: "Zone", Name: "Top |CL\x1b[2J", Location: "|04Red", Sysop: "\x07Bell"},

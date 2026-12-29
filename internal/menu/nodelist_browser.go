@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -41,6 +42,7 @@ type nodelistScreen struct {
 	rows     []nodelistRow
 	selected int
 	lines    []string // a system's details, pipe-coded; selected is the first shown
+	found    bool     // opened by a search
 }
 
 // nodelistBrowser is one caller's use of the browser.
@@ -507,7 +509,7 @@ func (b *nodelistBrowser) run() error {
 				redraw = true
 				continue
 			case editor.KeyEsc:
-				b.stack = b.stack[:len(b.stack)-1]
+				b.closeFrom(len(b.stack) - 1)
 				redraw = true
 				continue
 			case 'q', 'Q':
@@ -533,6 +535,12 @@ func (b *nodelistBrowser) run() error {
 		}
 	}
 	return nil
+}
+
+// closeFrom closes the screens from i up, and drops the stack's references
+// to them.
+func (b *nodelistBrowser) closeFrom(i int) {
+	b.stack = slices.Delete(b.stack, i, len(b.stack))
 }
 
 func (b *nodelistBrowser) write(s string) error {
@@ -614,6 +622,14 @@ func (b *nodelistBrowser) askSearch(scr *nodelistScreen, l nodelistLayout) error
 	if len(found) == 0 {
 		b.notice = fmt.Sprintf(str.NodelistNoMatch, nodelistText(query))
 		return nil
+	}
+	// These take the place of the last search and what was opened from it, so
+	// the stack can't grow with every search.
+	if i := slices.IndexFunc(b.stack, func(s *nodelistScreen) bool { return s.found }); i >= 0 {
+		b.closeFrom(i)
+	}
+	for _, s := range found {
+		s.found = true
 	}
 	b.stack = append(b.stack, found...)
 	return nil

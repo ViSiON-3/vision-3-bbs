@@ -111,6 +111,9 @@ list:
   address opens its node.
 - Anything else is looked for in system names, locations and sysop names.
 
+A new search takes the place of the last one: Esc from its results goes back to
+where the first search was made.
+
 If you installed your board before the browser was added, or have your own
 Message Menu, add a key for `RUN:NODELIST` to `MSGMENU.CFG` and list it on
 `MSGMENU.ANS`. The stock copies of both have it.
