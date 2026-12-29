@@ -364,7 +364,11 @@ func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 			// Description is replaced in the same pass as existing row tokens.
 			row := art[1]
 			if showStats {
-				row = expandDoorStatTokens(row, totals[entry.code], e.Strings().DoorMenuNeverPlayed)
+				stats := totals[entry.code]
+				if d.IsMenuCommand() {
+					stats = doorstats.Totals{}
+				}
+				row = expandDoorStatTokens(row, stats, e.Strings().DoorMenuNeverPlayed)
 			}
 			return formatDoorMenuLine(expand(row, pg, pt), idx, entry.code, d, entry.description, name)
 		}

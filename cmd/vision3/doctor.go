@@ -1331,6 +1331,13 @@ func checkDoors(configDir, root string, add func(string, doctorSeverity, string,
 	sort.Strings(codes)
 	for _, code := range codes {
 		door := doors[code]
+		if door.IsMenuCommand() {
+			if err := menu.ValidateDoorCommand(door.Command); err != nil {
+				add("doors", doctorWarn, fmt.Sprintf("door %q: %v", code, err), "Use RUN:TOPTEN, RUN:TERMINFO or RUN:DOORMENU with a statistics view.")
+				issues++
+			}
+			continue
+		}
 		if err := door.ValidateRemote(); err != nil {
 			add("doors", doctorWarn, err.Error(), "Correct the remote door settings.")
 			issues++

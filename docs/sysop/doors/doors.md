@@ -8,7 +8,7 @@ Doors that live on another machine are set up differently: see [Door Servers](do
 
 ## Door Types
 
-ViSiON/3 runs six kinds of door. The **Type** field in the config editor picks one, and decides which other fields the editor shows.
+ViSiON/3 runs seven kinds of door. The **Type** field in the config editor picks one, and decides which other fields the editor shows.
 
 | Type (config editor) | What it runs | How it is stored in `doors.json` | Walkthrough |
 | --- | --- | --- | --- |
@@ -16,6 +16,7 @@ ViSiON/3 runs six kinds of door. The **Type** field in the config editor picks o
 | DOS | A 16-bit DOS program under dosemu2 (Linux x86 only) | `type` blank, `"is_dos": true` | [Set up a DOS door](how-to-guides/door-dos.md) |
 | Synchronet JS | A Synchronet BBS JavaScript door game, run by the built-in JS engine | `"type": "synchronet_js"` | [Set up a Synchronet JS door](how-to-guides/door-synchronet-js.md) |
 | VPL Script | A ViSiON/3 script with access to the BBS itself | `"type": "v3_script"` | [Set up a VPL script door](how-to-guides/door-vpl.md) |
+| Menu Command | A built-in report | `"type": "menu_command"` | [Stats category example](doors/generated-menu.md#a-stats-category-with-built-in-reports) |
 | RLogin | An outbound connection to a door server that speaks RLogin | `"type": "rlogin"` | [Set up a door server connection](how-to-guides/door-rlogin.md) |
 | Telnet | An outbound connection to a door server, or another BBS, that answers Telnet | `"type": "telnet"` | [Door Servers — Telnet](doors/door-servers.md#telnet) |
 
@@ -33,10 +34,36 @@ Use the [Configuration Editor](configuration/configuration.md#configuration-edit
 | DOS door (dosemu2) | `Code`, `Name`, `Type=DOS`, `Commands`, `Dropfile Type` (usually `DOOR.SYS`), `Drive C Path`, optional `FOSSIL Driver` |
 | Synchronet JS door | `Code`, `Name`, `Type=Synchronet JS`, `Script`, `Working Dir`, `Exec Dir`, `Library Paths` |
 | VPL script door | `Code`, `Name`, `Type=VPL Script`, `Script`, `Working Dir` |
+| Menu Command | `Code`, `Name`, `Type=Menu Command`, `Command` |
 | RLogin door server | `Code`, `Name`, `Type=RLogin`, `Host`, usually `Terminal Type` (see [Door Servers](doors/door-servers.md)) |
 | Telnet door server | `Code`, `Name`, `Type=Telnet`, `Host` (see [Door Servers — Telnet](doors/door-servers.md#telnet)) |
 
 **Code** is the name you use in menus (`DOOR:CODE`). It is stored in upper case and may use A-Z, 0-9, `_` and `-`, up to 16 characters. **Name** is what callers see and can be anything.
+
+### Menu command doors
+
+Choose **Menu Command** in `./config` to put a report in the door picker.
+For example, create category `STATS` named **Stats**, then add this record
+to `configs/doors.json` for a [Stats category](doors/generated-menu.md#a-stats-category-with-built-in-reports).
+
+```json
+{"code": "TOPPOSTERS", "name": "Top Ten Posters", "category": "STATS",
+ "type": "menu_command", "command": "RUN:TOPTEN posts"}
+```
+
+The **Command** field accepts one of the following.
+
+- `RUN:TOPTEN` with an optional list name (`posts`, `calls`, `uploads`,
+  `downloads`, `uploaded` or `downloaded`). The default is `posts`.
+- `RUN:TERMINFO` with no arguments.
+- `RUN:DOORMENU` followed by `@MOSTPLAYED`, `@RECENT`, `@MYRECENT` or
+  `@LONGEST`, optionally followed by a limit from 1 to 100.
+
+Other commands, including `GOTO:`, logoff and unrestricted picker calls,
+are rejected. Run `./vision3 --doctor` to check the command and its arguments.
+The BBS checks the door's access rules and runs the report in the caller's
+session. It skips program settings, dropfiles, single-instance locks, I/O
+modes and cleanup. Opening a report never records a play.
 
 ### Supported Dropfile Types
 
@@ -311,7 +338,7 @@ A native door with a cleanup step:
 }
 ```
 
-Every key is optional except `code` and `name`; a key left out takes the default in the tables below.
+Set `code` and `name` on every door and include the [fields required by its type](#required-fields-by-door-type). Other keys take the defaults below.
 
 #### Common Fields
 
@@ -321,16 +348,17 @@ These fields apply to every door type unless the table says otherwise.
 | --- | --- | --- | --- |
 | `code` | string | required | Unique internal code (used in `DOOR:CODE` menu commands). Uppercase; A-Z, 0-9, `_`, `-`; max 16 chars |
 | `name` | string | required | Display name shown to users (free-form, case preserved) |
-| `type` | string | blank | `synchronet_js`, `v3_script`, `rlogin`, `telnet`, or blank for a native or DOS door (DOS is `is_dos`) |
+| `command` | string | required for `menu_command` | One [built-in report](#menu-command-doors) |
+| `type` | string | blank | `menu_command`, `synchronet_js`, `v3_script`, `rlogin`, `telnet`, or blank for a native or DOS door (DOS is `is_dos`) |
 | `working_directory` | string | blank | Native: directory to run the command in, absolute or relative to the directory the BBS was started from (normally the BBS root). DOS: DOS path to `cd` into before running commands (e.g., `C:\DOORS\LORD`). Script doors: the game's directory |
-| `commands` | []string | none | Native: `[0]`=executable, `[1:]`=args. DOS: each entry is a batch command line. Not used by script or remote doors |
+| `commands` | []string | none | Native: `[0]`=executable, `[1:]`=args. DOS: each entry is a batch command line. Ignored by script, remote and menu command doors |
 | `dropfile_type` | string | blank (none) | `DOOR.SYS`, `DOOR32.SYS`, `CHAIN.TXT`, `DORINFO1.DEF`, `DOORDROP.INI`, or blank for none. See [Supported Dropfile Types](#supported-dropfile-types). Native and DOS doors |
 | `dropfile_location` | string | `startup` | `startup` (working dir; per-node temp dir if there is no working dir) or `node` (per-node temp dir). Native doors only; ignored for DOS |
 | `dropfile_case` | string | `upper` | `upper` (`DOOR32.SYS`) or `lower` (`door32.sys`). Native doors only |
 | `dropfile_hide_personal` | bool | `false` | Leave the user's real name, location and IP address out of `DOORDROP.INI`. See [DOORDROP.INI](#doordropini) |
 | `min_access_level` | int | `0` | Minimum user access level required (0 = no restriction) |
 | `acs` | string | blank | ACS string the caller must also pass (blank = no further restriction). One that doesn't read cleanly denies the door to everyone. See [Access Control](#access-control) |
-| `single_instance` | bool | `false` | Only allow one node to run this door at a time |
+| `single_instance` | bool | `false` | Only allow one node to run this door at a time. Ignored for menu commands |
 | `cleanup_command` | string | blank | Program to run after the door exits. Native and DOS doors |
 | `cleanup_args` | []string | none | Arguments for the cleanup program (supports placeholders) |
 | `environment_variables` | map | none | Additional environment variables, `{"KEY": "VALUE"}` (supports placeholders). Native doors only |

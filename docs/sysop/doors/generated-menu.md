@@ -44,11 +44,37 @@ prompt. In this case leaving the results returns to the calling menu.
 Edit `doorMenuSearchPrompt`, `doorMenuSearch` and `doorMenuNoMatches` in
 `./strings` to change the prompt, heading and empty result message.
 
+## A Stats category with built-in reports
+
+In `./config`, open **Door Programs → Door Categories** and add code
+`STATS` with the name **Stats**. Under **Doors**, insert a record, select
+**Menu Command** as its type, choose the Stats category and enter a single
+command. For example, add these records to the array in `configs/doors.json`
+if you edit by hand.
+
+```json
+[
+  {"code": "TOPPOSTERS", "name": "Top Ten Posters", "type": "menu_command", "command": "RUN:TOPTEN posts", "category": "STATS"},
+  {"code": "POPULAR", "name": "Most Played", "type": "menu_command", "command": "RUN:DOORMENU @MOSTPLAYED 5", "category": "STATS"},
+  {"code": "TERMINAL", "name": "Terminal Info", "type": "menu_command", "command": "RUN:TERMINFO", "category": "STATS"}
+]
+```
+
+Open the category with `RUN:DOORMENU STATS` or select it in the picker.
+A report returns to the same entry. In a statistics list, **Q** or **Esc**
+returns to the outer picker. A caller can launch a game from that list.
+Search inside the nested list cannot open another statistics picker.
+
+The normal visibility, search, sort and access rules apply. A hand-built
+menu can use `DOOR:TOPPOSTERS` directly. Set restrictions on the entry
+itself if they must also apply outside the picker. See
+[Menu command doors](doors/doors.md#menu-command-doors) for accepted commands.
+
 ## Most played, recent and longest
 
-The board counts every launch from a `DOOR:CODE` command, the generated menu
-or `OPENDOOR`, for every type of door, and `DOORMENU` can list doors by those
-numbers:
+The board counts door launches from `DOOR:CODE`, the generated menu and
+`OPENDOOR`. Menu commands never count as plays or appear in the rankings,
+even if their code once belonged to a game. `DOORMENU` offers these lists.
 
 | Command | Lists |
 | --- | --- |

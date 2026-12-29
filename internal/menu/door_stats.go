@@ -47,7 +47,7 @@ func (e *MenuExecutor) recordDoorLaunch(l doorstats.Launch) error {
 	e = e.shared()
 	e.doorStatsMu.Lock()
 	defer e.doorStatsMu.Unlock()
-	if _, ok := e.GetDoorConfig(l.Door); !ok {
+	if d, ok := e.GetDoorConfig(l.Door); !ok || d.IsMenuCommand() {
 		return nil
 	}
 	return e.doorStats().Record(l)
@@ -139,7 +139,7 @@ func buildDoorStatEntries(doors map[string]config.DoorConfig, cfg config.ServerC
 	var entries []doorMenuEntry
 	for _, group := range doorMenuGroups(doors, cfg, level, allows) {
 		for _, entry := range group {
-			if totals[entry.code].Launches > 0 {
+			if !entry.door.IsMenuCommand() && totals[entry.code].Launches > 0 {
 				entries = append(entries, entry)
 			}
 		}
