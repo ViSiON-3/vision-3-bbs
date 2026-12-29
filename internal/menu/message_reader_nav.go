@@ -170,14 +170,15 @@ func handleReply(e *MenuExecutor, s ssh.Session, ih *editor.InputHandler, termin
 	group, toGroup := perm.Group{}, false
 	if currentMsg.IsPrivate && currentMsg.MailGroup != "" {
 		senderCopy := currentMsg.SentBy(currentUser.Handle, currentUser.ID) && !currentMsg.MailFor(currentUser.Handle, currentUser.ID)
-		g, ok := perm.Current().Group(currentMsg.MailGroup)
+		g, ok := findMailGroup(currentMsg.MailGroup)
 		if !ok && senderCopy {
 			terminalio.WriteProcessedBytes(terminal, ansi.ReplacePipeCodes([]byte("\r\n"+groupMailRefusal(perm.Group{Name: currentMsg.MailGroup}, errGroupMailGone)+"\r\n")), outputMode)
 			uiPause(1 * time.Second)
 			return ""
 		}
 		toGroup = ok && senderCopy
-		if ok && !toGroup {
+		// Few may mail everyone, so a caller who can't isn't asked.
+		if ok && !toGroup && (!isEveryone(g) || e.mayMailGroup(userManager, currentUser, g, s, sessionStartTime)) {
 			all, err := e.PromptYesNo(s, terminal, fmt.Sprintf("\r\n|07Reply to all of |15@%s|07 (No: only %s)? @", g.Name, callerText(currentMsg.From)), outputMode, nodeNumber, termWidth, termHeight, false)
 			if err != nil {
 				return ""
