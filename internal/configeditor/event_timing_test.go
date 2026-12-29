@@ -137,6 +137,34 @@ func TestEventInterval(t *testing.T) {
 	}
 }
 
+// Enter on an interval that was not edited keeps the schedule as written:
+// "@every 15m" counts from startup, "*/15" runs on the quarter hours.
+func TestEventIntervalUnchanged(t *testing.T) {
+	m := editEvent(t, "@every 15m")
+	m = press(t, gotoField(t, m, "Every (min)"), "enter", "enter")
+	wantSchedule(t, m, "@every 15m")
+	m = press(t, gotoField(t, m, "Every (min)"), "enter")
+	m = press(t, replaceText(t, m, "20"), "enter")
+	wantSchedule(t, m, "*/20 * * * *")
+}
+
+// An interval longer than Every (min) can hold is edited as cron, not cut to
+// the field's width.
+func TestEventIntervalTooLong(t *testing.T) {
+	const tenWeeks = "@every 100800m"
+	m := editEvent(t, tenWeeks)
+	wantScreen(t, m, "Advanced (cron)", tenWeeks)
+	m = press(t, gotoField(t, m, "Schedule"), "enter", "enter")
+	wantSchedule(t, m, tenWeeks)
+	m = chooseType(t, m, "Interval")
+	wantSchedule(t, m, "*/15 * * * *")
+	findField(t, m.recordFields, "Every (min)")
+
+	m = editEvent(t, "@every 10080m") // a week still fits
+	m = press(t, gotoField(t, m, "Every (min)"), "enter", "enter")
+	wantSchedule(t, m, "@every 10080m")
+}
+
 // A schedule the fields can't express is shown and kept as cron, and one they
 // can stays as cron only while the sysop edits it that way.
 func TestEventAdvancedSchedule(t *testing.T) {
@@ -148,6 +176,10 @@ func TestEventAdvancedSchedule(t *testing.T) {
 	m = press(t, replaceText(t, m, "61 * * * *"), "enter")
 	if m.mode != modeRecordField || !strings.HasPrefix(m.message, "Invalid:") {
 		t.Errorf("a bad expression was taken: mode %v message %q", m.mode, m.message)
+	}
+	m = press(t, replaceText(t, m, "TZ=UTC"), "enter")
+	if m.mode != modeRecordField || !strings.HasPrefix(m.message, "Invalid:") {
+		t.Errorf("a time zone alone was taken: mode %v message %q", m.mode, m.message)
 	}
 	m = press(t, replaceText(t, m, "0 5 * * *"), "enter")
 	wantSchedule(t, m, "0 5 * * *")

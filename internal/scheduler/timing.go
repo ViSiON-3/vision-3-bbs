@@ -46,7 +46,7 @@ func ParseTiming(expr string) Timing {
 		t.Kind = TimingNone
 		return t
 	}
-	parsed, err := cron.ParseStandard(expr)
+	parsed, err := parseCron(expr)
 	if err != nil || strings.Contains(expr, "TZ=") {
 		return t
 	}
@@ -214,6 +214,16 @@ func describeDays(days [7]bool) string {
 // ValidateSchedule returns why the scheduler would refuse a cron expression,
 // nil when it would run it.
 func ValidateSchedule(expr string) error {
-	_, err := cron.ParseStandard(expr)
+	_, err := parseCron(expr)
 	return err
+}
+
+// parseCron is cron.ParseStandard, which panics on a time zone with no space
+// after it, with an error for that.
+func parseCron(expr string) (cron.Schedule, error) {
+	hasZone := strings.HasPrefix(expr, "TZ=") || strings.HasPrefix(expr, "CRON_TZ=")
+	if hasZone && !strings.Contains(expr, " ") {
+		return nil, fmt.Errorf("no schedule after the time zone: %s", expr)
+	}
+	return cron.ParseStandard(expr)
 }

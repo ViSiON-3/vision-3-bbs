@@ -33,8 +33,18 @@ const maxEventInterval = 7 * 24 * 60
 // eventTiming is the event's schedule as its fields show it: as cron, whatever
 // it says, once the sysop has chosen Advanced for this record.
 func (m *Model) eventTiming(e *config.EventConfig) scheduler.Timing {
-	t := scheduler.ParseTiming(e.Schedule)
+	t := editableTiming(e)
 	if m.eventAsCron {
+		t.Kind = scheduler.TimingCron
+	}
+	return t
+}
+
+// editableTiming is the event's schedule, as cron when it is an interval too
+// long for its field.
+func editableTiming(e *config.EventConfig) scheduler.Timing {
+	t := scheduler.ParseTiming(e.Schedule)
+	if t.Kind == scheduler.TimingInterval && t.Every > maxEventInterval {
 		t.Kind = scheduler.TimingCron
 	}
 	return t
@@ -109,6 +119,9 @@ func (m *Model) eventTimingFields(e *config.EventConfig, row int) []fieldDef {
 				if err != nil {
 					return err
 				}
+				if n == scheduler.ParseTiming(e.Schedule).Every {
+					return nil // "@every 15m" and "*/15" run at different minutes
+				}
 				e.Schedule = scheduler.Timing{Kind: scheduler.TimingInterval, Every: n}.Cron()
 				return nil
 			},
@@ -144,7 +157,7 @@ func eventTimingName(kind scheduler.TimingKind) string {
 // setEventTimingKind changes e's schedule to the type named: as it is when it
 // already reads as that type, else a usual one to start from.
 func setEventTimingKind(e *config.EventConfig, name string) error {
-	was := scheduler.ParseTiming(e.Schedule)
+	was := editableTiming(e)
 	for _, k := range eventTimingKinds {
 		if k.name != name {
 			continue

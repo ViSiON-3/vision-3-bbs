@@ -55,11 +55,27 @@ func TestParseTiming(t *testing.T) {
 		"@every 90s",
 		"TZ=UTC 0 3 * * *",
 		"CRON_TZ=Asia/Tokyo 0 3 * * *",
+		"TZ=UTC", // a time zone alone, which panics the cron parser
+		"CRON_TZ=UTC",
 		"0 3 * * 7", // refused by the scheduler
 		"nonsense",
 	} {
 		if got := ParseTiming(expr); got.Kind != TimingCron || got.String() != expr || got.Cron() != expr {
 			t.Errorf("%q: kind %d %q written %q, want it kept", expr, got.Kind, got.String(), got.Cron())
+		}
+	}
+}
+
+// A time zone with no schedule after it is refused, not a panic.
+func TestValidateScheduleTimeZone(t *testing.T) {
+	for _, expr := range []string{"TZ=", "TZ=UTC", "CRON_TZ=UTC", "TZ=UTC "} {
+		if err := ValidateSchedule(expr); err == nil {
+			t.Errorf("%q was taken", expr)
+		}
+	}
+	for _, expr := range []string{"TZ=UTC 0 3 * * *", "CRON_TZ=UTC @daily"} {
+		if err := ValidateSchedule(expr); err != nil {
+			t.Errorf("%q: %v", expr, err)
 		}
 	}
 }
