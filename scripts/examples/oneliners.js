@@ -16,8 +16,12 @@ function loadOneliners() {
     return lines;
 }
 
-function saveOneliners(lines) {
-    v3.data.set("lines", lines);
+// addOneliner adds a line after those already stored, including any added on
+// another node while this caller was typing, and keeps the most recent ones.
+function addOneliner(line) {
+    v3.data.update("lines", function (lines) {
+        return (lines || []).concat([line]).slice(-MAX_LINES);
+    });
 }
 
 function displayOneliners(lines) {
@@ -46,16 +50,11 @@ if (v3.console.yesno("|07Add an oneliner")) {
     v3.console.print("|07> |15");
     var text = v3.console.getstr(MAX_LENGTH);
     if (text && text.length > 0) {
-        lines.push({
+        addOneliner({
             handle: v3.user.handle,
             text: text,
             time: v3.util.time()
         });
-        // Keep only the most recent entries.
-        while (lines.length > MAX_LINES) {
-            lines.shift();
-        }
-        saveOneliners(lines);
         v3.console.println("|10Added!");
     }
 }

@@ -1,6 +1,7 @@
 package scripting
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -80,6 +81,8 @@ func registerData(v3 *goja.Object, eng *Engine) {
 		return goja.Undefined()
 	})
 
+	registerDataUpdate(eng, obj, store)
+
 	// delete(key) — remove a key.
 	jsutil.Set(obj, "delete", func(call goja.FunctionCall) goja.Value {
 		if len(call.Arguments) == 0 {
@@ -131,6 +134,103 @@ func registerData(v3 *goja.Object, eng *Engine) {
 	})
 
 	jsutil.Set(v3, "data", obj)
+}
+
+// maxUpdateTries is how often v3.data.update runs its callback before it gives
+// up on a value that keeps changing. Other nodes can't change it that often
+// in a row; a callback that sets its own key always does.
+const maxUpdateTries = 100
+
+// registerDataUpdate adds v3.data.update(key, fn): fn gets the value and
+// returns the new one. The store is not locked while fn runs, as fn may wait
+// for the caller; if the value changed meanwhile, fn runs again on the new one.
+func registerDataUpdate(eng *Engine, obj *goja.Object, store *dataStore) {
+	vm := eng.vm
+	// Values pass through the runtime's own JSON.parse, so fn gets plain
+	// objects and arrays that it can change in place.
+	parse, _ := goja.AssertFunction(vm.Get("JSON").ToObject(vm).Get("parse"))
+
+	jsutil.Set(obj, "update", func(call goja.FunctionCall) goja.Value {
+		key := call.Argument(0).String()
+		fn, ok := goja.AssertFunction(call.Argument(1))
+		if !ok {
+			panic(vm.NewTypeError("v3.data.update: the second argument must be a function"))
+		}
+		for range maxUpdateTries {
+			before, err := store.loadValue(key)
+			if err != nil {
+				panic(vm.NewGoError(err))
+			}
+			current := goja.Undefined()
+			if before != nil {
+				if current, err = parse(goja.Undefined(), vm.ToValue(string(before))); err != nil {
+					panic(vm.NewGoError(err))
+				}
+			}
+			next, err := fn(goja.Undefined(), current)
+			var stop *goja.InterruptedError
+			if errors.As(err, &stop) {
+				// exit() or a disconnect: raise it again for the script
+				// around the callback.
+				vm.Interrupt(stop.Value())
+				return goja.Undefined()
+			}
+			if err != nil {
+				panic(err)
+			}
+			if goja.IsUndefined(next) {
+				return current
+			}
+			saved, err := store.replaceValue(key, before, next.Export())
+			if err != nil {
+				panic(vm.NewGoError(err))
+			}
+			if saved {
+				return next
+			}
+		}
+		panic(vm.NewGoError(fmt.Errorf("v3.data.update: %q kept changing; the callback must not set it itself", key)))
+	})
+}
+
+// loadValue returns key's value as JSON, or nil when the store has none.
+func (ds *dataStore) loadValue(key string) ([]byte, error) {
+	mu := dataFileLock(ds.path)
+	mu.Lock()
+	data, err := ds.loadFile()
+	mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	return encodeValue(data, key)
+}
+
+// replaceValue sets key to value if it still holds before, as loadValue
+// returned it, and reports whether it did.
+func (ds *dataStore) replaceValue(key string, before []byte, value any) (bool, error) {
+	mu := dataFileLock(ds.path)
+	mu.Lock()
+	defer mu.Unlock()
+	data, err := ds.loadFile()
+	if err != nil {
+		return false, err
+	}
+	now, err := encodeValue(data, key)
+	if err != nil || !bytes.Equal(now, before) {
+		return false, err
+	}
+	data[key] = value
+	return true, ds.saveFile(data, "v3.data.update")
+}
+
+// encodeValue returns data[key] as JSON with its object keys sorted, so equal
+// values encode the same, or nil when there is no such key.
+func encodeValue(data map[string]any, key string) ([]byte, error) {
+	v, ok := data[key]
+	if !ok {
+		return nil, nil
+	}
+	return json.Marshal(v)
 }
 
 // dataFilePath computes the JSON storage path for a script.

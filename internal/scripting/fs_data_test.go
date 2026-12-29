@@ -2,11 +2,17 @@ package scripting
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
+
+	"github.com/ViSiON-3/vision-3-bbs/internal/jsutil"
+	"github.com/dop251/goja"
 )
 
 // TestFSRoundTrip exercises v3.fs write/append/read/exists/list/mkdir/delete
@@ -331,5 +337,102 @@ func TestDataStorePreservesPermissions(t *testing.T) {
 		if err != nil || string(after) != string(before) {
 			t.Fatalf("read-only store changed: %q, %v", after, err)
 		}
+	}
+}
+
+// Two callers changing one key at once both keep their change. With get and
+// set, the second set writes over the first.
+func TestDataUpdateKeepsBothCallersChanges(t *testing.T) {
+	h := newHarness(t, harnessOpts{})
+	path := h.writeFile("scripts/data/test.json", `{"poll": {"votes": 5, "voters": []}}`)
+	calls := 0
+	jsutil.Set(h.eng.vm, "otherCallerVotes", func(goja.FunctionCall) goja.Value {
+		if calls++; calls == 1 {
+			h.writeFile("scripts/data/test.json", `{"poll": {"votes": 6, "voters": ["Eve"]}, "motd": "hi"}`)
+		}
+		return goja.Undefined()
+	})
+	h.mustRun(`
+		var now = v3.data.update("poll", function (poll) {
+			otherCallerVotes();
+			poll.votes++;
+			poll.voters.push("Tester");
+			return poll;
+		});
+		v3.console.print(now.votes + ":" + now.voters.join());
+	`)
+	if got := h.output(); got != "7:Eve,Tester" || calls != 2 {
+		t.Errorf("update returned %q after %d tries, want both votes after 2", got, calls)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var store map[string]any
+	if err := json.Unmarshal(raw, &store); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"poll": map[string]any{"votes": 7.0, "voters": []any{"Eve", "Tester"}}, "motd": "hi"}
+	if !reflect.DeepEqual(store, want) {
+		t.Errorf("stored %v, want %v", store, want)
+	}
+}
+
+// Nodes adding to one counter together lose none of it.
+func TestDataUpdateFromManyNodes(t *testing.T) {
+	const nodes, each = 8, 25
+	h := newHarness(t, harnessOpts{})
+	var wg sync.WaitGroup
+	for range nodes {
+		eng := NewEngine(t.Context(), h.sc, h.eng.cfg, nil)
+		defer eng.Close()
+		wg.Go(func() {
+			if _, err := eng.vm.RunString(fmt.Sprintf(
+				`for (var i = 0; i < %d; i++) v3.data.update("n", function (n) { return (n || 0) + 1; })`, each)); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if got := h.eval(`v3.data.get("n")`).ToInteger(); got != nodes*each {
+		t.Errorf("counter = %d, want %d", got, nodes*each)
+	}
+}
+
+// What a callback does other than return a value leaves the store as it was
+// and never holds it locked.
+func TestDataUpdateLeavesStoreAlone(t *testing.T) {
+	h := newHarness(t, harnessOpts{})
+	h.mustRun(`v3.data.set("n", 1)`)
+	for expr, want := range map[string]string{
+		`v3.data.update("n", function (n) {})`:                                                       "1",
+		`v3.data.update("none", function (n) {})`:                                                    "undefined",
+		`try { v3.data.update("n", function () { throw new Error("no") }) } catch (e) { e.message }`: "no",
+		`v3.data.update("n", function (n) { v3.data.set("other", 1); return n })`:                    "1",
+		`try { v3.data.update("n", 5) } catch (e) { e.message }`:                                     "v3.data.update: the second argument must be a function",
+		`try { v3.data.update("n") } catch (e) { e.message }`:                                        "v3.data.update: the second argument must be a function",
+	} {
+		if got := h.eval(expr).String(); got != want {
+			t.Errorf("%s = %q, want %q", expr, got, want)
+		}
+	}
+	// A callback that changes its own key can never settle.
+	if got := h.evalErr(`v3.data.update("n", function (n) { v3.data.set("n", n + 1); return 0 })`); !strings.Contains(got, `"n" kept changing`) {
+		t.Errorf("error %q", got)
+	}
+}
+
+// exit() inside the callback ends the script without saving.
+func TestDataUpdateExit(t *testing.T) {
+	h := newHarness(t, harnessOpts{})
+	h.mustRun(`
+		v3.data.update("n", function () { exit(); return 1; });
+		v3.console.print("still running");
+	`)
+	if got := h.output(); got != "" {
+		t.Errorf("script went on after exit: %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(h.dataDir, "test.json")); !os.IsNotExist(err) {
+		t.Errorf("the store was saved: %v", err)
 	}
 }
