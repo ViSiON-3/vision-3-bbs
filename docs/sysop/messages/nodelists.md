@@ -94,7 +94,7 @@ net's systems. Systems listed under a hub are indented below it.
 
 | Key | Does |
 | --- | --- |
-| Arrows, PgUp, PgDn, Home, End | Move |
+| Arrows, PgUp, PgDn, Home, End | Move; on a system's page, scroll |
 | Enter | Open the highlighted line |
 | Esc | Go back up a level |
 | S or `/` | Search |
@@ -130,13 +130,16 @@ The screens are laid out by templates in `templates/`:
 | `NODELIST_NETWORKS.TOP`, `.MID`, `.BOT` | The network list, in place of those |
 | `NODELIST_NODE.TOP`, `.BOT` | One system's page, in place of those |
 
-`@CODE:N@` cuts or pads a value to N characters, and a negative N aligns it
-right. Only the first line of a `.MID` is used.
+`@CODE:N@` cuts or pads a value to N columns, and a negative N aligns it
+right. These two forms, `@CODE@` and `@CODE:N@`, are the only ones the browser
+fills in: the `|C`, `|R` and `###` forms other templates take are not. Only the
+first line of a `.MID` is used.
 
 | Code | Where | Value |
 | --- | --- | --- |
 | `@TITLE@` | `.TOP`, `.BOT` | What the screen shows |
 | `@PG@`, `@PT@` | `.TOP`, `.BOT` | Page and number of pages |
+| `@MORE@` | `NODELIST_NODE.TOP`, `.BOT` | `more below` while there is more of a system's page to scroll to; blank at its end. The text is `nodelistMore` in the string editor |
 | `@NW@` | `.MID` | Network |
 | `@AD@` | `.MID` | Address |
 | `@SN@`, `@LO@`, `@SO@` | `.MID` | System name, location and sysop |

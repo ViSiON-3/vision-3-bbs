@@ -75,18 +75,27 @@ func (c *CompiledNodelist) Zones() []NodelistZone {
 }
 
 // Search returns the systems whose name, location or sysop contains text,
-// ignoring case, in nodelist order. Blank text matches nothing.
-func (c *CompiledNodelist) Search(text string) []CompiledNode {
+// ignoring case, in nodelist order, each with the hub Zones lists it under.
+// Blank text matches nothing.
+func (c *CompiledNodelist) Search(text string) []NodelistMember {
 	text = strings.ToLower(strings.TrimSpace(text))
 	if text == "" {
 		return nil
 	}
-	var found []CompiledNode
+	var found []NodelistMember
+	hub := ""
 	for _, n := range c.Nodes {
+		m := NodelistMember{CompiledNode: n, Hub: hub}
+		switch n.Status {
+		case "Zone", "Region", "Host":
+			hub, m.Hub = "", ""
+		case "Hub":
+			hub, m.Hub = n.Address, ""
+		}
 		if strings.Contains(strings.ToLower(n.Name), text) ||
 			strings.Contains(strings.ToLower(n.Location), text) ||
 			strings.Contains(strings.ToLower(n.Sysop), text) {
-			found = append(found, n)
+			found = append(found, m)
 		}
 	}
 	return found

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/ansi"
 	"github.com/ViSiON-3/vision-3-bbs/internal/editor"
@@ -62,9 +63,10 @@ const (
 // Built-in templates for a menu set without its own.
 var defaultNodelistTemplates = map[string]string{
 	"NODELIST.TOP":          "|15@TITLE:79@",
-	"NODELIST.MID":          "|11@AD:13@ |15@SN:24@ |07@LO:18@ |03@SO:13@ |12@ST:6@",
+	"NODELIST.MID":          "|11@AD:17@ |15@SN:22@ |07@LO:17@ |03@SO:13@ |12@ST:6@",
 	"NODELIST.BOT":          "|08@PG@/@PT@",
 	"NODELIST_NETWORKS.MID": "|15@NW:30@ |07@DT:12@ |11@CT:-7@",
+	"NODELIST_NODE.TOP":     "|15@TITLE:66@ |08@MORE:-12@",
 	"NODELIST_NODE.BOT":     "",
 }
 
@@ -222,7 +224,7 @@ func (b *nodelistBrowser) nodeScreen(network string, n ftn.CompiledNode, hub str
 		if value = nodelistPlain(value); value == "" {
 			return
 		}
-		for i, part := range wrapNodelistValue(value, width) {
+		for i, part := range wrapNodelistValue(value, width, b.c.outputMode) {
 			if i > 0 {
 				label = ""
 			}
@@ -254,23 +256,46 @@ func (b *nodelistBrowser) nodeScreen(network string, n ftn.CompiledNode, hub str
 	return scr
 }
 
+// fitNodelistText is as much of s, which is valid UTF-8, as fits in width
+// columns of the caller's terminal, and how many it takes.
+func fitNodelistText(s string, width int, mode ansi.OutputMode) (fits string, columns int) {
+	for i := 0; i < len(s); {
+		_, size := utf8.DecodeRuneInString(s[i:])
+		w := columnWidth(s[i:i+size], true, mode)
+		if columns+w > width {
+			return s[:i], columns
+		}
+		columns += w
+		i += size
+	}
+	return s, columns
+}
+
 // wrapNodelistValue breaks s into lines of at most width columns, at spaces
 // where it can.
-func wrapNodelistValue(s string, width int) []string {
+func wrapNodelistValue(s string, width int, mode ansi.OutputMode) []string {
 	var lines []string
-	r := []rune(s)
-	for len(r) > width && width > 0 {
-		cut := width
-		for i := width; i > 0; i-- {
-			if r[i] == ' ' {
-				cut = i
-				break
+	for width > 0 {
+		fits, _ := fitNodelistText(s, width, mode)
+		if fits == "" && s != "" { // one character wider than the line
+			_, size := utf8.DecodeRuneInString(s)
+			fits = s[:size]
+		}
+		if fits == s {
+			break
+		}
+		if s[len(fits)] != ' ' {
+			if i := strings.LastIndexByte(fits, ' '); i > 0 {
+				fits = fits[:i]
 			}
 		}
-		lines = append(lines, string(r[:cut]))
-		r = []rune(strings.TrimLeft(string(r[cut:]), " "))
+		rest := strings.TrimLeft(s[len(fits):], " ")
+		lines = append(lines, strings.TrimRight(fits, " "))
+		if s = rest; s == "" {
+			return lines
+		}
 	}
-	return append(lines, string(r))
+	return append(lines, s)
 }
 
 // search looks query up in the screen's network, or in every network from
@@ -291,8 +316,8 @@ func (b *nodelistBrowser) search(query, network string) []*nodelistScreen {
 			results.rows = append(results.rows, b.findAddress(name, list, q)...)
 		default:
 			for _, n := range list.Search(query) {
-				results.rows = append(results.rows, nodelistRow{network: name, address: n.Address, node: n, open: func() []*nodelistScreen {
-					return b.openNode(name, list, n)
+				results.rows = append(results.rows, nodelistRow{network: name, address: n.Address, node: n.CompiledNode, open: func() []*nodelistScreen {
+					return screens(b.nodeScreen(name, n.CompiledNode, n.Hub))
 				}})
 			}
 		}
@@ -337,23 +362,11 @@ func (b *nodelistBrowser) findAddress(network string, list *ftn.CompiledNodelist
 				if a, err := ftn.ParseAddress(row.address); err == nil && a.Node == q.Node {
 					found = append(found, nodelistRow{network: network, address: row.address, node: row.node,
 						open: func() []*nodelistScreen { return append(net(i), row.open()...) }})
-					break
 				}
 			}
 		}
 	}
 	return found
-}
-
-// openNode opens a system found by text, with the hub it is listed under.
-func (b *nodelistBrowser) openNode(network string, list *ftn.CompiledNodelist, n ftn.CompiledNode) []*nodelistScreen {
-	if q, ok := ftn.ParseAddressQuery(n.Address); ok {
-		if rows := b.findAddress(network, list, q); len(rows) > 0 {
-			path := rows[0].open()
-			return path[len(path)-1:]
-		}
-	}
-	return screens(b.nodeScreen(network, n, ""))
 }
 
 // template reads part (TOP, MID or BOT) of the screen's templates: its own,
@@ -382,9 +395,10 @@ func (b *nodelistBrowser) template(scr *nodelistScreen, part string) string {
 }
 
 // renderNodelistTokens fills a template's @CODE@ and @CODE:width@ tokens from
-// values. A negative width aligns right. The values come from other systems'
-// nodelists, so they are cut to width as plain text and then escaped.
-func renderNodelistTokens(template string, values map[string]string) string {
+// values. A width is in columns of the caller's terminal, and a negative one
+// aligns right. The values come from other systems' nodelists, so they are
+// cut to width as plain text and then escaped.
+func renderNodelistTokens(template string, values map[string]string, mode ansi.OutputMode) string {
 	return lastCallerATTokenRegex.ReplaceAllStringFunc(template, func(match string) string {
 		parts := lastCallerATTokenRegex.FindStringSubmatch(match)
 		value, ok := values[strings.ToUpper(parts[1])]
@@ -392,8 +406,12 @@ func renderNodelistTokens(template string, values map[string]string) string {
 			return match
 		}
 		value = nodelistPlain(value)
-		if width, err := strconv.Atoi(parts[2]); err == nil {
-			value = formatLastCallerATWidth(value, width, false)
+		if width, err := strconv.Atoi(parts[2]); err == nil && width != 0 {
+			fits, columns := fitNodelistText(value, max(width, -width), mode)
+			pad := strings.Repeat(" ", max(width, -width)-columns)
+			if value = fits + pad; width < 0 {
+				value = pad + fits
+			}
 		}
 		return ansi.EscapePipes(value)
 	})
@@ -438,9 +456,9 @@ func (b *nodelistBrowser) layout(scr *nodelistScreen) nodelistLayout {
 	l.mid, _, _ = strings.Cut(b.template(scr, "MID"), "\n")
 	l.mid = strings.TrimRight(l.mid, "\r")
 	// Measured with the longest values a page can put in them.
-	longest := map[string]string{"TITLE": scr.title, "PG": "9999", "PT": "9999"}
+	longest := map[string]string{"TITLE": scr.title, "PG": "9999", "PT": "9999", "MORE": b.c.e.Strings().NodelistMore}
 	lines := func(template string) int {
-		return doorMenuLines(string(oneBytePerGlyph([]byte(renderNodelistTokens(template, longest)))), w)
+		return doorMenuLines(string(oneBytePerGlyph([]byte(renderNodelistTokens(template, longest, b.c.outputMode)))), w)
 	}
 	l.first = 1 + lines(l.top)
 	l.botRow = h - lines(l.bot)
@@ -553,9 +571,13 @@ func (b *nodelistBrowser) draw(scr *nodelistScreen, l nodelistLayout) error {
 		"TITLE": scr.title,
 		"PG":    strconv.Itoa(scr.selected/l.size + 1),
 		"PT":    strconv.Itoa(max(1, (scr.len()+l.size-1)/l.size)),
+		"MORE":  "",
+	}
+	if scr.lines != nil && scr.selected+l.size < len(scr.lines) {
+		page["MORE"] = b.c.e.Strings().NodelistMore
 	}
 	var out strings.Builder
-	out.WriteString("\x1b[0m" + ansi.ClearScreen() + ansi.MoveCursor(1, 1) + renderNodelistTokens(l.top, page) + "\x1b[0m")
+	out.WriteString("\x1b[0m" + ansi.ClearScreen() + ansi.MoveCursor(1, 1) + renderNodelistTokens(l.top, page, b.c.outputMode) + "\x1b[0m")
 	start := scr.selected / l.size * l.size
 	if scr.lines != nil {
 		start = scr.selected
@@ -567,7 +589,7 @@ func (b *nodelistBrowser) draw(scr *nodelistScreen, l nodelistLayout) error {
 			out.WriteString(b.row(scr, l, i))
 		}
 	}
-	out.WriteString("\x1b[0m" + ansi.MoveCursor(l.botRow, 1) + renderNodelistTokens(l.bot, page))
+	out.WriteString("\x1b[0m" + ansi.MoveCursor(l.botRow, 1) + renderNodelistTokens(l.bot, page, b.c.outputMode))
 	if err := b.write(out.String()); err != nil {
 		return err
 	}
@@ -577,7 +599,7 @@ func (b *nodelistBrowser) draw(scr *nodelistScreen, l nodelistLayout) error {
 // row is entry i of a list, drawn in its place on its page.
 func (b *nodelistBrowser) row(scr *nodelistScreen, l nodelistLayout, i int) string {
 	// Its colour codes are done here, so that the highlight can replace them.
-	text := string(ansi.ReplacePipeCodes([]byte(renderNodelistTokens(l.mid, scr.rows[i].tokens()))))
+	text := string(ansi.ReplacePipeCodes([]byte(renderNodelistTokens(l.mid, scr.rows[i].tokens(), b.c.outputMode))))
 	if i == scr.selected {
 		text = b.c.e.barAnsi(b.c.currentUser) + doorMenuSGR.ReplaceAllString(text, "")
 	}

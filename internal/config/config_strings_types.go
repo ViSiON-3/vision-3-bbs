@@ -803,6 +803,7 @@ type StringsConfig struct {
 	NodelistNone         string `json:"nodelistNone"`
 	NodelistHelp         string `json:"nodelistHelp"`
 	NodelistNodeHelp     string `json:"nodelistNodeHelp"`
+	NodelistMore         string `json:"nodelistMore"`
 	NodelistSearchPrompt string `json:"nodelistSearchPrompt"`
 	NodelistNoMatch      string `json:"nodelistNoMatch"`
 	NodelistResults      string `json:"nodelistResults"`
