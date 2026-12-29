@@ -271,13 +271,18 @@ func (e *MenuExecutor) confirmNetmailNode(s ssh.Session, terminal *term.Terminal
 // a system's name is text, not a code, and a control character is dropped
 // rather than sent to the caller's terminal.
 func nodelistText(s string) string {
-	s = strings.Map(func(r rune) rune {
+	return ansi.EscapePipes(nodelistPlain(s))
+}
+
+// nodelistPlain is nodelistText before pipes are escaped, for text still to
+// be cut to a column.
+func nodelistPlain(s string) string {
+	return strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) {
 			return -1
 		}
 		return r
 	}, s)
-	return strings.ReplaceAll(s, "|", "||")
 }
 
 // nodelistDated describes a compiled nodelist's date for a prompt.

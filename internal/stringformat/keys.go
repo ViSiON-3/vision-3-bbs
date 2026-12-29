@@ -89,6 +89,8 @@ var FormattedKeys = []string{
 	"newUserSysopNotice",
 	"newUserSysopPage",
 	"newscanNewNetworkPrompt",
+	"nodelistNoMatch",
+	"nodelistResults",
 	"pageMessageFormat",
 	"toastLogoff",
 	"toastLogon",

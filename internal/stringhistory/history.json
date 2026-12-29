@@ -1571,6 +1571,30 @@
   "noVoteCast": [
     "|04N|12a|14h |09Vote Cast!"
   ],
+  "nodelistHelp": [
+    "|08[|15Arrows|08]Move [|15Enter|08]Open [|15S|08]Search [|15Esc|08]Back [|15Q|08]Quit"
+  ],
+  "nodelistNoMatch": [
+    "|07Nothing here matches |15%s|07."
+  ],
+  "nodelistNodeHelp": [
+    "|08[|15S|08]Search [|15Esc|08]Back [|15Q|08]Quit"
+  ],
+  "nodelistNone": [
+    "\r\n|07No nodelists available.|07\r\n"
+  ],
+  "nodelistPoints": [
+    "|08Points are not listed. Mail to a point goes through its node."
+  ],
+  "nodelistResults": [
+    "Search: %s"
+  ],
+  "nodelistSearchPrompt": [
+    "|07Address, name, location or sysop: |15"
+  ],
+  "nodelistTitle": [
+    "Nodelists"
+  ],
   "notEnoughFP": [
     "|04N|12o|15t |04e|12n|15ough |04f|12i|15le |04p|12o|15ints!"
   ],

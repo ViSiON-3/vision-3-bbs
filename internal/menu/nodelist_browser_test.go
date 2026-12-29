@@ -1,0 +1,264 @@
+package menu
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"testing"
+
+	"github.com/ViSiON-3/vision-3-bbs/internal/ansi"
+	"github.com/ViSiON-3/vision-3-bbs/internal/editor/testterm"
+	"github.com/ViSiON-3/vision-3-bbs/internal/ftn"
+	"github.com/gliderlabs/ssh"
+	"golang.org/x/term"
+)
+
+const testNodelist = `;A fsxNet Nodelist for Friday, October 2, 2026 -- Day number 275 : 59569
+Zone,21,fsxNet_ZC,Dunedin_NZL,Paul_Hayton,-Unpublished-,300,CM,INA:zc.example.org,IBN
+Host,1,Net_One,Dunedin_NZL,Paul_Hayton,-Unpublished-,300
+Host,4,Net_Four,Springfield_USA,Cy,-Unpublished-,300
+Hub,100,Hub_One,Springfield_USA,Ed,-Unpublished-,300
+,158,Example_BBS,Springfield_USA,Jane_Sysop,-Unpublished-,300,CM,INA:bbs.example.com,IBN:24555
+Down,159,Gone_BBS,Ogdenville,Flo,-Unpublished-,300
+`
+
+// nodelistBoard is a board with nodelists compiled from texts, by network.
+func nodelistBoard(t *testing.T, texts map[string]string) *menuEnv {
+	t.Helper()
+	env := newMenuEnv(t)
+	dir := t.TempDir()
+	for network, text := range texts {
+		nl, err := ftn.ParseNodelist(strings.NewReader(text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := ftn.SaveCompiledNodelist(dir, network, ftn.CompileNodelist(nl, network, "TEST"), false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env.e.Nodelists = ftn.NewNodelistIndex(dir)
+	return env
+}
+
+// hangupSession is a caller who types keys and hangs up, so the screen is
+// left as the last key left it.
+type hangupSession struct {
+	ssh.Session // nil; supplies the rest of the interface
+	*testterm.Term
+	keys *strings.Reader
+}
+
+func (s *hangupSession) Read(p []byte) (int, error)              { return s.keys.Read(p) }
+func (s *hangupSession) Write(p []byte) (int, error)             { return s.Term.Write(p) }
+func (s *hangupSession) Pty() (ssh.Pty, <-chan ssh.Window, bool) { return ssh.Pty{}, nil, false }
+
+// browse types keys in the browser and returns the screen they leave, and
+// whether the browser was still open. The screen must never have scrolled or
+// wrapped, or been sent a sequence a terminal wouldn't know.
+func browse(t *testing.T, env *menuEnv, args, keys string) (screen *testterm.Term, open bool) {
+	t.Helper()
+	var opts []testterm.Option
+	if env.outputMode == ansi.OutputModeCP437 {
+		opts = append(opts, testterm.CP437())
+	}
+	screen = testterm.New(80, 24, opts...)
+	sess := &hangupSession{Term: screen, keys: strings.NewReader(keys)}
+	SetSessionOutputMode(sess, env.outputMode)
+	t.Cleanup(func() { resetSessionIH(sess); ClearSessionOutputMode(sess) })
+	_, next, err := runNodelist(&cmdCtx{e: env.e, s: sess, terminal: term.NewTerminal(sess, ""), userManager: env.um,
+		currentUser: env.um.GetAllUsers()[0], nodeNumber: 1, outputMode: env.outputMode, termWidth: 80, termHeight: 24}, args)
+	open = errors.Is(err, io.EOF)
+	if err != nil && !open {
+		t.Fatal(err)
+	}
+	if open != (next == "LOGOFF") {
+		t.Errorf("next = %q with the browser open: %v", next, open)
+	}
+	if d := append(screen.Doubts(), screen.Unhandled()...); len(d) > 0 {
+		t.Errorf("keys %q: %v\n%s", keys, d, screen.Snapshot())
+	}
+	return screen, open
+}
+
+func wantOnScreen(t *testing.T, screen *testterm.Term, want ...string) {
+	t.Helper()
+	shown := screen.Snapshot()
+	for _, w := range want {
+		if !strings.Contains(shown, w) {
+			t.Errorf("%q is not on the screen:\n%s", w, shown)
+		}
+	}
+}
+
+// Enter goes down from the networks to one system, and Esc back up to where
+// the caller was.
+func TestNodelistBrowserLevels(t *testing.T) {
+	env := nodelistBoard(t, map[string]string{"fsxnet": testNodelist, "tqwnet": strings.ReplaceAll(testNodelist, "21,", "1337,")})
+	for _, tc := range []struct {
+		keys string
+		want []string
+	}{
+		{"", []string{"Nodelists", "fsxnet", "Oct 2, 2026", "275", "tqwnet"}},
+		{"\r", []string{"fsxnet Oct 2, 2026 (day 275)", "21:", "fsxNet ZC"}},
+		{"\r\r", []string{"fsxnet 21: fsxNet ZC", "21:21", "21:1", "Net One", "21:4", "Net Four", "Host"}},
+		{"\r\r" + keyDown + keyDown + "\r", []string{"fsxnet 21:4 Net Four", "21:4/0", "21:4/100      Hub One", "21:4/158        Example BBS", "Jane Sysop", "Down"}},
+		{"\r\r" + keyDown + keyDown + "\r" + keyDown + keyDown + "\r", []string{
+			"21:4/158 Example BBS", "Springfield USA", "Jane Sysop", "21:4/100 Hub One",
+			"Internet  bbs.example.com", "BinkP  port 24555", "around the clock", "CM INA:bbs.example.com IBN:24555", "Points are not listed"}},
+		{"\r\r" + keyDown + keyDown + "\r" + keyDown + keyDown + "\r" + keyDown + keyDown + "\r" + keyEsc + keyEsc, []string{"fsxnet 21: fsxNet ZC", "Net One"}},
+		{keyDown + "\r", []string{"tqwnet Oct 2, 2026", "1337:"}},
+	} {
+		screen, open := browse(t, env, "", tc.keys)
+		if !open {
+			t.Errorf("keys %q closed the browser", tc.keys)
+		}
+		wantOnScreen(t, screen, tc.want...)
+	}
+	for _, keys := range []string{keyEsc, "\r" + keyEsc + keyEsc, "\r\r\r\rq"} {
+		if _, open := browse(t, env, "", keys); open {
+			t.Errorf("keys %q left the browser open", keys)
+		}
+	}
+}
+
+// An argument starts in one network, and Esc from its zones leaves.
+func TestNodelistBrowserOneNetwork(t *testing.T) {
+	env := nodelistBoard(t, map[string]string{"fsxnet": testNodelist})
+	screen, _ := browse(t, env, "FSXnet", "")
+	wantOnScreen(t, screen, "21:", "fsxNet ZC")
+	if _, open := browse(t, env, "fsxnet", keyEsc); open {
+		t.Error("Esc left the browser open")
+	}
+}
+
+func TestNodelistBrowserNothingToShow(t *testing.T) {
+	for name, tc := range map[string]struct {
+		texts map[string]string
+		args  string
+	}{
+		"no nodelists":    {nil, ""},
+		"unknown network": {map[string]string{"fsxnet": testNodelist}, "othernet"},
+	} {
+		env := nodelistBoard(t, tc.texts)
+		if out := env.runCmd("NODELIST", env.um.GetAllUsers()[0], tc.args, "\r").text(); !strings.Contains(out, "No nodelists available.") {
+			t.Errorf("%s: %q", name, out)
+		}
+	}
+	env := newMenuEnv(t)
+	env.e.Nodelists = nil
+	if out := env.runCmd("NODELIST", env.um.GetAllUsers()[0], "", "\r").text(); !strings.Contains(out, "No nodelists available.") {
+		t.Errorf("no index: %q", out)
+	}
+}
+
+func TestNodelistBrowserSearch(t *testing.T) {
+	env := nodelistBoard(t, map[string]string{
+		"fsxnet": testNodelist,
+		"tqwnet": strings.ReplaceAll(strings.ReplaceAll(testNodelist, "Zone,21,", "Zone,1337,"), "Jane_Sysop", "Joe"),
+		"alsofs": testNodelist,
+	})
+	for _, tc := range []struct {
+		name, args, keys string
+		want             []string
+	}{
+		{"text in every network", "", "sexample bbs\r", []string{"Search: example bbs", "21:4/158", "1337:4/158", "Joe"}},
+		{"text in one network", "fsxnet", "/EXAMPLE\r", []string{"Search: EXAMPLE", "21:4/158", "Jane Sysop"}},
+		{"a result shows its hub", "fsxnet", "sexample\r\r", []string{"21:4/158 Example BBS", "Hub  21:4/100 Hub One"}},
+		{"an address opens the system", "", "s1337:4/158\r", []string{"1337:4/158 Example BBS", "Network  tqwnet"}},
+		{"Esc goes up from there", "", "s1337:4/158\r" + keyEsc, []string{"tqwnet 1337:4 Net Four", "Gone BBS"}},
+		{"and up again", "", "s1337:4/158\r" + keyEsc + keyEsc, []string{"tqwnet 1337: fsxNet ZC", "Net One"}},
+		{"and back to where it started", "", "s1337:4/158\r" + keyEsc + keyEsc + keyEsc, []string{"Nodelists"}},
+		{"part of an address opens the net", "fsxnet", "s21:4/\r", []string{"fsxnet 21:4 Net Four", "Example BBS"}},
+		{"a zone", "fsxnet", "s21:\r", []string{"fsxnet 21: fsxNet ZC", "Net One"}},
+		{"an address in two networks", "", "s21:4/158\r", []string{"Search: 21:4/158", "Example BBS"}},
+		{"no such address", "", "s21:4/999\r", []string{"Nodelists", "Nothing here matches 21:4/999."}},
+		{"no such text", "", "snobody|CL\r", []string{"Nothing here matches nobody|CL."}},
+		{"given up", "", "sfoo" + keyEsc, []string{"Nodelists", "Search"}},
+		{"blank", "", "s\r", []string{"Nodelists", "Search"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			screen, open := browse(t, env, tc.args, tc.keys)
+			if !open {
+				t.Error("the browser closed")
+			}
+			wantOnScreen(t, screen, tc.want...)
+		})
+	}
+	// The notice goes with the next key.
+	screen, _ := browse(t, env, "", "snobody\r"+keyDown)
+	if strings.Contains(screen.Snapshot(), "Nothing here") {
+		t.Errorf("notice still shown:\n%s", screen.Snapshot())
+	}
+}
+
+// Text from another system is shown as text: a pipe code in it doesn't clear
+// the screen, and an escape sequence doesn't reach the terminal.
+func TestNodelistBrowserShowsNodelistTextAsText(t *testing.T) {
+	list := &ftn.CompiledNodelist{Nodes: []ftn.CompiledNode{
+		{Address: "21:21/0", Status: "Zone", Name: "Top |CL\x1b[2J", Location: "|04Red", Sysop: "\x07Bell"},
+		{Address: "21:21/1", Name: strings.Repeat("|", 30), Flags: []string{"INA:|CL\x1b[2J.example"}},
+	}}
+	dir := t.TempDir()
+	if _, _, err := ftn.SaveCompiledNodelist(dir, "badnet", list, false); err != nil {
+		t.Fatal(err)
+	}
+	env := newMenuEnv(t)
+	env.e.Nodelists = ftn.NewNodelistIndex(dir)
+	screen, _ := browse(t, env, "badnet", "\r\r") // the zone's own net
+	wantOnScreen(t, screen, "badnet 21:21 Top |CL[2J", "Top |CL[2J", "|04Red", "Bell")
+	if row := screen.Row(5); row != "21:21/1       "+strings.Repeat("|", 24) {
+		t.Errorf("a name of pipes is drawn as %q", row)
+	}
+	screen, _ = browse(t, env, "badnet", "\r\r"+keyDown+"\r")
+	wantOnScreen(t, screen, "Internet  |CL[2J.example", "INA:|CL[2J.example")
+}
+
+// A big net is paged, and the highlight stays on the system it names.
+func TestNodelistBrowserPages(t *testing.T) {
+	var text strings.Builder
+	text.WriteString("Zone,1,Big,Here,Me,-,300\n")
+	for i := 1; i <= 1200; i++ {
+		fmt.Fprintf(&text, ",%d,System_%d,Here,Me,-,300\n", i, i)
+	}
+	for _, mode := range []ansi.OutputMode{ansi.OutputModeUTF8, ansi.OutputModeCP437} {
+		env := nodelistBoard(t, map[string]string{"bignet": text.String()})
+		env.outputMode = mode
+		screen, _ := browse(t, env, "bignet", "\r\r")
+		wantOnScreen(t, screen, "Page 1 of 64", "1:1/18 ")
+		if strings.Contains(screen.Snapshot(), "1:1/19 ") {
+			t.Errorf("too much on a page:\n%s", screen.Snapshot())
+		}
+		screen, _ = browse(t, env, "bignet", "\r\r"+keyDown+strings.Repeat("\x1b[6~", 2)+"\r")
+		wantOnScreen(t, screen, "1:1/39 System 39")
+		screen, _ = browse(t, env, "bignet", "\r\r\x1b[F")
+		wantOnScreen(t, screen, "Page 64 of 64", "1:1/1200", "─────")
+		var highlighted []string
+		for row := 1; row <= 24; row++ {
+			if screen.Cell(row, 1).Bg > 0 {
+				highlighted = append(highlighted, screen.Row(row))
+			}
+		}
+		if len(highlighted) != 1 || !strings.Contains(highlighted[0], "1:1/1200") {
+			t.Errorf("highlighted rows %q, want 1:1/1200 alone", highlighted)
+		}
+	}
+}
+
+// A menu set without the templates still shows every level.
+func TestNodelistBrowserWithoutTemplates(t *testing.T) {
+	env := nodelistBoard(t, map[string]string{"fsxnet": testNodelist})
+	env.e.MenuSetPath = t.TempDir()
+	for keys, want := range map[string][]string{
+		"":                     {"Nodelists", "fsxnet"},
+		"\r\r":                 {"fsxnet 21: fsxNet ZC", "21:4", "Net Four"},
+		"s21:4/158\r":          {"21:4/158 Example BBS", "Jane Sysop"},
+		"s21:4/158\r" + keyEsc: {"fsxnet 21:4 Net Four", "Example BBS"},
+	} {
+		screen, _ := browse(t, env, "", keys)
+		wantOnScreen(t, screen, want...)
+		if strings.Contains(screen.Snapshot(), "Page 1 of") {
+			t.Errorf("the shipped templates were used:\n%s", screen.Snapshot())
+		}
+	}
+}

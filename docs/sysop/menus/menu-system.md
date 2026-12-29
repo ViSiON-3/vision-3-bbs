@@ -520,6 +520,7 @@ Add `|L`, `|R`, or `|C` between the code and width specifier to control alignmen
 - Prompt strings (`PROMPT1` in `.CFG`)
 - Last Caller templates (`LASTCALL.TOP`, `LASTCALL.MID`, `LASTCALL.BOT`)
 - Top Ten templates (`TOPTEN.TOP`, `TOPTEN.MID`, `TOPTEN.BOT`); see [Top Ten](#top-ten-runtopten) for their codes
+- Nodelist Browser templates (`NODELIST.TOP`, `NODELIST.MID`, `NODELIST.BOT`); see [Nodelist Browser](messages/nodelists.md#nodelist-browser) for their codes
 - File list templates (`FILELIST.TOP`, `FILELIST.BOT`) — see [File Areas](files/file-areas.md#file-list-templates) for file-specific codes (`@FPAGE@`, `@FTOTAL@`, `@FCONFPATH@`)
 - Message header templates — see [Header Placeholders](messages/placeholders.md) for the full message-specific code list
 
