@@ -427,7 +427,7 @@ type lineOpts struct {
 	allowAbort bool   // ESC ends the read with errInputAborted
 	maxLen     int    // cap on the line, in runes; 0 is no cap
 	initial    string // text already typed, echoed by the reader
-	stayOnRow  bool   // Enter does not echo a newline, so the screen does not scroll
+	stayOnRow  bool   // Enter or ESC does not echo a newline, so the screen does not scroll
 }
 
 // readLineFromSessionIHImpl is the shared implementation behind
@@ -476,7 +476,9 @@ func readLineFromSessionIHImpl(s ssh.Session, terminal *term.Terminal, opts line
 			}
 		case editor.KeyEsc:
 			if allowAbort {
-				_, _ = terminal.Write([]byte("\r\n"))
+				if !opts.stayOnRow {
+					_, _ = terminal.Write([]byte("\r\n"))
+				}
 				return "", errInputAborted
 			}
 			// Ignored (ESC has no other meaning here): drop any partial

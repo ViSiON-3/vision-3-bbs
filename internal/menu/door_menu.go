@@ -110,6 +110,34 @@ func doorMenuLines(s string, width int) int {
 	return rows
 }
 
+// liveTermDims is the size of the caller's screen now, which may have changed
+// since the command started.
+func (c *cmdCtx) liveTermDims() (w, h int) {
+	w, h = c.termWidth, c.termHeight
+	if c.s != nil {
+		if p, _, ok := c.s.Pty(); ok {
+			if p.Window.Width > 0 {
+				w = p.Window.Width
+			}
+			if p.Window.Height > 0 {
+				h = p.Window.Height
+			}
+		}
+	}
+	// SSH Pty() can retain the initial request. The registered node
+	// exposes the live dimensions maintained by the resize handler.
+	if node := c.e.nodeSession(c.nodeNumber); node != nil {
+		nw, nh := node.TermSize()
+		if nw > 0 {
+			w = nw
+		}
+		if nh > 0 {
+			h = nh
+		}
+	}
+	return resolveTermDims(c.currentUser, w, h)
+}
+
 func promptDoorSearch(c *cmdCtx) (string, error) {
 	if _, err := c.terminal.Write([]byte("\r\n")); err != nil {
 		return "", err
@@ -276,29 +304,7 @@ func runDoorMenu(c *cmdCtx, args string) (*user.User, string, error) {
 			savedCode = ""
 		}
 		selected = max(0, min(selected, len(entries)-1))
-		w, h := c.termWidth, c.termHeight
-		if c.s != nil {
-			if p, _, ok := c.s.Pty(); ok {
-				if p.Window.Width > 0 {
-					w = p.Window.Width
-				}
-				if p.Window.Height > 0 {
-					h = p.Window.Height
-				}
-			}
-		}
-		// SSH Pty() can retain the initial request. The registered node
-		// exposes the live dimensions maintained by the resize handler.
-		if node := e.nodeSession(c.nodeNumber); node != nil {
-			nw, nh := node.TermSize()
-			if nw > 0 {
-				w = nw
-			}
-			if nh > 0 {
-				h = nh
-			}
-		}
-		w, h = resolveTermDims(c.currentUser, w, h)
+		w, h := c.liveTermDims()
 		c.termWidth, c.termHeight = w, h
 		var art [3]string
 		for i, part := range []string{"TOP", "MID", "BOT"} {
