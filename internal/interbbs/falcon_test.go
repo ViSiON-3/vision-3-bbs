@@ -30,17 +30,18 @@ func TestFalconSameHeaderDifferentSendersNeverReachDOS(t *testing.T) {
 		}
 	}
 }
+
 func TestFalconSlotsSeparateSparseBoardsAcrossMinuteBoundary(t *testing.T) {
 	boards := map[int]string{1: "a", 3: "b", 4: "c", 6: "d", 9: "e", 20: "f", 99: "g", 200: "h", 255: "i"}
 	seen := map[int]bool{}
 	slots := map[int64]bool{}
 	for minute := 0; minute < 2; minute++ {
 		for n := range boards {
-			at := falconTime(time.Unix(int64(minute*60+35), 0), n, boards)
+			at := falconTime(time.Unix(int64(minute*60+1), 0), n, boards)
 			if at.IsZero() {
 				continue
 			}
-			if at.Unix() <= int64(minute*60+35) || seen[n] || slots[at.Unix()/4] {
+			if at.Unix() <= int64(minute*60+1) || seen[n] || slots[at.Unix()/4] {
 				t.Fatalf("duplicate export slot %d at %v", n, at)
 			}
 			seen[n] = true
@@ -49,5 +50,19 @@ func TestFalconSlotsSeparateSparseBoardsAcrossMinuteBoundary(t *testing.T) {
 	}
 	if len(seen) != len(boards) {
 		t.Fatal("missed export")
+	}
+}
+
+func TestFalconLateStartCannotTakeNextBoardsSlot(t *testing.T) {
+	boards := map[int]string{1: "a", 2: "b"}
+	start := time.Unix(120, 0)
+	late := start.Add(4 * time.Second)
+	if at := falconTime(late, 1, boards); !at.IsZero() {
+		t.Errorf("missed slot rescheduled at %v", at)
+	}
+	for _, now := range []time.Time{start, late} {
+		if at := falconTime(now, 2, boards); !at.Equal(start.Add(6 * time.Second)) {
+			t.Errorf("second board shifted to %v", at)
+		}
 	}
 }

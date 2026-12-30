@@ -49,9 +49,13 @@ func falconTime(now time.Time, n int, boards map[int]string) time.Time {
 	if now.Unix()/60%int64((len(boards)+7)/8) != int64(rank/8) {
 		return time.Time{}
 	}
-	// Measure from invocation so a late scheduler tick or a simultaneous
-	// manual cycle cannot collapse all overdue slots into one export.
-	return now.Add(time.Duration(4*(rank%8)+2) * time.Second)
+	// A scheduler waiting for capacity may miss its slot. Shifting the
+	// deadline by that delay could put two senders in the same second.
+	at := now.Truncate(time.Minute).Add(time.Duration(4*(rank%8)+2) * time.Second)
+	if now.After(at) {
+		return time.Time{}
+	}
+	return at
 }
 
 // Archive before DOS consumes IN. Identical retries can proceed, but FE
