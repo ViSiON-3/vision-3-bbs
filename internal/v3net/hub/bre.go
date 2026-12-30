@@ -20,8 +20,9 @@ const breSchema = `CREATE TABLE IF NOT EXISTS bre_queue (
  UNIQUE(network,league,season,src,dst,id));
  CREATE INDEX IF NOT EXISTS bre_pending ON bre_queue(network,league,season,dst,seq) WHERE data IS NOT NULL;`
 
-func (h *Hub) handleBRE(w http.ResponseWriter, r *http.Request, network string, lord bool) {
-	ox := strings.HasSuffix(r.URL.Path, "/ironox")
+func (h *Hub) handleBRE(w http.ResponseWriter, r *http.Request, network, path string) {
+	lord := strings.HasSuffix(path, "/interlord")
+	ox := strings.HasSuffix(path, "/ironox")
 	file := "bre.json"
 	if ox {
 		file = "ironox.json"

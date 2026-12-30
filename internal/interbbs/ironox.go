@@ -97,7 +97,10 @@ func ironOx(ctx context.Context, action string) error {
 	if action == "sync" {
 		return exchangeBoard(ctx, c)
 	}
-	transfer := exchangeBoard(ctx, c)
+	// PLANETARY can consume a staged packet before its receipt is durable.
+	if err := exchangeBoard(ctx, c); err != nil {
+		return err
+	}
 	day := time.Now().Format("2006-01-02")
 	last, err := os.ReadFile("ironox-day")
 	if err != nil && !os.IsNotExist(err) {
@@ -119,10 +122,10 @@ func ironOx(ctx context.Context, action string) error {
 	}
 	// A daily recon can be due even when DOS has no explicit outgoing files.
 	if !daily && len(in) == 0 && len(pending) == 0 {
-		return transfer
+		return nil
 	}
 	if err = oxMaintenance(ctx, c, "planetary", daily); err != nil {
-		return errors.Join(transfer, err)
+		return err
 	}
 	if daily {
 		if err = os.WriteFile("ironox-day", []byte(day), 0600); err != nil {
@@ -132,7 +135,7 @@ func ironOx(ctx context.Context, action string) error {
 	if len(in) > 0 {
 		recordImport("ironox")
 	}
-	return errors.Join(transfer, exchangeBoard(ctx, c))
+	return exchangeBoard(ctx, c)
 }
 
 func oxMaintenance(ctx context.Context, c config, mode string, recon bool) error {

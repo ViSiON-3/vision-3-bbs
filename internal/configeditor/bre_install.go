@@ -365,8 +365,7 @@ func (m *Model) installBRE() (err error) {
 		if err != nil {
 			return err
 		}
-	}
-	if err = saveBRE(files); err != nil {
+	} else if err = saveBRE(files); err != nil {
 		return err
 	}
 	if w.engine != "rust" {
@@ -375,14 +374,37 @@ func (m *Model) installBRE() (err error) {
 			pathName = "dosemu.path"
 		}
 		path := breFile{filepath.Join(base, pathName), []byte(emulator)}
-		pending, err := breMissing([]breFile{path})
-		if err != nil {
+		if w.ox {
+			files = append(files, path)
+		} else if err = saveBRE([]breFile{path}); err != nil {
 			return err
 		}
-		if len(pending) > 0 {
-			if err = publishBRE(path); err != nil {
+	}
+	if w.ox {
+		var published []breFile
+		defer func() {
+			if err == nil {
+				return
+			}
+			for i := len(published) - 1; i >= 0; i-- {
+				f := published[i]
+				// Preserve files edited since publication.
+				missing, e := breMissing([]breFile{f})
+				if e == nil && len(missing) == 0 {
+					e = os.Remove(f.path)
+				}
+				err = errors.Join(err, e)
+			}
+		}()
+		pending, e := breMissing(files)
+		if e != nil {
+			return e
+		}
+		for _, f := range pending {
+			if err = publishBRE(f); err != nil {
 				return err
 			}
+			published = append(published, f)
 		}
 	}
 	var dest string

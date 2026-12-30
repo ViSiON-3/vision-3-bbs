@@ -55,6 +55,23 @@ echo "Exiting door with errorlevel 10" >> drive/OX/OX0.LOG
 		t.Fatal("uninitialized member ran maintenance")
 	}
 	write("drive/OX/NVDATA.DAT", "state")
+	if err := os.Rename("secure", "offline"); err != nil {
+		t.Fatal(err)
+	}
+	write("drive/OX/INBOUND/117X0102.001", "pending")
+	if dispatch("ox-cycle") == nil {
+		t.Fatal("missing secure inbound accepted")
+	}
+	if _, err := os.Stat("calls"); !os.IsNotExist(err) {
+		t.Fatal("ran maintenance after failed exchange")
+	}
+	if err := os.Rename("offline", "secure"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove("drive/OX/INBOUND/117X0102.001"); err != nil {
+		t.Fatal(err)
+	}
+
 	cycle()
 	cycle()
 	calls, e := os.ReadFile("calls")

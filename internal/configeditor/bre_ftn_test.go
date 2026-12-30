@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/config"
@@ -45,11 +46,27 @@ func TestBREJoinFTNWithoutV3NetKeepsCoordinatorAddressesAndNoPasswords(t *testin
 }
 
 func TestOxFTNWizardKeepsNativeEngineAndDoesNotCopyPasswords(t *testing.T) {
+	testOxFTNInstall(t, false)
+}
+
+func TestOxHostRegistrationFailureAllowsRetry(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell RESET fixture")
+	}
+	testOxFTNInstall(t, true)
+}
+
+func testOxFTNInstall(t *testing.T, host bool) {
 	m, dir := newDiskModel(t)
 	root := filepath.Dir(dir)
 	m.splashActive = false
 	m.configs.V3Net = config.V3NetConfig{}
 	m.configs.FTN = config.FTNConfig{SecureInboundPath: "secure", Networks: map[string]config.FTNNetworkConfig{"lab": {OwnAddress: "21:400/102", BinkdOutboundPath: "out", Links: []config.FTNLinkConfig{{Address: "21:400/101", SessionPassword: "private-value"}}}}}
+	if host {
+		n := m.configs.FTN.Networks["lab"]
+		n.OwnAddress, n.Links[0].Address = n.Links[0].Address, n.OwnAddress
+		m.configs.FTN.Networks["lab"] = n
+	}
 	for _, d := range []string{"secure", "out", "doors/ironox/data"} {
 		if err := os.MkdirAll(filepath.Join(root, d), 0700); err != nil {
 			t.Fatal(err)
@@ -77,7 +94,22 @@ func TestOxFTNWizardKeepsNativeEngineAndDoesNotCopyPasswords(t *testing.T) {
 	write("menus/v3/cfg/DOORSM.CFG", "[]")
 	write("menus/v3/mnu/DOORSM.MNU", `{"PROMPT1":"original"}`)
 	m = press(t, m, "7", "3", "r", "f", "enter", "1", "1", "7", "enter", "enter", "enter")
-	wantScreen(t, m, "Rust", "Board 2")
+	if host {
+		wantScreen(t, m, "Rust", "Board 1")
+		const reset = `#!/bin/sh
+set -e
+for f in LC.KEY MAP.DAT DRONE.DAT NEWS001.DAT NLDATA.DAT PSTAT.DAT VDATA.DAT OUTD8A.02 NVDATA.DAT
+do echo state > "$f"; done
+`
+		write("doors/ironox/ironox", reset+`echo ' ' >> "$(dirname "$0")/../../configs/doors.json"`)
+		if err := m.installBRE(); err == nil || !strings.Contains(err.Error(), "file changed:") {
+			t.Fatalf("expected concurrent edit failure, got %v", err)
+		}
+		write("configs/doors.json", "[]")
+		write("doors/ironox/ironox", reset)
+	} else {
+		wantScreen(t, m, "Rust", "Board 2")
+	}
 	if runtime.GOOS == "windows" {
 		return
 	}
