@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,6 +37,21 @@ func (s syncer) oxSync(ctx context.Context) error {
 	return s.send(ctx, out)
 }
 
+func oxFile(c config, name string) string {
+	if c.OxEngine == "dosemu2" {
+		name = strings.ToLower(name)
+	}
+	return filepath.Join(c.Game, name)
+}
+
+func oxLinux(ctx context.Context, c config, mode string) (*exec.Cmd, error) {
+	raw, e := os.ReadFile("dosemu.path")
+	if e != nil {
+		return nil, e
+	}
+	return StartOxDosemu(ctx, filepath.Dir(filepath.Dir(c.Game)), strings.TrimSpace(string(raw)), mode)
+}
+
 func ironOx(ctx context.Context, action string) error {
 	var c config
 	data, err := os.ReadFile("ironox.json")
@@ -45,26 +61,38 @@ func ironOx(ctx context.Context, action string) error {
 	if err = json.Unmarshal(data, &c); err != nil {
 		return err
 	}
-	gameDir, err := filepath.Abs("drive/OX")
+	dir := "drive/OX"
+	switch c.OxEngine {
+	case "rust":
+		dir = "colony"
+	case "", "dosemu2":
+	default:
+		return errors.New("unknown Iron Ox engine")
+	}
+	gameDir, err := filepath.Abs(dir)
 	if err != nil || !c.IronOx || c.InterLORD != nil || gameDir != c.Game || c.Boards[1] == "" {
-		return errors.New("check ironox.json and drive/OX")
+		return errors.New("check ironox.json and the selected engine directory")
 	}
 	for _, name := range []string{"ONLINE.L0", "ONLINE.L1", "MAINT.L0"} {
-		if _, err = os.Lstat(filepath.Join(c.Game, name)); !os.IsNotExist(err) {
+		if _, err = os.Lstat(oxFile(c, name)); !os.IsNotExist(err) {
 			return fmt.Errorf("inspect Iron Ox lock %s", name)
 		}
 	}
 	ready := func() bool {
-		info, e := os.Stat(filepath.Join(c.Game, "NVDATA.DAT"))
+		info, e := os.Stat(oxFile(c, "NVDATA.DAT"))
 		return e == nil && info.Size() > 0
 	}
 	if action == "play" {
 		if !ready() {
 			return errors.New("waiting for coordinator reset")
 		}
-		return oxPlay(ctx)
+		return oxPlay(ctx, c)
 	}
-	ctx, cancel := context.WithTimeout(ctx, 50*time.Second)
+	timeout := 50 * time.Second
+	if c.OxEngine == "dosemu2" {
+		timeout = 220 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	if action == "sync" {
 		return exchangeBoard(ctx, c)
@@ -77,7 +105,7 @@ func ironOx(ctx context.Context, action string) error {
 	}
 	daily := ready() && string(last) != day
 	if daily {
-		if err = oxMaintenance(ctx, "maint"); err != nil {
+		if err = oxMaintenance(ctx, c, "maint", false); err != nil {
 			return err
 		}
 	}
@@ -85,7 +113,7 @@ func ironOx(ctx context.Context, action string) error {
 	if err != nil {
 		return err
 	}
-	pending, err := filepath.Glob(filepath.Join(c.Game, "OUTD8A.*"))
+	pending, err := filepath.Glob(oxFile(c, "OUTD8A.*"))
 	if err != nil {
 		return err
 	}
@@ -93,7 +121,7 @@ func ironOx(ctx context.Context, action string) error {
 	if !daily && len(in) == 0 && len(pending) == 0 {
 		return transfer
 	}
-	if err = oxMaintenance(ctx, "planetary"); err != nil {
+	if err = oxMaintenance(ctx, c, "planetary", daily); err != nil {
 		return errors.Join(transfer, err)
 	}
 	if daily {
@@ -107,20 +135,37 @@ func ironOx(ctx context.Context, action string) error {
 	return errors.Join(transfer, exchangeBoard(ctx, c))
 }
 
-func oxMaintenance(ctx context.Context, mode string) error {
-	const log = "drive/OX/OX0.LOG"
+func oxMaintenance(ctx context.Context, c config, mode string, recon bool) error {
+	log := oxFile(c, "OX0.LOG")
 	var offset int64
 	if info, e := os.Stat(log); e == nil {
 		offset = info.Size()
 	} else if !os.IsNotExist(e) {
 		return e
 	}
-	p, err := oxDOS(ctx, "disabled", "ironox "+mode)
-	if err != nil {
-		return err
-	}
-	if err = p.Wait(); err != nil {
-		return err
+	if c.OxEngine == "rust" {
+		args := []string{"/" + strings.ToUpper(mode)}
+		if recon {
+			args = append([]string{"/RECON"}, args...)
+		}
+		cmd := nativeOx(ctx, c.Game, args...)
+		if err := cmd.Run(); err != nil {
+			return err
+		}
+	} else {
+		var p *exec.Cmd
+		var err error
+		if c.OxEngine == "dosemu2" {
+			p, err = oxLinux(ctx, c, mode)
+		} else {
+			p, err = oxDOS(ctx, "disabled", "ironox "+mode)
+		}
+		if err != nil {
+			return err
+		}
+		if err = p.Wait(); err != nil {
+			return err
+		}
 	}
 	raw, err := os.ReadFile(log)
 	if err != nil || int64(len(raw)) <= offset || !strings.Contains(string(raw[offset:]), "Exiting door with errorlevel 10") {
@@ -129,7 +174,7 @@ func oxMaintenance(ctx context.Context, mode string) error {
 	return nil
 }
 
-func oxPlay(ctx context.Context) error {
+func oxPlay(ctx context.Context, c config) error {
 	name := strings.TrimSpace(os.Getenv("BBS_USERHANDLE"))
 	if len(name) == 0 || len(name) > 30 || strings.IndexFunc(name, func(r rune) bool { return r < 32 || r > 126 }) >= 0 {
 		return errors.New("use a printable DOS handle for Iron Ox")
@@ -137,12 +182,28 @@ func oxPlay(ctx context.Context) error {
 	minutes := int(pitMinutes(os.Getenv("BBS_TIMELEFT")))
 	now := time.Now().Format("01/02/06")
 	lines := []string{"COM1:", "38400", "8", "1", "38400", "Y", "Y", "Y", "Y", name, "Local", "", "", "", "30", "1", now, strconv.Itoa(minutes * 60), strconv.Itoa(minutes), "GR", "24", "N", "1", "1", "01/01/38", "1", "Z", "1", "0", "0", "0", "01/01/90", `C:\`, `C:\`, "Sysop", name, "00:00", "Y", "Y", "Y", "7", "0", now, "00:00", "00:00", "0", "0", "0", "0", "", "0", "0"}
-	if err := os.WriteFile("drive/DOOR.SYS", []byte(strings.Join(lines, "\r\n")+"\r\n"), 0600); err != nil {
+	drop := filepath.Join(filepath.Dir(c.Game), "DOOR.SYS")
+	f, err := os.OpenFile(drop, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
 		return err
 	}
-	defer func() { _ = os.Remove("drive/DOOR.SYS") }()
+	defer func() { _ = os.Remove(drop) }()
+	_, err = f.WriteString(strings.Join(lines, "\r\n") + "\r\n")
+	if err = errors.Join(err, f.Close()); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(minutes)*time.Minute)
 	defer cancel()
+	if c.OxEngine == "rust" {
+		return nativeOxPlay(ctx, c.Game, drop)
+	}
+	if c.OxEngine == "dosemu2" {
+		p, e := oxLinux(ctx, c, "play")
+		if e != nil {
+			return e
+		}
+		return p.Wait()
+	}
 	return serialSession(ctx, `ox\ironox /n:0`, oxDOS, os.Getenv("BBS_CHARSET"))
 }
 
@@ -163,4 +224,39 @@ func oxDOS(ctx context.Context, serial, command string) (*exec.Cmd, error) {
 	p := exec.CommandContext(ctx, strings.TrimSpace(string(bin)), args...)
 	p.Env = append(os.Environ(), "SDL_VIDEODRIVER=dummy", "SDL_AUDIODRIVER=dummy")
 	return p, p.Start()
+}
+
+func nativeOx(ctx context.Context, dir string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, filepath.Join(filepath.Dir(dir), "ironox"), args...)
+	cmd.Dir = dir
+	for _, v := range cmd.Environ() {
+		if !strings.HasPrefix(v, "BBSDEV_DRP=") && !strings.HasPrefix(v, "DOORDROP_INI=") {
+			cmd.Env = append(cmd.Env, v)
+		}
+	}
+	return cmd
+}
+
+func nativeOxPlay(ctx context.Context, dir, drop string) error {
+	cmd := nativeOx(ctx, dir, "/SILENT", drop)
+	input, e := cmd.StdinPipe()
+	if e != nil {
+		return e
+	}
+	output, e := cmd.StdoutPipe()
+	if e != nil {
+		return e
+	}
+	if e = cmd.Start(); e != nil {
+		return e
+	}
+	in, out := pitStreams(os.Getenv("BBS_CHARSET"), os.Stdin, output)
+	go func() { _, _ = io.Copy(input, in); _ = input.Close() }()
+	_, copyErr := io.Copy(os.Stdout, out)
+	err := cmd.Wait()
+	// OpenDoors returns the original DOS success code for text drop files.
+	if cmd.ProcessState.ExitCode() == 10 {
+		err = nil
+	}
+	return errors.Join(copyErr, err)
 }

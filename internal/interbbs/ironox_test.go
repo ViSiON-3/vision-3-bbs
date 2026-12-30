@@ -69,3 +69,101 @@ echo "Exiting door with errorlevel 10" >> drive/OX/OX0.LOG
 		t.Fatal("ignored player lock")
 	}
 }
+
+func TestOxBinkdCollisionKeepsHexSequence(t *testing.T) {
+	c := config{BRELeague: protocol.BRELeague{League: 117, IronOx: true, Boards: map[int]string{1: "21:400/101", 2: "21:400/102"}}, FTN: &breftn.Config{Board: 2, Links: map[int]bool{1: true}}}
+	if !matchesInbound(c, "117x0102.00a.1") || matchesInbound(c, "117X0102.00G.1") {
+		t.Fatal("binkd postfix handling")
+	}
+}
+
+func TestOxNativeDropAndDailyRecon(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix fixture")
+	}
+	t.Chdir(t.TempDir())
+	root, e := os.Getwd()
+	if e != nil {
+		t.Fatal(e)
+	}
+	c := config{OxEngine: "rust", Game: filepath.Join(root, "colony")}
+	if e = os.Mkdir(c.Game, 0700); e != nil {
+		t.Fatal(e)
+	}
+	t.Setenv("BBSDEV_DRP", "inherited")
+	t.Setenv("DOORDROP_INI", "inherited")
+	t.Setenv("BBS_USERHANDLE", "Bob")
+	t.Setenv("BBS_TIMELEFT", "45")
+	script := `#!/bin/sh
+set -eu
+test -z "${BBSDEV_DRP+x}"
+test -z "${DOORDROP_INI+x}"
+case "$1" in
+ /SILENT)
+ test "$2" -ef "../DOOR.SYS"
+ tr -d '\r' < "$2" > session
+ exit 10;;
+ /RECON) test "$2" = /PLANETARY;;
+ /MAINT) test "$#" = 1;;
+ *) exit 3;;
+esac
+echo "Exiting door with errorlevel 10" >>OX0.LOG
+`
+	if e = os.WriteFile("ironox", []byte(script), 0700); e != nil {
+		t.Fatal(e)
+	}
+	if e = oxPlay(t.Context(), c); e != nil {
+		t.Fatal(e)
+	}
+	data, e := os.ReadFile("colony/session")
+	if e != nil {
+		t.Fatal(e)
+	}
+	lines := strings.Split(string(data), "\n")
+	if len(lines) != 53 || lines[9] != "Bob" || lines[18] != "45" {
+		t.Fatal(lines)
+	}
+	if _, e = os.Stat("DOOR.SYS"); !os.IsNotExist(e) {
+		t.Fatal("left caller details")
+	}
+	if e = oxMaintenance(t.Context(), c, "maint", false); e != nil {
+		t.Fatal(e)
+	}
+	if e = oxMaintenance(t.Context(), c, "planetary", true); e != nil {
+		t.Fatal(e)
+	}
+	if e = oxMaintenance(t.Context(), c, "planetary", false); e == nil {
+		t.Fatal("ignored failure")
+	}
+	if err := os.WriteFile("DOOR.SYS", []byte("owner"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := oxPlay(t.Context(), c); err == nil {
+		t.Fatal("overwrote an existing drop file")
+	}
+	if data, err := os.ReadFile("DOOR.SYS"); err != nil || string(data) != "owner" {
+		t.Fatal(err)
+	}
+	if err := os.Remove("DOOR.SYS"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("BBS_USERHANDLE", "bad\rname")
+	if e = oxPlay(t.Context(), c); e == nil {
+		t.Fatal("accepted injected line")
+	}
+}
+
+func TestOxDosemuFiltersBreakAndFindsLowercaseFiles(t *testing.T) {
+	var out strings.Builder
+	n, e := (oxTTY{&out}).Write([]byte("a\x03b\x1e"))
+	if e != nil || n != 4 || out.String() != "ab" {
+		t.Fatal(out.String(), n, e)
+	}
+	c := config{OxEngine: "dosemu2", Game: "test"}
+	if oxFile(c, "OUTD8A.*") != filepath.Join("test", "outd8a.*") {
+		t.Fatal("lost Linux export")
+	}
+	if _, e := StartOxDosemu(t.Context(), t.TempDir(), "relative", "play"); e == nil {
+		t.Fatal("accepted relative emulator")
+	}
+}

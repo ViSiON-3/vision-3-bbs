@@ -18,6 +18,7 @@ import (
 )
 
 type breSetup struct {
+	engine                              string
 	oxNodes                             []byte
 	report                              []string
 	ox                                  bool
@@ -53,7 +54,7 @@ func (m Model) enterBRE() (Model, tea.Cmd) {
 }
 
 func (m Model) beginBRE(host bool) (Model, tea.Cmd) {
-	w := &breSetup{ox: m.bre.ox, lord: m.bre.lord, root: m.bre.root, network: m.bre.network, step: "network"}
+	w := &breSetup{engine: m.bre.engine, ox: m.bre.ox, lord: m.bre.lord, root: m.bre.root, network: m.bre.network, step: "network"}
 	m.bre = w
 	v := m.configs.V3Net
 	if !v.Enabled || len(v.Leaves) == 0 {
@@ -268,7 +269,7 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			} else if w.config.FTN != nil {
 				w.field("roster", w.rosterPath)
 			} else {
-				m.bre = &breSetup{ox: w.ox, lord: w.lord, step: "network", root: w.root, network: w.network}
+				m.bre = &breSetup{engine: w.engine, ox: w.ox, lord: w.lord, step: "network", root: w.root, network: w.network}
 			}
 		case "members":
 			w.field("season", fmt.Sprint(w.config.Season))
@@ -276,7 +277,7 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			w.field("league", fmt.Sprint(w.config.League))
 		default:
 			idx := w.network
-			m.bre = &breSetup{ox: w.ox, lord: w.lord, step: "network", root: w.root, network: idx}
+			m.bre = &breSetup{engine: w.engine, ox: w.ox, lord: w.lord, step: "network", root: w.root, network: idx}
 		}
 		return m, nil
 	}
@@ -329,8 +330,10 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 				dir = "doors/lord"
 			}
 			w.field("diagnostics", dir)
-		case "o", "O", "l", "L", "b", "B":
-			m.bre = &breSetup{root: w.root, network: w.network, step: "network", ox: strings.EqualFold(key, "o"), lord: strings.EqualFold(key, "l")}
+		case "r", "R", "u", "U", "o", "O", "l", "L", "b", "B":
+			choice := strings.ToLower(key)
+			engine, ox := map[string]string{"r": "rust", "u": "dosemu2", "o": ""}[choice]
+			m.bre = &breSetup{root: w.root, network: w.network, step: "network", engine: engine, ox: ox, lord: choice == "l"}
 		case "f", "F":
 			m.beginBREFTN()
 		case "c", "C":

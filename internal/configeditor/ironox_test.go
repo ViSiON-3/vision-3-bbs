@@ -88,3 +88,88 @@ do echo state > "$f"; done
 		t.Fatal("published transient lock")
 	}
 }
+
+func TestNativeOxInstallsFreshAssetsAndOnlyHostResets(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix installer")
+	}
+	for _, board := range []int{1, 2} {
+		root := t.TempDir()
+		write := func(name, data string) {
+			t.Helper()
+			if err := os.WriteFile(filepath.Join(root, name), []byte(data), 0700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.Mkdir(filepath.Join(root, "data"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		write("data/IRONOX.CFG", "upstream defaults")
+		write("data/IRONOX.ANS", "art")
+		write("data/USERS.IDX", "private state")
+		write("ironox", `#!/bin/sh
+set -e
+test "$1" = /RESET
+test -s IRONOX.ANS
+test ! -e USERS.IDX
+grep -q "LeagueID 1" IRONOX.CFG
+for f in LC.KEY MAP.DAT DRONE.DAT NEWS001.DAT NLDATA.DAT PSTAT.DAT VDATA.DAT OUTD8A.02 NVDATA.DAT
+do echo state > "$f"; done
+`)
+		g := protocol.BRELeague{IronOx: true, Network: "pilot", League: 777, Season: 1, Boards: map[int]string{1: "aaaaaaaaaaaaaaaa", 2: "bbbbbbbbbbbbbbbb"}}
+		w := breSetup{ox: true, engine: "rust", root: root, node: g.Boards[board], config: protocol.BREConfig{BRELeague: g}}
+		w.field("directory", root)
+		if err := w.previewOx(); err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Contains(w.files[2].data, []byte(`"ox_engine": "rust"`)) {
+			t.Fatal("missing local engine")
+		}
+		game := filepath.Join(root, "colony")
+		files, err := w.stageOx(game, filepath.Join(root, "ironox"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = saveBRE(files); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = os.Stat(filepath.Join(game, "USERS.IDX")); !os.IsNotExist(err) {
+			t.Fatal("copied player data")
+		}
+		if _, err = os.Stat(filepath.Join(game, "LC.KEY")); (err == nil) != (board == 1) {
+			t.Fatal(board, err)
+		}
+	}
+}
+
+// TestOxLinuxReset accepts a private copy of the stock DOS release for
+// an opt-in installation check. Neither the release nor its data is embedded.
+func TestOxLinuxReset(t *testing.T) {
+	src := os.Getenv("V3_TEST_OX310")
+	if runtime.GOOS != "linux" || src == "" {
+		t.Skip("requires V3_TEST_OX310 and DOSEMU2")
+	}
+	root := t.TempDir()
+	game := filepath.Join(root, "drive", "OX")
+	if err := os.CopyFS(game, os.DirFS(src)); err != nil {
+		t.Fatal(err)
+	}
+	g := protocol.BRELeague{IronOx: true, Network: "pilot", League: 117, Season: 1, Boards: map[int]string{1: "aaaaaaaaaaaaaaaa", 2: "bbbbbbbbbbbbbbbb", 3: "cccccccccccccccc"}}
+	w := breSetup{ox: true, engine: "dosemu2", root: root, node: g.Boards[1], config: protocol.BREConfig{BRELeague: g}}
+	w.field("directory", root)
+	if err := w.previewOx(); err != nil {
+		t.Fatal(err)
+	}
+	files, err := w.stageOx(game, "/usr/libexec/dosemu2/dosemu2.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = saveBRE(files); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"lc.key", "outd8a.02", "outd8a.03", "nvdata.dat"} {
+		if f, e := os.Stat(filepath.Join(game, name)); e != nil || f.Size() == 0 {
+			t.Fatal(name, e)
+		}
+	}
+}

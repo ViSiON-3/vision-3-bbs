@@ -65,8 +65,8 @@ func (m Model) viewBRE() string {
 		}
 		help = "Enter Return"
 	case "network":
-		line("B BRE    L Inter-LORD    O Iron Ox    F FTN/binkd    P The Pit")
-		line("Or choose a V3Net subscription")
+		line("B BRE    L Inter-LORD    F FTN/binkd    P The Pit")
+		line("Iron Ox    R Native Rust    U DOSEMU2    O DOSBox-X")
 		v := m.configs.V3Net
 		if !v.Enabled || len(v.Leaves) == 0 {
 			line("For V3Net, enable a subscription first in section 6.")
@@ -131,7 +131,11 @@ func (m Model) viewBRE() string {
 		if w.ox {
 			line("Iron Ox home directory under the BBS root")
 			input()
-			line("Unpack fresh Iron Ox 3.10 into drive/OX. Requires DOSBox-X.")
+			if w.engine == "rust" {
+				line("Place the ironox binary and upstream data/ here.")
+			} else {
+				line("Unpack fresh Iron Ox 3.10 into drive/OX.")
+			}
 			break
 		}
 		if w.lord {
@@ -247,7 +251,7 @@ func (m Model) viewBRE() string {
 	line(help)
 	title := "BRE League Setup"
 	if w.ox {
-		title = "Iron Ox League Setup"
+		title = "Iron Ox League Setup - " + map[string]string{"": "DOSBox-X", "rust": "Rust", "dosemu2": "DOSEMU2"}[w.engine]
 	}
 	if w.lord {
 		title = "Inter-LORD League Setup"

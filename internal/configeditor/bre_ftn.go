@@ -15,7 +15,7 @@ import (
 )
 
 func (m *Model) beginBREFTN() {
-	w := &breSetup{ox: m.bre.ox, lord: m.bre.lord, step: "network", root: m.bre.root, network: m.bre.network}
+	w := &breSetup{engine: m.bre.engine, ox: m.bre.ox, lord: m.bre.lord, step: "network", root: m.bre.root, network: m.bre.network}
 	m.bre = w
 	if m.dirty {
 		w.problem = "Save FTN settings first."

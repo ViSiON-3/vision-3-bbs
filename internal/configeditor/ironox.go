@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/breftn"
+	"github.com/ViSiON-3/vision-3-bbs/internal/interbbs"
 	"github.com/ViSiON-3/vision-3-bbs/internal/jam"
 )
 
@@ -77,6 +78,10 @@ func (w *breSetup) previewOx() error {
 	base := brePath(w.root, dir)
 	game := filepath.Join(base, "drive", "OX")
 	c := w.config
+	c.OxEngine = w.engine
+	if w.engine == "rust" {
+		game = filepath.Join(base, "colony")
+	}
 	c.Game = game
 	c.Spool = filepath.Join(base, "spool")
 	nodes := w.oxNodes
@@ -88,15 +93,21 @@ func (w *breSetup) previewOx() error {
 			nodes = fmt.Appendf(nodes, "%d\r\nColony %d\r\n1:999/%d\r\nNONE\r\nTown\r\nCA\r\nUSA\r\n\r\n", i, i, i)
 		}
 	}
-	raw, err := os.ReadFile(filepath.Join(game, "IRONOX.SAM"))
-	if err != nil {
-		return err
+	var raw []byte
+	if w.engine == "rust" {
+		raw = fmt.Appendf(nil, "MaxNodes 0\nTimeout 300\nLeagueID %d\nLeagueNum %d\nInbound INBOUND\nOutbound OUTBOUND\nFidoMail MAIL\n", w.board(), c.League)
+	} else {
+		var err error
+		raw, err = os.ReadFile(filepath.Join(game, "IRONOX.SAM"))
+		if err != nil {
+			return err
+		}
+		if !bytes.Contains(raw, []byte("MaxNodes       10")) {
+			return errors.New("expected Iron Ox 3.10 IRONOX.SAM")
+		}
+		raw = bytes.Replace(raw, []byte("MaxNodes       10"), []byte("MaxNodes 0"), 1)
+		raw = fmt.Appendf(raw, "\r\nLeagueNum %d\r\nLeagueID %d\r\nOutbound C:\\OX\\OUTBOUND\r\nInbound C:\\OX\\INBOUND\r\nFidoMail C:\\OX\\MAIL\r\n", c.League, w.board())
 	}
-	if !bytes.Contains(raw, []byte("MaxNodes       10")) {
-		return errors.New("expected Iron Ox 3.10 IRONOX.SAM")
-	}
-	raw = bytes.Replace(raw, []byte("MaxNodes       10"), []byte("MaxNodes 0"), 1)
-	raw = fmt.Appendf(raw, "\r\nLeagueNum %d\r\nLeagueID %d\r\nOutbound C:\\OX\\OUTBOUND\r\nInbound C:\\OX\\INBOUND\r\nFidoMail C:\\OX\\MAIL\r\n", c.League, w.board())
 	local, err := breJSON(filepath.Join(base, "ironox.json"), c)
 	if err != nil {
 		return err
@@ -114,6 +125,11 @@ func (w *breSetup) previewOx() error {
 const oxKeys = "ba0d01b81c25cd21ba8101cd272efe0e3401751f2ec606340105601e0e1f8b363501ad85c0740a8936350189c1b405cd161f61cf373701731f7915731f6f1870190d1c791565127915300b0d1c71102039203920392039203920392039203920392039203920392039203920392039203920392039203920392039203920390000"
 
 func (w *breSetup) stageOx(game, bin string) ([]breFile, error) {
+	if w.engine == "rust" {
+		if e := os.MkdirAll(game, 0700); e != nil {
+			return nil, e
+		}
+	}
 	entries, err := os.ReadDir(game)
 	if err != nil {
 		return nil, err
@@ -124,9 +140,18 @@ func (w *breSetup) stageOx(game, bin string) ([]breFile, error) {
 			return nil, fmt.Errorf("fresh Iron Ox distribution required, found %s", name)
 		}
 	}
-	for _, file := range []string{"IRONOX.EXE", "TEXT.OVR"} {
-		if st, e := os.Stat(filepath.Join(game, file)); e != nil || !st.Mode().IsRegular() {
-			return nil, fmt.Errorf("missing %s", file)
+	files := w.files
+	if w.engine == "rust" {
+		assets, e := oxAssets(filepath.Dir(game), game)
+		if e != nil {
+			return nil, e
+		}
+		files = append(files, assets...)
+	} else {
+		for _, file := range []string{"IRONOX.EXE", "TEXT.OVR"} {
+			if st, e := os.Stat(filepath.Join(game, file)); e != nil || !st.Mode().IsRegular() {
+				return nil, fmt.Errorf("missing %s", file)
+			}
 		}
 	}
 	for _, dir := range []string{"INBOUND", "OUTBOUND", "MAIL"} {
@@ -139,7 +164,7 @@ func (w *breSetup) stageOx(game, bin string) ([]breFile, error) {
 		}
 	}
 	if w.board() != 1 {
-		return w.files, nil
+		return files, nil
 	}
 	stage, err := os.MkdirTemp("", "oxreset-")
 	if err != nil {
@@ -150,57 +175,130 @@ func (w *breSetup) stageOx(game, bin string) ([]breFile, error) {
 	if err = os.CopyFS(dest, os.DirFS(game)); err != nil {
 		return nil, err
 	}
-	for _, f := range w.files[:2] {
+	for _, f := range files {
+		if filepath.Dir(f.path) != game {
+			continue
+		}
 		if err = os.WriteFile(filepath.Join(dest, filepath.Base(f.path)), f.data, 0600); err != nil {
 			return nil, err
 		}
 	}
-	keys, err := hex.DecodeString(oxKeys)
-	if err != nil {
-		return nil, err
-	}
-	if err = os.WriteFile(filepath.Join(stage, "drive", "INIT.COM"), keys, 0600); err != nil {
-		return nil, err
-	}
-	if err = os.WriteFile(filepath.Join(stage, "guest"), []byte("[dosbox]\nstartbanner=false\n[cpu]\ncycles=fixed 55000\n[mixer]\nnosound=true\n[sdl]\noutput=surface\n"), 0600); err != nil {
-		return nil, err
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "-fastlaunch", "-conf", "guest", "-c", "mount c drive", "-c", "c:", "-c", "config -securemode", "-c", "cd ox", "-c", `c:\init`, "-c", "ironox reset", "-c", "exit")
-	cmd.Dir = stage
-	cmd.Env = append(os.Environ(), "SDL_VIDEODRIVER=dummy", "SDL_AUDIODRIVER=dummy")
-	if err = cmd.Start(); err != nil {
+	if w.engine == "rust" {
+		cmd := exec.CommandContext(ctx, bin, "/RESET")
+		cmd.Dir = dest
+		cmd.Stdin = strings.NewReader("Sysop\rYEY0\rQ   ")
+		if err = cmd.Run(); err != nil {
+			return nil, fmt.Errorf("native Iron Ox reset: %w", err)
+		}
+	} else if err = resetOxDOS(ctx, stage, dest, bin, w.engine); err != nil {
 		return nil, err
 	}
-	// RESET remains interactive after releasing its maintenance lock.
-	for {
-		time.Sleep(250 * time.Millisecond)
-		_, e := os.Stat(filepath.Join(dest, "MAINT.L0"))
-		info, ready := os.Stat(filepath.Join(dest, "NVDATA.DAT"))
-		if ready == nil && info.Size() > 0 && os.IsNotExist(e) {
-			break
-		}
-		if ctx.Err() != nil {
-			_ = cmd.Wait()
-			return nil, errors.New("timed out staging Iron Ox reset")
-		}
+	names := []string{"LC.KEY", "NVDATA.DAT", "DRONE.DAT", "MAP.DAT", "NEWS001.DAT", "NLDATA.DAT", "PSTAT.DAT", "VDATA.DAT"}
+	if w.engine != "rust" {
+		names = append(names, "USERS.IDX")
 	}
-	cancel()
-	_ = cmd.Wait()
-	names := []string{"LC.KEY", "NVDATA.DAT", "DRONE.DAT", "MAP.DAT", "NEWS001.DAT", "NLDATA.DAT", "PSTAT.DAT", "USERS.IDX", "VDATA.DAT"}
 	for id := range w.config.Boards {
 		if id != 1 {
 			names = append(names, fmt.Sprintf("OUTD8A.%02X", id))
 		}
 	}
-	files := w.files
+
 	for _, name := range names {
+		if w.engine == "dosemu2" {
+			name = strings.ToLower(name)
+		}
 		data, e := os.ReadFile(filepath.Join(dest, name))
 		if e != nil {
 			return nil, e
 		}
 		files = append(files, breFile{filepath.Join(game, name), data})
+	}
+	return files, nil
+}
+
+func resetOxDOS(ctx context.Context, stage, dest, bin, engine string) error {
+	encoded := oxKeys
+	// DOSEMU2 needs input over a longer interval during world generation.
+	// Rebuild with nasm -DDOSEMU -f bin testdata/oxreset.asm.
+	if engine == "dosemu2" {
+		encoded = "ba0d01b81c25cd21ba4102cd272efe0e3401751f2ec60634010a601e0e1f8b363501ad85c0740a8936350189c1b405cd161f61cf373701731f7915731f6f1870190d1c791565127915300b0d1c7110" + strings.Repeat("2039", 120) + "0000"
+	}
+	keys, err := hex.DecodeString(encoded)
+	if err != nil {
+		return err
+	}
+	if err = os.WriteFile(filepath.Join(stage, "drive", "INIT.COM"), keys, 0600); err != nil {
+		return err
+	}
+	if err = os.WriteFile(filepath.Join(stage, "guest"), []byte("[dosbox]\nstartbanner=false\n[cpu]\ncycles=fixed 55000\n[mixer]\nnosound=true\n[sdl]\noutput=surface\n"), 0600); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	lock, state := "MAINT.L0", "USERS.IDX"
+	var cmd *exec.Cmd
+	if engine == "dosemu2" {
+		lock, state = "maint.l0", "users.idx"
+		cmd, err = interbbs.StartOxDosemu(ctx, stage, bin, "reset")
+		if err != nil {
+			return err
+		}
+	} else {
+		cmd = exec.CommandContext(ctx, bin, "-fastlaunch", "-conf", "guest", "-c", "mount c drive", "-c", "c:", "-c", "config -securemode", "-c", "cd ox", "-c", `c:\init`, "-c", "ironox reset", "-c", "exit")
+		cmd.Dir = stage
+		cmd.Env = append(os.Environ(), "SDL_VIDEODRIVER=dummy", "SDL_AUDIODRIVER=dummy")
+		if err = cmd.Start(); err != nil {
+			return err
+		}
+	}
+	// RESET releases MAINT before it creates the caller index. Wait for
+	// both before stopping the interactive session in the staging tree.
+	for {
+		time.Sleep(250 * time.Millisecond)
+		_, e := os.Stat(filepath.Join(dest, lock))
+		info, ready := os.Stat(filepath.Join(dest, state))
+		if ready == nil && info.Size() > 0 && os.IsNotExist(e) {
+			break
+		}
+		if ctx.Err() != nil {
+			_ = cmd.Wait()
+			return errors.New("timed out staging Iron Ox reset")
+		}
+	}
+	cancel()
+	_ = cmd.Wait()
+	return nil
+}
+
+func oxAssets(base, game string) ([]breFile, error) {
+	dir := filepath.Join(base, "data")
+	entries, e := os.ReadDir(dir)
+	if e != nil {
+		return nil, e
+	}
+	var files []breFile
+	title := false
+	for _, entry := range entries {
+		n := entry.Name()
+		if !entry.Type().IsRegular() {
+			continue
+		}
+		switch filepath.Ext(n) {
+		case ".ASC", ".ANS", ".RIP", ".TXT", ".DOC", ".ICN", ".ZIP":
+		default:
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dir, n))
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, breFile{filepath.Join(game, n), data})
+		title = title || n == "IRONOX.ANS"
+	}
+	if !title {
+		return nil, errors.New("expected native Iron Ox data/IRONOX.ANS")
 	}
 	return files, nil
 }

@@ -256,7 +256,21 @@ func (m *Model) installBRE() (err error) {
 	if w.ox {
 		emulator, err = exec.LookPath("dosbox-x")
 	}
-	if w.lord || w.ox {
+	if w.engine == "rust" {
+		emulator, err = exec.LookPath(filepath.Join(base, "ironox"))
+	} else if w.engine == "dosemu2" {
+		if runtime.GOOS != "linux" {
+			return errors.New("select DOSEMU2 on Linux only")
+		}
+		emulator = m.configs.Server.DosemuPath
+		if emulator == "" {
+			emulator = "/usr/libexec/dosemu2/dosemu2.bin"
+		}
+		if !filepath.IsAbs(emulator) {
+			return errors.New("use an absolute DOSEMU2 binary path")
+		}
+		emulator, err = exec.LookPath(emulator)
+	} else if w.lord || w.ox {
 		if raw, e := os.ReadFile(filepath.Join(base, "dosbox.path")); e == nil {
 			bin := strings.TrimSpace(string(raw))
 			if !filepath.IsAbs(bin) {
@@ -302,6 +316,9 @@ func (m *Model) installBRE() (err error) {
 		// alone can collide across independent leagues on the same host.
 		door.SingleInstance = false
 		lockName = "ironox.lock"
+		if w.engine == "dosemu2" {
+			event.TimeoutSeconds = 230
+		}
 		door.Code, door.Name = fmt.Sprintf("OX%d", w.board()), "Iron Ox"
 		event.ID, event.Name = "ironox_exchange", "Iron Ox exchange and daily maintenance"
 		door.Commands = []string{exe, "ironox", "play"}
@@ -352,14 +369,20 @@ func (m *Model) installBRE() (err error) {
 	if err = saveBRE(files); err != nil {
 		return err
 	}
-	path := breFile{filepath.Join(base, "dosbox.path"), []byte(emulator)}
-	pending, err := breMissing([]breFile{path})
-	if err != nil {
-		return err
-	}
-	if len(pending) > 0 {
-		if err = publishBRE(path); err != nil {
+	if w.engine != "rust" {
+		pathName := "dosbox.path"
+		if w.engine == "dosemu2" {
+			pathName = "dosemu.path"
+		}
+		path := breFile{filepath.Join(base, pathName), []byte(emulator)}
+		pending, err := breMissing([]breFile{path})
+		if err != nil {
 			return err
+		}
+		if len(pending) > 0 {
+			if err = publishBRE(path); err != nil {
+				return err
+			}
 		}
 	}
 	var dest string

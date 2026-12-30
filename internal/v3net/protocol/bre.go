@@ -24,7 +24,8 @@ type BRELeague struct {
 
 var breNetwork = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
 var breNode = regexp.MustCompile(`^[0-9a-f]{16}$`)
-var breFile = regexp.MustCompile(`^[0-9]{3}[BX][0-9A-F]{4}\.[0-9]{3}$`)
+var decimalSequence = regexp.MustCompile(`^[0-9]{3}$`)
+var breFile = regexp.MustCompile(`^[0-9]{3}[BX][0-9A-F]{4}\.[0-9A-F]{3}$`)
 
 // Board returns zero for an unknown subscriber or invalid roster.
 func (g BRELeague) Board(node string) int {
@@ -69,7 +70,7 @@ func (p BREPacket) Route(g BRELeague) (int, int, error) {
 
 // BREPacketRoute validates the DOS filename independently of transport size limits.
 func BREPacketRoute(name string, g BRELeague) (int, int, error) {
-	if !breFile.MatchString(name) || name[:4] != g.PacketPrefix() {
+	if !breFile.MatchString(name) || name[:4] != g.PacketPrefix() || !g.IronOx && !decimalSequence.MatchString(name[9:]) {
 		return 0, 0, fmt.Errorf("invalid BRE filename: %q", name)
 	}
 	src, _ := strconv.ParseUint(name[4:6], 16, 8)
@@ -103,7 +104,8 @@ type BREResponse struct {
 
 // BREConfig holds the local paths and transport settings for a BRE board.
 type BREConfig struct {
-	FTN *breftn.Config `json:"ftn,omitempty"`
+	OxEngine string         `json:"ox_engine,omitempty"`
+	FTN      *breftn.Config `json:"ftn,omitempty"`
 	BRELeague
 	Hub   string `json:"hub"`
 	Pin   string `json:"pin"`

@@ -132,7 +132,7 @@ func Status(base, gameName string) ([]string, error) {
 		}
 	}
 	if c.IronOx {
-		exports, e := filepath.Glob(filepath.Join(c.Game, "OUTD8A.*"))
+		exports, e := filepath.Glob(oxFile(c, "OUTD8A.*"))
 		if e != nil {
 			return nil, e
 		}

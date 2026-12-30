@@ -24,7 +24,16 @@ func TestOxRejectsMixedRoutesAndCorruptMembers(t *testing.T) {
 			t.Error(name)
 		}
 	}
+	for _, seq := range []string{"009", "00A", "0FF", "FA0"} {
+		p.Name = "117X0164." + seq
+		if _, _, err := p.Route(g); err != nil {
+			t.Fatal(seq, err)
+		}
+	}
 	g.IronOx = false
+	if _, _, err := BREPacketRoute("117B0164.00A", g); err == nil {
+		t.Fatal("BRE accepted hexadecimal sequence")
+	}
 	if _, _, e := p.Route(g); e == nil {
 		t.Fatal("cross-game delivery")
 	}
