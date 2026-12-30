@@ -43,7 +43,8 @@ There are no exchange events, V3Net subscriptions or binkd files.
    three nodes. Use COM1 at 38400. The wizard checks file presence.
    It does not run CONTROL or change the DOS settings.
 3. Choose **H** and enter the host's reachable listen address and TCP
-   port. The default `127.0.0.1:35790` works only on the same machine.
+   port. The wizard checks that it can bind the address before saving.
+   The default `127.0.0.1:35790` works only on the same machine.
    For remote boards use a private network address reachable from all
    three boards and restrict access to those boards.
 4. From the BBS root start the host in a separate terminal or under a

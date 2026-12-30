@@ -120,6 +120,10 @@ func breMissing(files []breFile) ([]breFile, error) {
 }
 
 func publishBRE(file breFile) error {
+	return publishBRESynced(file, atomicfile.SyncDir)
+}
+
+func publishBRESynced(file breFile, syncDir func(string) error) error {
 	f, err := os.CreateTemp(filepath.Dir(file.path), ".bre-*")
 	if err != nil {
 		return err
@@ -135,7 +139,10 @@ func publishBRE(file breFile) error {
 	if err = os.Link(f.Name(), file.path); err != nil {
 		return err
 	}
-	return atomicfile.SyncDir(filepath.Dir(file.path))
+	if err = syncDir(filepath.Dir(file.path)); err != nil {
+		return errors.Join(err, os.Remove(file.path))
+	}
+	return nil
 }
 
 func saveBRE(files []breFile) (err error) {

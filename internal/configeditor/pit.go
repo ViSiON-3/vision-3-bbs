@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -47,6 +49,16 @@ func (m Model) installPit() (err error) {
 	files, err := interbbs.PitFiles(address, invite)
 	if err != nil {
 		return err
+	}
+	if w.step == "pitHost" {
+		// The invitation endpoint doubles as the host listener.
+		listener, e := net.Listen("tcp", address)
+		if e != nil {
+			return fmt.Errorf("cannot listen on %s: %w", address, e)
+		}
+		if err = listener.Close(); err != nil {
+			return err
+		}
 	}
 	d := config.DoorConfig{Code: "PIT", Name: "The Pit", Type: "native", Commands: []string{exe, "pit", "play"}, WorkingDirectory: "doors/pit"}
 	for _, cat := range m.configs.Server.DoorCategories {

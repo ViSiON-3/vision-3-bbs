@@ -1,6 +1,8 @@
 package configeditor
 
 import (
+	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -38,7 +40,24 @@ func TestPitWizardRegistersHostAndJoinWithoutReplacingDoorsOrInvites(t *testing.
 	}
 	host, root := board(true)
 	t.Setenv("PATH", root)
-	host = press(t, host, "h", "enter")
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close() }()
+	host = press(t, host, "h")
+	host.bre.input.SetValue(listener.Addr().String())
+	host = press(t, host, "enter")
+	if host.bre.problem == "" || host.bre.step != "pitHost" {
+		t.Fatal("registered an occupied address")
+	}
+	if _, err = os.Stat(filepath.Join(root, "doors", "pit", "host.json")); !os.IsNotExist(err) {
+		t.Fatal("credentials published before bind check")
+	}
+	if err = listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	host = press(t, host, "enter")
 	wantScreen(t, host, "The Pit registered", "invite2.json")
 	for _, file := range []string{"invite2.json", "invite3.json"} {
 		m, dir := board(false)
@@ -58,5 +77,23 @@ func TestPitWizardRegistersHostAndJoinWithoutReplacingDoorsOrInvites(t *testing.
 		if m.installPit() == nil {
 			t.Fatal("duplicate installation allowed")
 		}
+	}
+}
+
+func TestPublishBRERollsBackOnlyNewLinkWhenDirectorySyncFails(t *testing.T) {
+	file := breFile{filepath.Join(t.TempDir(), "play.json"), []byte("original")}
+	failure := errors.New("directory sync failed")
+	if err := publishBRESynced(file, func(string) error { return failure }); !errors.Is(err, failure) {
+		t.Fatal(err)
+	}
+	if err := publishBRE(file); err != nil {
+		t.Fatal("cannot retry publication", err)
+	}
+	file.data = []byte("replacement")
+	if err := publishBRE(file); err == nil {
+		t.Fatal("overwrote existing file")
+	}
+	if b, err := os.ReadFile(file.path); err != nil || string(b) != "original" {
+		t.Fatal(string(b), err)
 	}
 }
