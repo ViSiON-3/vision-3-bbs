@@ -47,20 +47,21 @@ func TestMessageObjectFollowsTheCallersAccess(t *testing.T) {
 		},
 	}
 	h := newHarness(t, harnessOpts{providers: p})
-	for expr, want := range map[string]string{
-		`v3.message.areas().map(function(a){return a.tag}).join(",")`:               "GENERAL,NEWS,PRIVMAIL",
-		`String(v3.message.areas().length)`:                                         "3",
-		`String(v3.message.area("STAFF"))`:                                          "null",
-		`v3.message.area("NEWS").tag`:                                               "NEWS",
-		`[2, 3].map(function(a){return v3.message.count(a)}).join(",")`:             "1,0",
-		`[2, 3].map(function(a){return v3.message.newCount(a)}).join(",")`:          "1,0",
-		`v3.message.get(2, 1).subject + v3.message.get(3, 1)`:                       "Hinull",
-		`String(v3.message.totalCount())`:                                           "2",
-		`String(v3.message.post(1, {subject: "x", body: "y"}))`:                     "2",
-		`String(v3.message.postPrivate(4, {to: "Sysop", subject: "x", body: "y"}))`: "1",
+	// In order: the posts at the end change the counts before them.
+	for _, c := range []struct{ expr, want string }{
+		{`v3.message.areas().map(function(a){return a.tag}).join(",")`, "GENERAL,NEWS,PRIVMAIL"},
+		{`String(v3.message.areas().length)`, "3"},
+		{`String(v3.message.area("STAFF"))`, "null"},
+		{`v3.message.area("NEWS").tag`, "NEWS"},
+		{`[2, 3].map(function(a){return v3.message.count(a)}).join(",")`, "1,0"},
+		{`[2, 3].map(function(a){return v3.message.newCount(a)}).join(",")`, "1,0"},
+		{`v3.message.get(2, 1).subject + v3.message.get(3, 1)`, "Hinull"},
+		{`String(v3.message.totalCount())`, "2"},
+		{`String(v3.message.post(1, {subject: "x", body: "y"}))`, "2"},
+		{`String(v3.message.postPrivate(4, {to: "Sysop", subject: "x", body: "y"}))`, "1"},
 	} {
-		if got := h.eval(expr).String(); got != want {
-			t.Errorf("%s = %q, want %q", expr, got, want)
+		if got := h.eval(c.expr).String(); got != c.want {
+			t.Errorf("%s = %q, want %q", c.expr, got, c.want)
 		}
 	}
 	for expr, want := range map[string]string{
