@@ -36,9 +36,11 @@ Run `./config`, press **7** for Door Programs and **1** for Doors, then **I** to
 
 Press **Esc**, then **Q** and **Y** to save. The record the editor writes is shown under [Manual Configuration](#manual-configuration).
 
-## 3. Add it to a menu
+## 3. Find it on the Doors menu
 
-Run `./menuedit`, open `DOORSM`, press **F5**, and set **Keys** to `L`, **Command** to `DOOR:LORDJS`, **ACS** to `*`. Press **Esc** to save; the editor writes to the `menus.d/v3/` overlay. To show the key, copy the shipped art into the overlay and add the key there with an ANSI editor:
+Press **D** on the stock main menu and use **/** to find the door by name. The [generated menu](doors/generated-menu.md) lists visible doors automatically.
+
+If you use the hand-drawn `DOORSM` menu, run `./menuedit`, open `DOORSM`, press **F5**, and set **Keys** to `L`, **Command** to `DOOR:LORDJS`, **ACS** to `*`. Press **Esc** to save; the editor writes to the `menus.d/v3/` overlay. To show the key, copy the shipped art into the overlay and add the key there with an ANSI editor:
 
 ```bash
 mkdir -p menus.d/v3/ansi
@@ -47,7 +49,7 @@ cp menus/v3/ansi/DOORSM.ANS menus.d/v3/ansi/
 
 ## 4. Try it
 
-Connect, open the doors menu and press **L**. The first run creates the game's data files inside `doors/sbbs/xtrn/lord/`. Play a turn, quit, and check that a second call finds the same character.
+Connect, press **D** and select the door. The first run creates the game's data files inside `doors/sbbs/xtrn/lord/`. Play a turn, quit, and check that a second call finds the same character.
 
 ## Adding a different Synchronet game
 

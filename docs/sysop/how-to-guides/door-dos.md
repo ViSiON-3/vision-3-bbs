@@ -70,9 +70,11 @@ The **FOSSIL Driver** line is run first. `eliminate` tells X00 to unload any ear
 
 Press **Esc**, then **Q** and **Y** to save. The record the editor writes is shown under [Manual Configuration](#manual-configuration).
 
-## 5. Add it to a menu
+## 5. Find it on the Doors menu
 
-Run `./menuedit`, open `DOORSM`, press **F5**, and set **Keys** to `L`, **Command** to `DOOR:LORD`, **ACS** to `*`. Press **Esc** to save; the editor writes to the `menus.d/v3/` overlay. To show the key, copy the shipped art into the overlay and add the key there with an ANSI editor:
+Press **D** on the stock main menu and use **/** to find the door by name. The [generated menu](doors/generated-menu.md) lists visible doors automatically.
+
+If you use the hand-drawn `DOORSM` menu, run `./menuedit`, open `DOORSM`, press **F5**, and set **Keys** to `L`, **Command** to `DOOR:LORD`, **ACS** to `*`. Press **Esc** to save; the editor writes to the `menus.d/v3/` overlay. To show the key, copy the shipped art into the overlay and add the key there with an ANSI editor:
 
 ```bash
 mkdir -p menus.d/v3/ansi
@@ -81,7 +83,7 @@ cp menus/v3/ansi/DOORSM.ANS menus.d/v3/ansi/
 
 ## 6. Try it
 
-Connect over SSH, open the doors menu and press **L**. If you also set up the JavaScript port of LORD, give one of them a different key. You should see a brief pause, then LORD's title screen with no DOS boot text before it. Create a character, quit, and call again to be sure the character was saved.
+Connect over SSH, press **D** and select the door. If you install both versions of LORD, give them distinct names. You should see a brief pause, then LORD's title screen with no DOS boot text before it. Create a character, quit, and call again to be sure the character was saved.
 
 ## If it does not work
 

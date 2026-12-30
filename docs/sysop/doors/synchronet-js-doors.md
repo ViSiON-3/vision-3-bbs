@@ -58,7 +58,7 @@ Both library paths are needed: the games load utility libraries from `exec/load`
 
 ## Menu Integration
 
-Launch Synchronet JS doors the same way as any other door, with a `DOOR:CODE` command on a menu:
+The stock **D** menu lists visible Synchronet JS doors automatically. For a direct shortcut on the optional hand-drawn menu, use a `DOOR:CODE` command:
 
 ```
 DOOR:LORDJS

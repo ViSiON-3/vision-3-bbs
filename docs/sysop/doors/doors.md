@@ -179,7 +179,7 @@ Doors are launched via menu commands:
 - `OPENDOOR` — Prompt the user to enter a door code (supports `?` to list)
 - `DOORINFO` — Show configuration details for a specific door
 
-The stock doors menu (`DOORSM`) is hand-drawn ANSI art with one `DOOR:CODE` entry per key, and that still works. The generated menu is the alternative for a board with many doors: it draws itself from `doors.json`, so adding a door needs no art edit. See [Menus & ACS](menus/menu-system.md) for the menu editor and [Menu Commands Reference](reference/menu-commands.md) for the commands.
+The stock main menu opens the [generated door menu](doors/generated-menu.md) with **D**. It lists visible doors from `doors.json`. For hand-drawn art and individual `DOOR:CODE` keys, bind **D** to `GOTO:DOORSM`. See [Menus & ACS](menus/menu-system.md) for the menu editor and [Menu Commands Reference](reference/menu-commands.md) for the commands.
 
 ## Running Synchronet JavaScript Doors
 
