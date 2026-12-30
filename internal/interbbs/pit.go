@@ -35,6 +35,7 @@ type pitInvite struct {
 	Token       []byte
 }
 type pitHost struct {
+	Native            bool `json:",omitempty"`
 	Address           string
 	Certificate, Seed []byte
 	Tokens            [][]byte
@@ -60,6 +61,10 @@ func (p pitInvite) client() (*tls.Config, error) {
 
 // PitFiles prepares private host and board credentials or validates a join invitation.
 func PitFiles(address string, invite []byte) (map[string][]byte, error) {
+	return pitFiles(address, invite, false)
+}
+
+func pitFiles(address string, invite []byte, native bool) (map[string][]byte, error) {
 	files := map[string][]byte{}
 	if address == "" {
 		var p pitInvite
@@ -82,7 +87,7 @@ func PitFiles(address string, invite []byte) (map[string][]byte, error) {
 	if e != nil {
 		return nil, e
 	}
-	h := pitHost{Address: address, Certificate: der, Seed: key.Seed()}
+	h := pitHost{Native: native, Address: address, Certificate: der, Seed: key.Seed()}
 	for i := 1; i <= 3; i++ {
 		token := make([]byte, 32)
 		rand.Read(token)
@@ -171,12 +176,13 @@ func pitStreams(charset string, input, output io.Reader) (io.Reader, io.Reader) 
 }
 
 type pitHub struct {
-	mu    sync.Mutex
-	nodes [3]*pitSession
-	entry chan struct{}
+	native bool
+	mu     sync.Mutex
+	nodes  [3]*pitSession
+	entry  chan struct{}
 }
 
-// A session owns a node until DOS exits. Only the authenticated peer can
+// A session owns a node until the game exits. Only the authenticated peer can
 // change during a reconnect. The hub lock never covers network I/O.
 type pitSession struct {
 	name   string
@@ -192,10 +198,13 @@ func (h pitHost) serve(ctx context.Context) error {
 	if len(h.Seed) != 32 || len(h.Tokens) != 3 {
 		return errors.New("invalid host credentials")
 	}
-	if _, e := exec.LookPath("dosbox-x"); e != nil {
+	if h.Native {
+		if e := checkNativePit("."); e != nil {
+			return e
+		}
+	} else if _, e := exec.LookPath("dosbox-x"); e != nil {
 		return e
-	}
-	if _, e := os.Stat("drive/PIT4/PIT.EXE"); e != nil {
+	} else if _, e := os.Stat("drive/PIT4/PIT.EXE"); e != nil {
 		return e
 	}
 	release, e := reserve("pit.lock")
@@ -215,7 +224,7 @@ func (h pitHost) serve(ctx context.Context) error {
 func (h pitHost) accept(ctx context.Context, ln net.Listener) error {
 	ctx, cancel := context.WithCancel(ctx)
 	context.AfterFunc(ctx, func() { _ = ln.Close() })
-	hub := &pitHub{entry: make(chan struct{}, 1)}
+	hub := &pitHub{native: h.Native, entry: make(chan struct{}, 1)}
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	defer cancel()
@@ -275,7 +284,13 @@ func (h *pitHub) attach(ctx context.Context, c net.Conn, l pitLogin, wg *sync.Wa
 		go func() {
 			defer wg.Done()
 			defer cancel()
-			if e := s.launch(run, h.entry, free+1, int(l.Minutes)); e != nil {
+			var e error
+			if h.native {
+				e = s.launchNative(run, free+1, int(l.Minutes))
+			} else {
+				e = s.launch(run, h.entry, free+1, int(l.Minutes))
+			}
+			if e != nil {
 				slog.Warn("Pit session ended", "player", name, "error", e)
 				s.output([]byte("\r\nPit session ended.\r\n"))
 			}
@@ -303,7 +318,11 @@ func (h *pitHub) attach(ctx context.Context, c net.Conn, l pitLogin, wg *sync.Wa
 	}
 	s.peer = c
 	if s.serial == nil {
-		s.send([]byte("\r\nWaiting for The Pit. Players enter one at a time.\r\n"))
+		if h.native {
+			s.send([]byte("\r\nWaiting for The Pit.\r\n"))
+		} else {
+			s.send([]byte("\r\nWaiting for The Pit. Players enter one at a time.\r\n"))
+		}
 	}
 	s.send(s.replay)
 	s.mu.Unlock()

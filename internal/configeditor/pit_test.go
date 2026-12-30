@@ -1,6 +1,7 @@
 package configeditor
 
 import (
+	"encoding/json"
 	"errors"
 	"net"
 	"os"
@@ -95,5 +96,69 @@ func TestPublishBRERollsBackOnlyNewLinkWhenDirectorySyncFails(t *testing.T) {
 	}
 	if b, err := os.ReadFile(file.path); err != nil || string(b) != "original" {
 		t.Fatal(string(b), err)
+	}
+}
+
+func TestNativePitWizardRequiresThreeActiveDoorSysNodes(t *testing.T) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		t.Skip("native PIT host")
+	}
+	m, dir := newDiskModel(t)
+	m.splashActive = false
+	root := filepath.Dir(dir)
+	game := filepath.Join(root, "doors", "pit", "native")
+	if err := os.MkdirAll(filepath.Join(game, "CONFIG"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	write := func(path string, b []byte) {
+		t.Helper()
+		if err := os.WriteFile(path, b, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(root, "v3interbbs"), []byte("fixture"))
+	write(filepath.Join(game, "pit"), []byte("fixture"))
+	write(filepath.Join(dir, "doors.json"), []byte("[]"))
+	m.configs.doorSnapshot = []byte("[]")
+	m = press(t, m, "7", "3", "p", "n")
+	wantScreen(t, m, "CONTROL", "nodes 1-3")
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.bre.input.SetValue(ln.Addr().String())
+	if err = ln.Close(); err != nil {
+		t.Fatal(err)
+	}
+	nodes := make([]byte, 7025)
+	copy(nodes, "PITNOD\x90\x01\x00\x03")
+	cfg := make([]byte, 341)
+	copy(cfg, "PITCFG\x9f\x01")
+	test := func(want string) {
+		t.Helper()
+		write(filepath.Join(game, "PITNODE.LST"), nodes)
+		write(filepath.Join(game, "CONFIG", "DEFAULT.CFG"), cfg)
+		m = press(t, m, "enter")
+		wantScreen(t, m, want)
+	}
+	test("enable multiline")
+	nodes[8] = 1
+	for i := 1; i <= 3; i++ {
+		if i == 3 {
+			test("node 3")
+		}
+		copy(nodes[11+i*14:], "\x01DEFAULT.CFG")
+	}
+	cfg[0x56] = 9
+	test("DOOR.SYS in CONTROL")
+	cfg[0x56] = 0
+	copy(cfg[0x59:], "%N")
+	test("drop path to %P")
+	copy(cfg[0x59:], "%P")
+	test("The Pit registered")
+	raw, err := os.ReadFile(filepath.Join(root, "doors", "pit", "host.json"))
+	var host struct{ Native bool }
+	if err != nil || json.Unmarshal(raw, &host) != nil || !host.Native {
+		t.Fatal("missing native host selection", err)
 	}
 }

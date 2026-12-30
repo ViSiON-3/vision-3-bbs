@@ -45,11 +45,15 @@ func (m Model) viewBRE() string {
 		}
 		help = "Up/Down Scroll   Enter Refresh directory   Esc Back"
 	case "pit":
-		line("One shared DOS game, three concurrent callers over TLS.")
+		line("One shared game, three concurrent callers over TLS.")
+		line("N  Host native The PIT 4.21 in doors/pit/native (Linux/macOS)")
 		line("H  Host with DOSBox-X and configured doors/pit/drive/PIT4")
 		line("J  Join with a private invitation file from the host")
-	case "pitHost", "pitJoin":
-		if w.step == "pitHost" {
+	case "pitNative", "pitHost", "pitJoin":
+		if w.step == "pitNative" {
+			line("CONTROL: multiline, nodes 1-3 active, DOOR.SYS on each.")
+		}
+		if w.step != "pitJoin" {
 			line("Listen address reachable by all boards (IP:port)")
 		} else {
 			line("Path to private invitation JSON (absolute or BBS-relative)")

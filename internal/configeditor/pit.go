@@ -28,9 +28,10 @@ func (m Model) installPit() (err error) {
 	if _, err = exec.LookPath(exe); err != nil {
 		return err
 	}
-	var invite []byte
+	var files map[string][]byte
 	address := w.input.Value()
-	if w.step == "pitHost" {
+	switch w.step {
+	case "pitHost":
 		if _, err = exec.LookPath("dosbox-x"); err != nil {
 			return err
 		}
@@ -39,18 +40,22 @@ func (m Model) installPit() (err error) {
 				return err
 			}
 		}
-	} else {
-		invite, err = os.ReadFile(brePath(w.root, address))
-		if err != nil {
-			return err
+		files, err = interbbs.PitFiles(address, nil)
+	case "pitNative":
+		files, err = interbbs.NativePitFiles(base, address)
+	case "pitJoin":
+		invite, e := os.ReadFile(brePath(w.root, address))
+		if e != nil {
+			return e
 		}
-		address = ""
+		files, err = interbbs.PitFiles("", invite)
+	default:
+		return errors.New("unknown Pit setup option")
 	}
-	files, err := interbbs.PitFiles(address, invite)
 	if err != nil {
 		return err
 	}
-	if w.step == "pitHost" {
+	if w.step != "pitJoin" {
 		// The invitation endpoint doubles as the host listener.
 		listener, e := net.Listen("tcp", address)
 		if e != nil {

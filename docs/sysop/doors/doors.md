@@ -88,26 +88,51 @@ back up the game before investigating stale locks or pending deliveries.
 
 Press **P** under **7 Door Programs → 3 InterBBS League Setup**.
 One host runs the game for up to three simultaneous callers from three
-boards. Each caller gets a DOSBox-X process and private C drive. All three
-use the same D drive on the host. Chat and combat need a live connection.
+boards. The host can run RealDeuce's native The PIT 4.21 on Linux or
+macOS, or use DOSBox-X for the DOS game. Joining boards use the same
+client with either host. Chat and combat need a live connection.
 There are no exchange events, V3Net subscriptions or binkd files.
 
 #### Host a game
 
-1. Put `v3interbbs` in the BBS root on every board. On the host, put
-   `dosbox-x` on the service account's PATH. Use a local filesystem
-   supporting file locks. Back up the game before enabling multiline play.
-2. Install your copy of The Pit in `doors/pit/drive/PIT4` with
-   `PIT.EXE` and `PITNODE.LST`. In CONTROL enable multiline, three
-   active nodes, Network/Share and generic `DOOR.SYS` in `C:\` for all
-   three nodes. Use COM1 at 38400. The wizard checks file presence.
-   It does not run CONTROL or change the DOS settings.
-3. Choose **H** and enter the host's reachable listen address and TCP
+Put `v3interbbs` in the BBS root on every board. Use a local filesystem
+supporting file locks on the host. Back up the game and stop all callers
+before using CONTROL. Choose one of these host options.
+
+**N — Native The PIT 4.21** (Linux or macOS)
+
+1. Install [RealDeuce's 4.21 release](https://github.com/RealDeuce/ThePIT/releases/tag/v4.21)
+   in `doors/pit/native`. Extract the matching macOS archive or follow the
+   [upstream Linux build instructions](https://github.com/RealDeuce/ThePIT/tree/v4.21#freebsd-and-linux)
+   and set the CMake install prefix to this directory. The BBS account
+   needs permission to run `native/pit` and write game data.
+2. From that directory run `./control`. Enable multiline play and set
+   the node count to three. Activate nodes 1, 2 and 3 and assign
+   `DEFAULT.CFG` to each. Under **Door File Settings** choose
+   `DOOR.SYS` and use `%P` for the drop directory. The stock blank
+   directory also works. Save and exit CONTROL.
+3. Choose **P → N**. The wizard checks the executable, node table and
+   drop settings without editing them. Each caller gets a separate
+   native process with a private drop directory and an inherited socket.
+   The three processes share the installed game data.
+
+**H — DOSBox-X**
+
+Put `dosbox-x` on the service account's PATH. Install the DOS game in
+`doors/pit/drive/PIT4` with `PIT.EXE` and `PITNODE.LST`. In CONTROL enable
+multiline, three active nodes, Network/Share and generic `DOOR.SYS` in
+`C:\` for all three nodes. Use COM1 at 38400. Choose **P → H**. Each
+caller gets a private C drive and shares the same D drive. Existing host
+configurations continue to use DOSBox-X.
+
+**Start either host**
+
+1. Enter the host's reachable listen address and TCP
    port. The wizard checks that it can bind the address before saving.
    The default `127.0.0.1:35790` works only on the same machine.
    For remote boards use a private network address reachable from all
    three boards and restrict access to those boards.
-4. From the BBS root start the host in a separate terminal or under a
+2. From the BBS root start the host in a separate terminal or under a
    service manager. Keep it running while players are connected.
 
    ```sh
@@ -115,7 +140,7 @@ There are no exchange events, V3Net subscriptions or binkd files.
    ../../v3interbbs pit host
    ```
 
-5. Keep `host.json` and the local `play.json` private. Deliver
+3. Keep `host.json` and the local `play.json` private. Deliver
    `invite2.json` and `invite3.json` separately over a private channel,
    one file per trusted SysOp. Each file contains the host certificate
    and a secret that authorizes the board to identify its callers.
@@ -133,10 +158,11 @@ tests connectivity over TLS 1.3.
 Both options back up the door list to `doors/pit/doors.before.json` and
 register `PIT`. Restart each board. Open **Doors → Games → The Pit**
 in the generated picker. For custom menus, add a shortcut to `PIT`.
-Wait for the graphics prompt before typing. Startup is serialized until
-the multiline menu appears, with a two-minute limit per startup. At the
+Wait for the graphics prompt before typing. Native callers can start together.
+DOSBox-X starts one caller at a time until the multiline menu appears,
+with a two-minute limit per startup. At the
 main menu press **!** to chat or challenge another player. Characters use
-the board number and numeric BBS user ID, independent of the DOS node.
+the board number and numeric BBS user ID, independent of the game node.
 Callers can edit their displayed alias.
 
 #### Recover a connection
@@ -145,13 +171,13 @@ After a drop, sign in on the same board as the same user and reopen the
 door within 90 seconds. The host keeps the original process and replays
 up to 64 KiB of recent output. The game clock keeps running. An active
 connection cannot be taken over. An expired session or host restart loses
-the live process and can leave a battle file in `PIT4/BATTLE`. The adapter
+the live process and can leave a battle file in the game’s `BATTLE` directory. The adapter
 leaves game-owned files untouched. Check the game before resuming a
 disrupted match. Normal exits through **Q** from chat and **X** from the
 main menu let the game save.
 
 Stop the host with Ctrl+C after all callers leave. If a crash leaves
-`doors/pit/pit.lock`, confirm the host and its DOSBox-X processes have
+`doors/pit/pit.lock`, confirm the host and its game processes have
 stopped before removing that empty directory. Never run two hosts or
 synchronize live game directories between machines.
 
