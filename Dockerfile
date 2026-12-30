@@ -25,6 +25,7 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /vision3/ViSiON3   ./cmd/vision3
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /vision3/v3mail    ./cmd/v3mail
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /vision3/v3bre     ./cmd/v3bre
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /vision3/v3interbbs     ./cmd/v3interbbs
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /vision3/helper    ./cmd/helper
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /vision3/strings   ./cmd/strings
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /vision3/ue        ./cmd/ue
@@ -53,6 +54,7 @@ RUN chmod a+x /usr/local/bin/docker-entrypoint.sh
 COPY --from=builder /vision3/ViSiON3   .
 COPY --from=builder /vision3/v3mail    .
 COPY --from=builder /vision3/v3bre     .
+COPY --from=builder /vision3/v3interbbs     .
 COPY --from=builder /vision3/helper    .
 COPY --from=builder /vision3/strings   .
 COPY --from=builder /vision3/ue        .

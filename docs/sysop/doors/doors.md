@@ -4,7 +4,38 @@ Doors are external programs launched from the BBS: games, utilities, anything th
 
 This page explains every door setting and how doors behave while they run. **Setting up your first door?** Start with [Setting Up Doors](how-to-guides/doors.md), which walks through a DOS door, a native door, a Synchronet JS door and a VPL script step by step. The hand-edited `configs/doors.json` file, the dropfile formats, placeholders and environment variables are in the [Technical Reference](#technical-reference) at the bottom.
 
-For an FTN/binkd or V3Net Barren Realms Elite league, see [BRE League Setup](v3net/bre.md).
+## InterBBS leagues
+
+In `./config`, choose **7 Door Programs → 3 InterBBS League Setup**.
+Press **B** for [Barren Realms Elite](v3net/bre.md) or **L** for
+[LORD with Inter-LORD](v3net/interlord.md). Use a separate working
+directory for each game. Both can share a V3Net subscription or binkd
+domain. On V3Net, **C** creates a roster on the local hub and **J** joins
+it on each board. **F** uses the FTN network and coordinator files already
+on disk. FTN roles come from the game's roster.
+
+Choose **D** and enter the game's working directory to inspect its lock,
+daily marker, last inbound pass, last cycle result and pending files.
+The file list includes older spool directories. An inbound pass means
+the DOS command ran with files waiting. Verify individual game results
+inside the game. A transport receipt alone only confirms staging.
+
+### Running V3InterBBS manually
+
+Build with `go build -o v3interbbs ./cmd/v3interbbs`. Run the helper from
+the game's working directory, using its absolute executable path.
+
+| Action | BRE | Inter-LORD |
+| --- | --- | --- |
+| Read local status | `v3interbbs bre status` | `v3interbbs interlord status` |
+| Exchange only | `v3interbbs bre sync` | `v3interbbs interlord sync` |
+| Exchange and run due DOS work | `v3interbbs bre cycle` | `v3interbbs interlord cycle` |
+| Native BBS door | `v3interbbs bre play` | `v3interbbs interlord play` |
+
+An occupied lock defers a scheduled cycle. After a crash check that the
+launcher and DOSBox have both exited before investigating a stale lock.
+Existing `v3bre` commands, registration and data paths still work.
+Keep just one scheduled exchange per installation.
 
 Doors that live on another machine are set up differently: see [Door Servers](doors/door-servers.md) for connecting out to a shared door server over RLogin or Telnet.
 

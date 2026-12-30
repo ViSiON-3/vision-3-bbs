@@ -1,16 +1,15 @@
-package main
+package interbbs
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/keystore"
@@ -18,15 +17,9 @@ import (
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/protocol"
 )
 
-func lord(mode string) error {
-	if e := os.Mkdir("lord.lock", 0700); e != nil {
-		return e
-	}
-	defer func() { _ = os.Remove("lord.lock") }()
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer cancel()
+func lord(ctx context.Context, mode string) error {
 	game = "LORD"
-	if mode == "lord-play" {
+	if mode == "play" {
 		minutes, _ := strconv.Atoi(os.Getenv("BBS_TIMELEFT"))
 		return playLord(ctx, os.Getenv("BBS_USERHANDLE"), minutes)
 	}
@@ -37,7 +30,7 @@ func lord(mode string) error {
 	ctx, stop := context.WithTimeout(ctx, 3*time.Minute)
 	defer stop()
 	e = s.lordSync(ctx)
-	if mode == "lord-sync" {
+	if mode == "sync" {
 		return e
 	}
 	if e != nil {
@@ -180,26 +173,18 @@ func lordBoard() (syncer, error) {
 	if e != nil {
 		return s, e
 	}
-	raw, e = os.ReadFile("drive/LORD/IL/INTRLORD.CFG")
-	if e != nil {
-		return s, e
+	roster, board, err := readLeague(c.Game)
+	if err != nil {
+		return s, err
 	}
-	for _, line := range []string{"League " + c.InterLORD.Tag, "ThisBBSAddress " + c.InterLORD.Addresses[s.board], `InboundDir C:\FD\INBOUND\`, `NetMailDir C:\FD\NETMAIL\`} {
-		if !strings.Contains("\n"+strings.ReplaceAll(string(raw), "\r", "")+"\n", "\n"+line+"\n") {
-			return s, fmt.Errorf("INTRLORD.CFG requires %s", line)
-		}
-	}
-	raw, e = os.ReadFile("drive/LORD/IL/INTERBBS.CFG")
-	if e != nil {
-		return s, e
-	}
-	if e = validateLordRoster(raw, c.InterLORD); e != nil {
-		return s, e
+	if board != s.board || roster.Tag != c.InterLORD.Tag || roster.HubBoard != c.InterLORD.HubBoard || !maps.Equal(roster.Addresses, c.InterLORD.Addresses) {
+		return s, errors.New("Inter-LORD installation differs from league assignment")
 	}
 	return s, os.MkdirAll(s.dir, 0700)
 }
 
 func lordMaintenance(ctx context.Context, mode string) error {
+	incoming, _ := os.ReadDir("drive/FD/INBOUND")
 	const marker = "drive/LORD/IL/V3DONE"
 	if e := os.Remove(marker); e != nil && !os.IsNotExist(e) {
 		return e
@@ -219,6 +204,9 @@ func lordMaintenance(ctx context.Context, mode string) error {
 	if _, e = os.Stat(marker); e != nil {
 		return fmt.Errorf("Inter-LORD %s failed: %w", mode, e)
 	}
+	if len(incoming) > 0 && mode != "outbound" {
+		recordImport("lord")
+	}
 	return nil
 }
 
@@ -232,34 +220,109 @@ func validateLordNode(raw []byte) error {
 	return nil
 }
 
-// Preserve the coordinator's file order: the first link routes all traffic.
-func validateLordRoster(raw []byte, l *protocol.InterLORD) error {
-	seen := map[int]bool{}
+// InspectLORD validates an installed DOS door without running any executables
+// or modifying the coordinator's files. It returns the local board number.
+func InspectLORD(base string) (*protocol.InterLORD, int, error) {
+	drive := filepath.Join(base, "drive")
+	for _, file := range []string{"BNU.COM", "PKZIP.EXE", "PKUNZIP.EXE", "LORD/START.BAT", "LORD/LORD.OVR", "LORD/IL/MAINTAIN.EXE", "LORD/IL/INTRLORD.EXE", "LORD/IL/IGMINFO.DAT"} {
+		path := filepath.Join(drive, file)
+		info, err := os.Stat(path)
+		if err != nil {
+			return nil, 0, err
+		}
+		if !info.Mode().IsRegular() || info.Size() == 0 {
+			return nil, 0, fmt.Errorf("check %s", path)
+		}
+	}
+	for _, dir := range []string{"NETMAIL", "INBOUND"} {
+		path := filepath.Join(drive, "FD", dir)
+		if st, err := os.Stat(path); err != nil || !st.IsDir() {
+			return nil, 0, fmt.Errorf("missing directory %s", path)
+		}
+	}
+	raw, err := os.ReadFile(filepath.Join(drive, "LORD", "NODE1.DAT"))
+	if err != nil {
+		return nil, 0, err
+	}
+	if err = validateLordNode(raw); err != nil {
+		return nil, 0, err
+	}
+	return readLeague(drive)
+}
+
+func readLeague(drive string) (*protocol.InterLORD, int, error) {
+	dir := filepath.Join(drive, "LORD", "IL")
+	raw, err := os.ReadFile(filepath.Join(dir, "INTRLORD.CFG"))
+	if err != nil {
+		return nil, 0, err
+	}
+	fields := map[string]string{}
+	for _, line := range strings.Split(strings.ReplaceAll(string(raw), "\r", ""), "\n") {
+		key, value, _ := strings.Cut(line, " ")
+		switch key {
+		case "League", "ThisBBSAddress", "InboundDir", "NetMailDir":
+			if _, exists := fields[key]; exists {
+				return nil, 0, fmt.Errorf("duplicate %s", key)
+			}
+			fields[key] = value
+		}
+	}
+	if fields["InboundDir"] != `C:\FD\INBOUND\` || fields["NetMailDir"] != `C:\FD\NETMAIL\` {
+		return nil, 0, errors.New("check INTRLORD.CFG InboundDir and NetMailDir")
+	}
+	raw, err = os.ReadFile(filepath.Join(dir, "INTERBBS.CFG"))
+	if err != nil {
+		return nil, 0, err
+	}
+	l, err := parseRoster(raw, fields["League"])
+	if err != nil {
+		return nil, 0, err
+	}
+	for id, a := range l.Addresses {
+		if a == fields["ThisBBSAddress"] {
+			return l, id, nil
+		}
+	}
+	return nil, 0, errors.New("ThisBBSAddress missing from INTERBBS.CFG")
+}
+
+// The coordinator's first link routes all traffic.
+func parseRoster(raw []byte, tag string) (*protocol.InterLORD, error) {
+	l := &protocol.InterLORD{Tag: tag, Addresses: map[int]string{}}
 	var address string
 	for _, line := range strings.Split(string(raw), "\n") {
 		line, _, _ = strings.Cut(line, ";")
-		fields := strings.Fields(line)
-		if len(fields) < 2 {
+		f := strings.Fields(line)
+		if len(f) == 0 {
 			continue
 		}
-		switch strings.ToLower(fields[0]) {
+		switch strings.ToLower(f[0]) {
 		case "use_wagon_wheel":
-			if !strings.EqualFold(fields[1], "true") {
-				return errors.New("Inter-LORD requires wagon-wheel routing")
+			if len(f) < 2 || !strings.EqualFold(f[1], "true") {
+				return nil, errors.New("Inter-LORD requires wagon-wheel routing")
 			}
 		case "linkwith":
-			address = fields[1]
-		case "linknumber":
-			id, err := strconv.Atoi(fields[1])
-			if err != nil || address == "" || seen[id] || l.Addresses[id] != address || len(seen) == 0 && id != l.HubBoard {
-				return fmt.Errorf("check Inter-LORD roster at %s", line)
+			if len(f) < 2 || address != "" {
+				return nil, errors.New("invalid LinkWith pair")
 			}
-			seen[id] = true
+			address = f[1]
+		case "linknumber":
+			if len(f) < 2 {
+				return nil, errors.New("missing LinkNumber")
+			}
+			id, err := strconv.Atoi(f[1])
+			if err != nil || address == "" || l.Addresses[id] != "" {
+				return nil, fmt.Errorf("check Inter-LORD roster at %s", line)
+			}
+			if len(l.Addresses) == 0 {
+				l.HubBoard = id
+			}
+			l.Addresses[id] = address
 			address = ""
 		}
 	}
-	if len(seen) != len(l.Addresses) || address != "" {
-		return errors.New("INTERBBS.CFG roster mismatch")
+	if address != "" {
+		return nil, errors.New("missing LinkNumber")
 	}
-	return nil
+	return l, l.Validate()
 }

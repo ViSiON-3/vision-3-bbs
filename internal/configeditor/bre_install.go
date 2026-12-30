@@ -119,11 +119,15 @@ func breRegistration(root, configs string, d config.DoorConfig, event config.Eve
 	for _, file := range []string{"cfg/DOORSM.CFG", "mnu/DOORSM.MNU", "ansi/DOORSM.ANS", "bar/DOORSM.BAR"} {
 		path := filepath.Join(root, "menus.d", "v3", file)
 		if _, err := os.Lstat(path); !os.IsNotExist(err) {
-			return nil, fmt.Errorf("check menu override %s before installing BRE", path)
+			return nil, fmt.Errorf("check menu override %s before installing door", path)
 		}
 	}
+	key, title := "B", "Barren Realms Elite"
+	if strings.HasPrefix(d.Code, "LORD") {
+		key, title = "L", d.Name
+	}
 	c, err := changeBRE(filepath.Join(menu, "cfg", "DOORSM.CFG"), &keys, func() error {
-		return appendBRE(&keys, "KEYS", "B", map[string]any{"KEYS": "B", "CMD": "DOOR:" + d.Code, "ACS": "*", "HIDDEN": false, "NODE_ACTIVITY": d.Name})
+		return appendBRE(&keys, "KEYS", key, map[string]any{"KEYS": key, "CMD": "DOOR:" + d.Code, "ACS": "*", "HIDDEN": false, "NODE_ACTIVITY": d.Name})
 	})
 	if err != nil {
 		return nil, err
@@ -133,7 +137,7 @@ func breRegistration(root, configs string, d config.DoorConfig, event config.Eve
 		if e := json.Unmarshal(prompt["PROMPT1"], &s); e != nil {
 			return e
 		}
-		raw, e := json.Marshal("|15[B] |11Barren Realms Elite  " + s)
+		raw, e := json.Marshal("|15[" + key + "] |11" + title + "  " + s)
 		prompt["PROMPT1"] = raw
 		return e
 	})
@@ -214,7 +218,11 @@ func stageBRE(base, game, exe string) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, exe, "initialize")
+	args := []string{"initialize"}
+	if filepath.Base(exe) == "v3interbbs" {
+		args = []string{"bre", "initialize"}
+	}
+	cmd := exec.CommandContext(ctx, exe, args...)
 	cmd.Dir = stage
 	if data, e := cmd.CombinedOutput(); e != nil {
 		return stage, fmt.Errorf("BRE initialization failed: %s %w", strings.TrimSpace(string(data)), e)
@@ -230,16 +238,38 @@ func (m *Model) installBRE() (err error) {
 	if runtime.GOOS == "windows" {
 		return errors.New("automatic installation requires Unix")
 	}
-	base := filepath.Dir(w.files[2].path)
+	base := filepath.Dir(w.files[len(w.files)-1].path)
 	game := filepath.Dir(w.files[0].path)
-	exe := filepath.Join(w.root, "v3bre")
+	exe := filepath.Join(w.root, "v3interbbs")
+	shared := true
+	if _, e := os.Stat(exe); os.IsNotExist(e) && !w.lord {
+		exe = filepath.Join(w.root, "v3bre")
+		shared = false
+	}
+	if _, e := exec.LookPath(exe); e != nil {
+		return e
+	}
 	emulator, err := exec.LookPath("dosbox")
+	if w.lord {
+		if raw, e := os.ReadFile(filepath.Join(base, "dosbox.path")); e == nil {
+			bin := strings.TrimSpace(string(raw))
+			if !filepath.IsAbs(bin) {
+				return errors.New("dosbox.path requires an absolute path")
+			}
+			_, err = exec.LookPath(bin)
+			emulator = string(raw)
+		} else if !os.IsNotExist(e) {
+			return e
+		}
+	}
 	if err != nil {
 		return err
 	}
-	emulator, err = filepath.Abs(emulator)
-	if err != nil {
-		return err
+	if !filepath.IsAbs(emulator) {
+		emulator, err = filepath.Abs(emulator)
+		if err != nil {
+			return err
+		}
 	}
 	rel, err := filepath.Rel(w.root, base)
 	if err != nil || rel == "." || !filepath.IsLocal(rel) {
@@ -253,6 +283,18 @@ func (m *Model) installBRE() (err error) {
 		}
 	}
 	event := config.EventConfig{ID: "bre_exchange", Name: "BRE exchange and daily maintenance", Command: exe, Args: []string{"cycle"}, WorkingDirectory: base, Enabled: true, Schedule: "* * * * *", TimeoutSeconds: 55}
+	lockName := "cycle.lock"
+	if w.lord {
+		lockName = "lord.lock"
+		door.Code, door.Name = fmt.Sprintf("LORD%d", w.board()), "Legend of the Red Dragon"
+		event.ID, event.Name = "interlord_exchange", "Inter-LORD exchange and daily maintenance"
+		event.Schedule, event.TimeoutSeconds = "*/5 * * * *", 240
+		door.Commands = []string{exe, "interlord", "play"}
+		event.Args = []string{"interlord", "cycle"}
+	} else if shared {
+		door.Commands = []string{exe, "bre", "play"}
+		event.Args = []string{"bre", "cycle"}
+	}
 	edits, err := breRegistration(w.root, m.configPath, door, event)
 	if err != nil {
 		return err
@@ -265,21 +307,24 @@ func (m *Model) installBRE() (err error) {
 		return err
 	}
 	door.ConfigOrder = len(existing)
-	lock := filepath.Join(base, "cycle.lock")
+	lock := filepath.Join(base, lockName)
 	if err = os.Mkdir(lock, 0700); err != nil {
 		return err
 	}
 	defer func() { _ = os.Remove(lock) }()
-	names := []string{"BRREG.DAT", "COORD.KEY", "BACKUP", "BULLETIN", "DATA"}
-	for _, name := range names {
-		if _, e := os.Lstat(filepath.Join(game, name)); !os.IsNotExist(e) {
-			return fmt.Errorf("requires fresh BRE distribution: %s", name)
+	var names []string
+	if !w.lord {
+		names = []string{"BRREG.DAT", "COORD.KEY", "BACKUP", "BULLETIN", "DATA"}
+		for _, name := range names {
+			if _, e := os.Lstat(filepath.Join(game, name)); !os.IsNotExist(e) {
+				return fmt.Errorf("requires fresh BRE distribution: %s", name)
+			}
 		}
-	}
-	for _, dir := range []string{"IN", "NET", "OUTBOUND"} {
-		entries, e := os.ReadDir(filepath.Join(game, dir))
-		if len(entries) > 0 || e != nil && !os.IsNotExist(e) {
-			return fmt.Errorf("expected empty %s", dir)
+		for _, dir := range []string{"IN", "NET", "OUTBOUND"} {
+			entries, e := os.ReadDir(filepath.Join(game, dir))
+			if len(entries) > 0 || e != nil && !os.IsNotExist(e) {
+				return fmt.Errorf("expected empty %s", dir)
+			}
 		}
 	}
 	if err = saveBRE(w.files); err != nil {
@@ -295,14 +340,17 @@ func (m *Model) installBRE() (err error) {
 			return err
 		}
 	}
-	stage, err := stageBRE(base, game, exe)
-	if stage != "" {
-		defer func() { _ = os.RemoveAll(stage) }()
+	var dest string
+	if !w.lord {
+		stage, err := stageBRE(base, game, exe)
+		if stage != "" {
+			defer func() { _ = os.RemoveAll(stage) }()
+		}
+		if err != nil {
+			return err
+		}
+		dest = filepath.Join(stage, "drive", filepath.Base(game))
 	}
-	if err != nil {
-		return err
-	}
-	dest := filepath.Join(stage, "drive", filepath.Base(game))
 	backup, err := os.MkdirTemp(base, "before-install-")
 	if err != nil {
 		return err

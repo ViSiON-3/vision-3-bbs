@@ -697,7 +697,7 @@ func (m Model) selectTopMenuItem() (Model, tea.Cmd) {
 		m.catMenuItems = []categoryMenuItem{
 			{Label: "Doors", RecordType: "door"},
 			{Label: "Door Categories", RecordType: "doorcategory"},
-			{Label: "BRE League Setup", Mode: modeBRE},
+			{Label: "InterBBS League Setup", Mode: modeBRE},
 		}
 		m.catMenuCursor = 0
 		m.mode = modeCategoryMenu

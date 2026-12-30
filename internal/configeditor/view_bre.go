@@ -36,8 +36,16 @@ func (m Model) viewBRE() string {
 	input := func() { lines = append(lines, lipgloss.NewStyle().Width(70).Render(" "+w.input.View())) }
 	help := "Enter Next   Esc Back"
 	switch w.step {
+	case "diagnostics":
+		line("Check status in the game directory")
+		input()
+	case "report":
+		for _, row := range w.report[w.cursor:min(len(w.report), w.cursor+11)] {
+			line(row)
+		}
+		help = "Up/Down Scroll   Enter Refresh directory   Esc Back"
 	case "network":
-		line("F  Join an FTN league via binkd")
+		line("B  Barren Realms Elite     L  Inter-LORD     F  FTN/binkd")
 		line("Or choose a V3Net subscription")
 		v := m.configs.V3Net
 		if !v.Enabled || len(v.Leaves) == 0 {
@@ -50,9 +58,13 @@ func (m Model) viewBRE() string {
 			line("")
 			line("Create on the hub first. Each invited board then chooses Join.")
 		}
-		help = "F FTN   Up/Down V3Net   C Create   Enter Join   Esc Cancel"
+		help = "D Status  F FTN  Up/Down V3Net  C Create  Enter Join  Esc Cancel"
 	case "ftn":
-		line("Join an existing BRE league via binkd")
+		if w.lord {
+			line("Inter-LORD via binkd. DOS roster sets hub and member roles.")
+		} else {
+			line("Join an existing BRE league via binkd")
+		}
 		for i := max(0, w.cursor-6); i < min(len(w.domains), max(0, w.cursor-6)+7); i++ {
 			domain := w.domains[i]
 			choice(i == w.cursor, domain+"   "+m.configs.FTN.Networks[domain].OwnAddress)
@@ -73,7 +85,7 @@ func (m Model) viewBRE() string {
 		line("Create a private league on " + w.config.Network)
 		line("League number (1-999)")
 		input()
-	case "season":
+	case "season", "ftnSeason":
 		line(fmt.Sprintf("League %03d", w.config.League))
 		line("Season number (use a new number after each reset)")
 		input()
@@ -90,6 +102,16 @@ func (m Model) viewBRE() string {
 		}
 		help = "Up/Down Select   Space Include   Enter Review   Esc Back"
 	case "directory":
+		if w.lord {
+			line("Installed LORD directory (absolute or relative to BBS root)")
+			input()
+			line("Read NODE1.DAT, INTRLORD.CFG and the coordinator roster.")
+			line("The first INTERBBS.CFG link routes all traffic.")
+			if w.hubFile != "" {
+				line("Match selected subscriber numbers to DOS LinkNumber values.")
+			}
+			break
+		}
 		board := w.board()
 		line(w.summary())
 		line("BRE home directory (absolute or relative to BBS root)")
@@ -102,11 +124,14 @@ func (m Model) viewBRE() string {
 		}
 	case "review", "done":
 		line(w.summary())
+		if l := w.config.InterLORD; l != nil {
+			line(fmt.Sprintf("Inter-LORD %s   Local %s   Routing hub %d   Season %d", l.Tag, l.Addresses[w.board()], l.HubBoard, w.config.Season))
+		}
 		if f := w.config.FTN; f != nil {
 			line(fmt.Sprintf("%s  %d binkd links for %d other boards", w.roster.Name, len(f.Links), len(w.config.Boards)-1))
 			line("Secure inbound " + f.Inbound)
 			line("BSO " + f.Outbound)
-			if len(f.Links) < len(w.config.Boards)-1 {
+			if !w.lord && len(f.Links) < len(w.config.Boards)-1 {
 				line("Check HOST/ROUTE.CFG for boards without direct links.")
 			}
 		}
@@ -126,8 +151,12 @@ func (m Model) viewBRE() string {
 				}
 			}
 			if w.hubFile == "" {
-				line("A initializes fresh BRE 0.988 with DOSBox Staging.")
-				line("Registers BRE and minute exchange with daily PLANETARY.")
+				if w.lord {
+					line("A registers LORD and a five-minute cycle. No DOS reset.")
+				} else {
+					line("A initializes fresh BRE 0.988 with DOSBox Staging.")
+					line("Registers BRE and minute exchange with daily PLANETARY.")
+				}
 				line("Backs up changed files. Restart BBS afterward.")
 			}
 			help = "S Save   Esc Back"
@@ -139,6 +168,14 @@ func (m Model) viewBRE() string {
 			if w.hubFile != "" {
 				line("League ready. Run Join on each board, including this hub.")
 			} else {
+				if w.lord {
+					if w.installed {
+						line("LORD ready. Restart the BBS. Exchange runs every five minutes.")
+					} else {
+						line("Files saved. Register interlord play and interlord cycle.")
+					}
+					break
+				}
 				if w.installed {
 					line("BRE ready. Restart BBS and select Barren Realms Elite in Doors.")
 					line("Exchange every minute. Daily maintenance at first idle poll.")
@@ -159,6 +196,10 @@ func (m Model) viewBRE() string {
 		line("")
 	}
 	line(help)
-	box := lipgloss.NewStyle().Border(lipgloss.NormalBorder()).Render(menuHeaderStyle.Render(centerText("BRE League Setup", 70)) + "\n" + strings.Join(lines, "\n"))
+	title := "BRE League Setup"
+	if w.lord {
+		title = "Inter-LORD League Setup"
+	}
+	box := lipgloss.NewStyle().Border(lipgloss.NormalBorder()).Render(menuHeaderStyle.Render(centerText(title, 70)) + "\n" + strings.Join(lines, "\n"))
 	return m.globalHeaderLine() + "\n" + lipgloss.Place(m.width, m.height-1, lipgloss.Center, lipgloss.Center, box)
 }

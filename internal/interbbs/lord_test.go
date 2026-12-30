@@ -1,4 +1,4 @@
-package main
+package interbbs
 
 import (
 	"archive/zip"
@@ -219,11 +219,11 @@ func TestLordRosterRequiresFirstLinkToBeHub(t *testing.T) {
 	l := &protocol.InterLORD{Tag: "LAB", HubBoard: 2, Addresses: map[int]string{1: "21:400/101", 2: "21:400/102"}}
 	a := "LinkWith 21:400/101\r\nLinkNumber 1\r\n"
 	b := "LinkWith 21:400/102\r\nLinkNumber 2\r\n"
-	if err := validateLordRoster([]byte(b+a), l); err != nil {
+	if got, err := parseRoster([]byte(b+a), l.Tag); err != nil || got.HubBoard != 2 {
 		t.Fatal(err)
 	}
 	for _, bad := range []string{a + b, b, b + b, "Use_Wagon_Wheel FALSE\n" + b + a} {
-		if validateLordRoster([]byte(bad), l) == nil {
+		if got, err := parseRoster([]byte(bad), l.Tag); err == nil && got.HubBoard == 2 {
 			t.Fatal("accepted mismatched league", bad)
 		}
 	}
