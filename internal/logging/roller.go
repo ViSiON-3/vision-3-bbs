@@ -81,8 +81,7 @@ func (r *FileRoller) rollDaily(path string) error {
 	now := r.now()
 	pruneDated(dir, stem, ext, r.cfg.MaxFiles, now)
 
-	day, isCurrent, err := dayDue(path, now)
-	if err != nil || isCurrent {
+	if _, isCurrent, err := dayDue(path, now); err != nil || isCurrent {
 		return err
 	}
 	// The BBS and v3mail poll can both be here. The second one looks again
@@ -92,7 +91,8 @@ func (r *FileRoller) rollDaily(path string) error {
 		return fmt.Errorf("rolling %s: %w", path, err)
 	}
 	defer lock.Release()
-	if day, isCurrent, err = dayDue(path, now); err != nil || isCurrent {
+	day, isCurrent, err := dayDue(path, now)
+	if err != nil || isCurrent {
 		return err
 	}
 	if day != "" {
