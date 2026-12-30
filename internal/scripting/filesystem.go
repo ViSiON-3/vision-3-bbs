@@ -14,8 +14,9 @@ import (
 
 // registerFS creates the v3.fs object for sandboxed file operations.
 //
-// All paths are relative to scripts/data/. Every operation goes through an
-// os.Root opened on that directory, so path lookup refuses anything —
+// All paths are relative to the script's data root (see dataRoot): its own
+// data folder, or scripts/data/. Every operation goes through an os.Root
+// opened on that directory, so path lookup refuses anything —
 // including a path reached through a symbolic link, dangling or not — that
 // would leave the sandbox. Paths are also checked lexically first so obvious
 // traversal ("../x", absolute paths) fails with a clear message.
@@ -23,7 +24,7 @@ func registerFS(v3 *goja.Object, eng *Engine) {
 	vm := eng.vm
 	obj := vm.NewObject()
 
-	sandbox := sandboxRoot(eng.cfg)
+	sandbox := dataRoot(eng.cfg)
 
 	// throw converts a Go error into a JS exception.
 	throw := func(err error) {
@@ -187,11 +188,6 @@ func registerFS(v3 *goja.Object, eng *Engine) {
 	})
 
 	jsutil.Set(v3, "fs", obj)
-}
-
-// sandboxRoot returns the scripts/data/ directory for the current script config.
-func sandboxRoot(cfg ScriptConfig) string {
-	return resolveDataDir(cfg.WorkingDir)
 }
 
 // sandboxRelPath lexically validates a script-supplied path and returns it

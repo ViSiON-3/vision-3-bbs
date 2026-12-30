@@ -531,6 +531,7 @@ type ScriptConfig struct {
     Script     string        // Main JS file to execute
     WorkingDir string        // Working directory; scripts/data/ beside it is the sandbox and store root
     Args       []string      // Available as v3.args
+    DataFolder string        // Own root in scripts/door-data/, "" = scripts/data/ (door: data_folder)
     MaxRunTime time.Duration // 0 = 30 minutes, < 0 = no limit (door: max_run_minutes)
 }
 
@@ -553,7 +554,7 @@ func (eng *Engine) Run(scriptPath string) error
 func (eng *Engine) Close()
 ```
 
-`Run` returns `nil` for a script that ran to its end or called `exit()`, `ErrDisconnect` when the caller hung up, `ErrTimeout` when `MaxRunTime` passed, and the JavaScript error otherwise. `v3.data` stores are read and written under a per-path mutex and saved through `internal/atomicfile`; see [How the store is kept on disk](scripting/vpl-scripting.md#how-the-store-is-kept-on-disk) for the checks a save makes before replacing a file. `v3.fs` runs every operation through an `os.Root` opened on `scripts/data/`.
+`Run` returns `nil` for a script that ran to its end or called `exit()`, `ErrDisconnect` when the caller hung up, `ErrTimeout` when `MaxRunTime` passed, and the JavaScript error otherwise. `v3.data` stores are read and written under a per-path mutex and saved through `internal/atomicfile`; see [How the store is kept on disk](scripting/vpl-scripting.md#how-the-store-is-kept-on-disk) for the checks a save makes before replacing a file. `v3.fs` runs every operation through an `os.Root` opened on `scripts/data/`, or on `scripts/door-data/<DataFolder>/` when that is set.
 
 ### syncjs
 
@@ -1231,7 +1232,7 @@ Scripts are executed via the `v3_script` door type using the goja JavaScript eng
 
 ### v3.fs — Sandboxed File Operations
 
-All paths resolve relative to `scripts/data/`. Each call opens that directory as an `os.Root`, so traversal (`..`, absolute paths, and symbolic links that lead outside) is refused by the operating system at lookup time; `filepath.IsLocal` gives the obvious cases a clear `access denied` message first.
+All paths resolve relative to `scripts/data/`, or to the door's [data folder](scripting/vpl-scripting.md#data-folder). Each call opens that directory as an `os.Root`, so traversal (`..`, absolute paths, and symbolic links that lead outside) is refused by the operating system at lookup time; `filepath.IsLocal` gives the obvious cases a clear `access denied` message first.
 
 | Method                  | Parameters        | Returns   | Description                                     |
 | ----------------------- | ----------------- | --------- | ----------------------------------------------- |
@@ -1245,7 +1246,7 @@ All paths resolve relative to `scripts/data/`. Each call opens that directory as
 
 ### v3.data — Script-Local Persistent Storage
 
-Each script gets its own JSON file in `scripts/data/<script-name>.json`. Every method throws (`read script data` / `decode script data`) when the file exists but cannot be read or is not a JSON object; only a missing file reads as empty. `set` and `delete` save atomically and refuse to replace a symbolic link, a read-only file, or a file whose ownership or ACL a new copy could not keep (see [How the store is kept on disk](scripting/vpl-scripting.md#how-the-store-is-kept-on-disk)).
+Each script gets its own JSON file in `scripts/data/<script-name>.json`, or `<script-name>.json` in the door's [data folder](scripting/vpl-scripting.md#data-folder). Every method throws (`read script data` / `decode script data`) when the file exists but cannot be read or is not a JSON object; only a missing file reads as empty. `set` and `delete` save atomically and refuse to replace a symbolic link, a read-only file, or a file whose ownership or ACL a new copy could not keep (see [How the store is kept on disk](scripting/vpl-scripting.md#how-the-store-is-kept-on-disk)).
 
 | Method            | Parameters  | Returns          | Description                   |
 | ----------------- | ----------- | ---------------- | ----------------------------- |

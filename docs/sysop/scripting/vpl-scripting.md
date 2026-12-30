@@ -48,6 +48,9 @@ scripts/                       Root for all VPL scripts
 ├── data/                      Persistent data (v3.data storage)
 │   ├── hello.json             Auto-created per-script JSON stores
 │   └── voting.json
+├── door-data/                 Data of doors that have their own folder
+│   └── vote/
+│       └── voting.json
 └── examples/                  Shipped example scripts
     └── hello.js
 ```
@@ -56,6 +59,7 @@ scripts/                       Root for all VPL scripts
 |------|---------|
 | `scripts/` | Place your `.js` script files here. Organize freely with subdirectories. |
 | `scripts/data/` | Automatic storage for `v3.data` and the sandbox for `v3.fs`. Each script gets a JSON file named after the script (e.g., `voting.json` for `voting.js`). Do not edit these manually while the BBS is running. See [How the store is kept on disk](#how-the-store-is-kept-on-disk) for what happens to a damaged or read-only store. |
+| `scripts/door-data/` | One folder for each door with a **Data Folder**. See [Data Folder](#data-folder). |
 | `scripts/examples/` | Shipped example scripts for reference. |
 
 ## Adding a VPL Script
@@ -104,6 +108,7 @@ Or use the **Configuration Editor** (`./config`, section 7 — Door Programs →
 | `acs` | No | ACS string the caller must also pass. See [Access Control](doors/doors.md#access-control) |
 | `max_run_minutes` | No | Wall-clock limit on one run, in minutes. `0` (default) is 30 minutes; `-1` is no limit. See [Run Time Limit](#run-time-limit) |
 | `all_message_areas` | No | If `true`, the script reads and posts in every message area. Off, it has the caller's own access. See [Message Area Access](#message-area-access) |
+| `data_folder` | No | The door's own folder for what its script saves. Blank (default) is `scripts/data/`, which scripts share. See [Data Folder](#data-folder) |
 
 #### Message Area Access
 
@@ -118,6 +123,27 @@ in an announcements area callers can only read. Give such a door
 It then uses every area, whoever the caller is, so don't let it show callers
 messages from areas they can't read. Other callers' private mail stays hidden
 from it all the same.
+
+#### Data Folder
+
+Scripts normally save in `scripts/data/`, and share it. Any of them can read, change or delete the files there with `v3.fs`, and two scripts with the same file name use the same `v3.data` store, even if they are in different directories.
+
+Give a door `"data_folder": "vote"` (**Data Folder** in the Configuration Editor) and its script saves in `scripts/door-data/vote/` instead, both `v3.data` and `v3.fs`. The script itself doesn't change. Scripts in other folders, and scripts with none, can't open what is in there through the `v3` functions, and this script can't open anything in `scripts/data/`.
+
+- The name is up to 32 letters, digits, `-` and `_`, starting with a letter or digit. It is used in lower case. A door with a name that can't be used doesn't run, and the log says why.
+- Doors with the same data folder share it. Use this for doors that belong together, such as a game and its score list.
+- Leave it blank for a script that reads another script's files, or files you keep in `scripts/data/` for it.
+- Back up `scripts/door-data/` along with `scripts/data/`.
+
+**Moving a door that already has data:** the BBS doesn't move anything, as it can't tell which files in `scripts/data/` belong to which script. With nobody in the door:
+
+1. Create `scripts/door-data/<folder>/`.
+2. Copy the script's store into it: `scripts/data/voting.json` for `voting.js`. Copy any files the script reads or writes with `v3.fs` too, with their subdirectories.
+3. Set **Data Folder** and run the door to check it.
+
+If you skip step 2 the script starts with no data. Its old store is left as it was, and the log says `script data folder has no store yet` with both paths each time the script runs, until it saves something.
+
+Scripts in one BBS process are not walled off from each other's memory or from the machine as separate programs would be, so a data folder keeps scripts from mixing up their data. It isn't a reason to run a script you don't trust.
 
 #### Run Time Limit
 
@@ -249,7 +275,7 @@ Calls that move data between a script and the BBS have size limits, so a script 
 | `v3.nodes.send`, `v3.nodes.broadcast` | A page of up to 255 characters |
 | `v3.util.padLeft`, `padRight`, `center` | A width of up to 4096 |
 
-There is no limit on the total size of `scripts/data/`: it is shared with the sysop's own files, not private to one script.
+There is no limit on the total size of `scripts/data/` or of a door's [data folder](#data-folder).
 
 #### What these limits don't cover
 
@@ -621,7 +647,7 @@ caller.
 
 ### v3.data
 
-Per-script persistent key-value storage. Data is stored as JSON in `scripts/data/<script-name>.json`. Values must be JSON-serializable (strings, numbers, booleans, arrays, plain objects).
+Per-script persistent key-value storage. Data is stored as JSON in `scripts/data/<script-name>.json`, or in the door's [data folder](#data-folder) if it has one. Values must be JSON-serializable (strings, numbers, booleans, arrays, plain objects).
 
 | Function | Returns | Description |
 |----------|---------|-------------|
@@ -673,7 +699,7 @@ Every `v3.data` call reads the whole JSON file and, for `set()`, `update()` and 
 
 | Situation | What happens |
 |-----------|--------------|
-| No store file yet | Reads return `undefined` or an empty set; the first `set()` creates `scripts/data/` and the file |
+| No store file yet | Reads return `undefined` or an empty set; the first `set()` creates the directory and the file |
 | File is not valid JSON, or is JSON but not an object (`null`, a list, a number) | Every `v3.data` call throws `decode script data <path>`. The damaged file is left exactly as it is, so a `set()` cannot wipe what was there. Fix the JSON by hand with the BBS stopped, or move the file aside to start fresh |
 | File cannot be read (permissions, or a symbolic link that points nowhere) | Every call throws `read script data <path>`. A dangling link is reported, not treated as an empty store |
 | File is read-only for the BBS user | Reads work; `set()`, `update()` and `delete()` throw `open script data for writing <path>: permission denied` |
@@ -682,7 +708,7 @@ Every `v3.data` call reads the whole JSON file and, for `set()`, `update()` and 
 | Operating system other than Linux, macOS or Windows | New stores can be created, but updating an existing one throws `safe script data replacement is unsupported on this platform` |
 | A change would leave the file over 4 MB | `set()`, `update()` or `delete()` throws `the data store is ..., over the 4 MB limit` and the previous store is kept. A store already over 4 MB can still shrink. See [Limits](#limits) |
 
-Writes are atomic: the new contents go to a temporary file in `scripts/data/` and then replace the store in one step, so a crash or power cut mid-save leaves either the old file or the new one, never a half-written one. An existing store keeps its permission bits across saves. A new store is created with mode `0644` less the process umask, so a board run under a restrictive umask gets correspondingly tighter files.
+Writes are atomic: the new contents go to a temporary file in the same directory and then replace the store in one step, so a crash or power cut mid-save leaves either the old file or the new one, never a half-written one. An existing store keeps its permission bits across saves. A new store is created with mode `0644` less the process umask, so a board run under a restrictive umask gets correspondingly tighter files.
 
 > **Note:** All of these errors are ordinary JavaScript exceptions. A script that wraps its `v3.data` calls in `try/catch` can tell the caller what went wrong; one that does not simply ends with the door error message, and the reason is in the BBS log.
 
@@ -937,7 +963,7 @@ else if (!v3.file.mark(areaID, name)) v3.console.println("Can't tag that one.");
 
 ### v3.fs
 
-Sandboxed file operations. All paths are resolved relative to `scripts/data/`, which is created on the first write if it does not exist. Path traversal (`../`) and absolute paths are refused with `access denied: path "..." is outside sandbox`. The sandbox is enforced by the operating system at lookup time, not only by inspecting the text of the path, so a symbolic link inside `scripts/data/` that points outside it is refused as well, even a dangling one. Functions throw on error unless noted; `exists()` and `delete()` return `false` instead of throwing, and `list()` with no argument lists the sandbox directory itself.
+Sandboxed file operations. All paths are resolved relative to `scripts/data/`, or to the door's [data folder](#data-folder) if it has one. The directory is created on the first write if it does not exist. Path traversal (`../`) and absolute paths are refused with `access denied: path "..." is outside sandbox`. The sandbox is enforced by the operating system at lookup time, not only by inspecting the text of the path, so a symbolic link inside the directory that points outside it is refused as well, even a dangling one. Functions throw on error unless noted; `exists()` and `delete()` return `false` instead of throwing, and `list()` with no argument lists the sandbox directory itself.
 
 | Function | Returns | Description |
 |----------|---------|-------------|
@@ -974,7 +1000,7 @@ for (var i = 0; i < files.length; i++) {
 }
 ```
 
-> **Security:** Scripts cannot access files outside `scripts/data/`. Attempting to use `../`, an absolute path, or a symbolic link that leads out of the directory throws an error. Files are written with mode `0644` and directories with `0755`, less the process umask.
+> **Security:** `v3.fs` cannot access files outside `scripts/data/` or the door's data folder. Attempting to use `../`, an absolute path, or a symbolic link that leads out of the directory throws an error. Files are written with mode `0644` and directories with `0755`, less the process umask.
 
 ---
 

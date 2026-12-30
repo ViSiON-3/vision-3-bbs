@@ -81,7 +81,7 @@ COPY scripts/examples/ ./scripts/examples/
 # Create the mount points before declaring them so a named volume inherits
 # vision3 ownership. Bind mounts still arrive owned by the host uid, which the
 # entrypoint corrects at runtime.
-RUN mkdir -p /vision3/configs /vision3/data /vision3/menus.d /vision3/ziplab /vision3/temp /vision3/bin /vision3/scripts/data \
+RUN mkdir -p /vision3/configs /vision3/data /vision3/menus.d /vision3/ziplab /vision3/temp /vision3/bin /vision3/scripts/data /vision3/scripts/door-data \
     && chown -R vision3:vision3 /vision3
 
 VOLUME /vision3/configs

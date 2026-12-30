@@ -237,7 +237,7 @@ func artForSession(eng *Engine, data []byte) []byte {
 }
 
 // resolveAnsiPath finds an ANSI file by checking multiple locations:
-//  1. Script's working directory
+//  1. Script's working directory, except other doors' data folders in it
 //  2. the selected theme's ansi/ (menus/<theme>/ansi/)
 //  3. the selected theme's templates/
 //
@@ -256,7 +256,7 @@ func resolveAnsiPath(eng *Engine, filename string) string {
 	// Try working directory first.
 	path := filepath.Join(eng.cfg.WorkingDir, cleaned)
 	if _, err := os.Stat(path); err == nil {
-		if real := pathUnderBase(eng.cfg.WorkingDir, path); real != "" {
+		if real := pathUnderBase(eng.cfg.WorkingDir, path); real != "" && !inOtherDataFolder(eng.cfg, real) {
 			return real
 		}
 	}

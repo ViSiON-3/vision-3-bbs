@@ -12,6 +12,10 @@ type ScriptConfig struct {
 	Script     string   // Main JS file to execute
 	WorkingDir string   // Working directory (sandbox root)
 	Args       []string // Script arguments (available as v3.args)
+	// DataFolder is the script's own folder under scripts/door-data for
+	// v3.data and v3.fs, or "" for scripts/data, which scripts share. It must
+	// be a checked name (config.DoorConfig.ScriptDataFolder), not a path.
+	DataFolder string
 	// MaxRunTime is the wall-clock limit on one run of the script: zero
 	// means the default of 30 minutes, and a negative value means no limit.
 	// It is not a CPU budget; a script waiting on the caller uses it up too.

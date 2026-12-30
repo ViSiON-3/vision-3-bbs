@@ -25,13 +25,13 @@ func dataFileLock(path string) *sync.Mutex {
 	return actual.(*sync.Mutex)
 }
 
-// dataStore manages a per-script JSON key-value store in scripts/data/.
+// dataStore manages a per-script JSON key-value store in the script's data root.
 type dataStore struct {
 	path string
 }
 
 // registerData creates the v3.data object for script-local persistent storage.
-// Each script gets its own JSON file in scripts/data/<script-name>.json.
+// Each script gets its own JSON file, <script-name>.json, in its data root.
 func registerData(v3 *goja.Object, eng *Engine) {
 	vm := eng.vm
 	obj := vm.NewObject()
@@ -39,6 +39,7 @@ func registerData(v3 *goja.Object, eng *Engine) {
 	store := &dataStore{
 		path: dataFilePath(eng.cfg),
 	}
+	warnStoreLeftBehind(eng)
 
 	// get(key) — read a value from the store, returns value or undefined.
 	jsutil.Set(obj, "get", func(call goja.FunctionCall) goja.Value {
@@ -245,10 +246,11 @@ func encodeValue(data map[string]any, key string) ([]byte, error) {
 // dataFilePath computes the JSON storage path for a script.
 // Given script "voting.js" with working dir "scripts/", produces "scripts/data/voting.json".
 // Given working dir "scripts/examples/", produces "scripts/data/voting.json".
+// With data folder "vote", either produces "scripts/door-data/vote/voting.json".
 func dataFilePath(cfg ScriptConfig) string {
 	scriptName := filepath.Base(cfg.Script)
 	scriptName = strings.TrimSuffix(scriptName, filepath.Ext(scriptName))
-	return filepath.Join(resolveDataDir(cfg.WorkingDir), scriptName+".json")
+	return filepath.Join(dataRoot(cfg), scriptName+".json")
 }
 
 // resolveDataDir returns the scripts/data directory for the given working dir.
