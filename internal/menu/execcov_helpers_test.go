@@ -4,17 +4,20 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/config"
 	"github.com/ViSiON-3/vision-3-bbs/internal/types"
 	"github.com/ViSiON-3/vision-3-bbs/internal/user"
+	"github.com/gliderlabs/ssh"
 )
 
 // execcovSession is a testSession with a stderr stream, for the handlers that
@@ -85,6 +88,54 @@ func execcovStrings(env *menuEnv, edit func(s *config.StringsConfig)) {
 	env.e.SetStrings(s)
 }
 
+// execcovHeldSession is a testSession whose reads can be interrupted, as
+// those of the SSH and telnet sessions can. Without that, the menu's
+// InputHandler keeps reading after it hands the session to a script door and
+// can take the keys meant for the script.
+type execcovHeldSession struct {
+	*testSession
+	mu      sync.Mutex
+	intr    <-chan struct{}
+	intrSet chan struct{} // closed and replaced when intr changes
+}
+
+// SetReadInterrupt makes a Read return once ch is closed.
+func (s *execcovHeldSession) SetReadInterrupt(ch <-chan struct{}) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.intr = ch
+	close(s.intrSet)
+	s.intrSet = make(chan struct{})
+}
+
+// Read returns the next keystrokes. Once they run out it waits for an
+// interrupt or for hold to close. An interrupted Read takes no keystrokes.
+func (s *execcovHeldSession) Read(p []byte) (int, error) {
+	for {
+		s.mu.Lock()
+		intr, intrSet := s.intr, s.intrSet
+		s.mu.Unlock()
+		select {
+		case <-intr:
+			return 0, errors.New("read interrupted")
+		default:
+		}
+		s.inMu.Lock()
+		n, err := s.in.Read(p)
+		s.inMu.Unlock()
+		if n > 0 {
+			return n, nil
+		}
+		select {
+		case <-s.hold:
+			return 0, err
+		case <-intr:
+			return 0, errors.New("read interrupted")
+		case <-intrSet:
+		}
+	}
+}
+
 // execcovCall is one scripted session for MenuExecutor.Run.
 type execcovCall struct {
 	user    *user.User // nil for a caller who has not logged in
@@ -103,6 +154,7 @@ type execcovCall struct {
 func execcovRun(env *menuEnv, c execcovCall) runResult {
 	env.t.Helper()
 	ts := newTestSession(c.input)
+	var s ssh.Session = ts
 	if env.remoteIP != "" {
 		ts.addr = &net.TCPAddr{IP: net.ParseIP(env.remoteIP), Port: 2222}
 	}
@@ -114,9 +166,10 @@ func execcovRun(env *menuEnv, c execcovCall) runResult {
 	if c.hold {
 		ts.hold = make(chan struct{})
 		defer close(ts.hold)
+		s = &execcovHeldSession{testSession: ts, intrSet: make(chan struct{})}
 	}
-	SetSessionOutputMode(ts, env.outputMode)
-	env.t.Cleanup(func() { ClearSessionOutputMode(ts) })
+	SetSessionOutputMode(s, env.outputMode)
+	env.t.Cleanup(func() { ClearSessionOutputMode(s) })
 	if c.height == 0 {
 		c.height = 24
 	}
@@ -134,7 +187,7 @@ func execcovRun(env *menuEnv, c execcovCall) runResult {
 	}
 	done := make(chan ret, 1)
 	go func() {
-		action, u, err := env.e.Run(ts, newTestTerminal(ts), env.um, c.user, c.start, 1,
+		action, u, err := env.e.Run(s, newTestTerminal(ts), env.um, c.user, c.start, 1,
 			c.started, c.tracker, env.outputMode, "", 80, c.height)
 		done <- ret{action, u, err}
 	}()
