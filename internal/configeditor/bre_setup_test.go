@@ -68,7 +68,13 @@ func TestBREWizardSignedCreateJoinAndNoOverwrite(t *testing.T) {
 	}
 	a = press(t, a, "s")
 	wantScreen(t, a, "League ready")
+	// Simulate a failed Create before switching to Join.
+	b.bre.hubFile = "stale"
+	b.bre.nodes = []protocol.NodeInfo{{}}
 	b = load(b, "enter")
+	if b.bre.hubFile != "" || len(b.bre.nodes) != 0 {
+		t.Fatal("Join reused failed Create state")
+	}
 	wantScreen(t, b, "Board 2", "drive/2")
 	b = press(t, b, "enter")
 	wantScreen(t, b, "BRE.EXE")

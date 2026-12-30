@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -46,5 +49,33 @@ func TestBREBusyCycleDefersWithoutReleasingPlayerLock(t *testing.T) {
 	}
 	if _, err = os.Stat("cycle.lock"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestBREOfflineMaintenanceKeepsExportAndRejectsUnsafeImport(t *testing.T) {
+	t.Chdir(t.TempDir())
+	old := game
+	defer func() { game = old }()
+	game = "1"
+	if err := os.MkdirAll("drive/1/IN", 0700); err != nil {
+		t.Fatal(err)
+	}
+	var calls []string
+	process := func(_ context.Context, mode string) error { calls = append(calls, mode); return nil }
+	unsafe := errors.New("ambiguous receipt")
+	if err := maintainCycle(t.Context(), unsafe, process); err != unsafe || len(calls) != 0 {
+		t.Fatal("processed unsafe import")
+	}
+	outage := &url.Error{Op: "Post", Err: errors.New("connection refused")}
+	for range 2 {
+		if err := maintainCycle(t.Context(), outage, process); err != outage {
+			t.Fatalf("lost outage: %v", err)
+		}
+		if _, err := os.Stat("needs-export"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := strings.Join(calls, ","); got != "planetary,inbound,outbound" {
+		t.Fatal(got)
 	}
 }

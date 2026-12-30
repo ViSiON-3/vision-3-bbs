@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ViSiON-3/vision-3-bbs/internal/atomicfile"
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/keystore"
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/leaf"
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/protocol"
@@ -212,7 +213,8 @@ func (s syncer) deliver(r protocol.BREResponse) error {
 	}
 	done := filepath.Join(s.dir, "received-"+r.ID)
 	if _, err = os.Stat(done); err == nil {
-		return nil
+		// Retry a failed receipt-directory flush before acknowledging a duplicate.
+		return atomicfile.SyncDir(s.dir)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -243,7 +245,13 @@ func (s syncer) deliver(r protocol.BREResponse) error {
 		}
 		return err
 	}
+	if err = atomicfile.SyncDir(filepath.Dir(target)); err != nil {
+		return err
+	}
 	if err = os.Rename(stage, done); err != nil {
+		return err
+	}
+	if err = atomicfile.SyncDir(s.dir); err != nil {
 		return err
 	}
 	slog.Info("BRE staged for import", "file", p.Name, "bytes", len(p.Data), "id", r.ID)

@@ -48,6 +48,20 @@ func TestBRERegistrationPreservesCustomFieldsAndRejectsCollisions(t *testing.T) 
 			t.Fatal(err)
 		}
 	}
+	write("menus/v3/cfg/DOORSM.CFG", `[{"KEYS":"X b Y"}]`)
+	if _, err = register(); err == nil {
+		t.Fatal("accepted occupied B alias")
+	}
+	write("menus/v3/cfg/DOORSM.CFG", "[]")
+	for _, name := range []string{"menus.d/v3/cfg/DOORSM.CFG", "menus.d/v3/mnu/DOORSM.MNU"} {
+		write(name, "[]")
+		if _, err = register(); err == nil {
+			t.Fatalf("ignored %s", name)
+		}
+		if err = os.Remove(filepath.Join(root, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	write("doors.json", "[]")
 	if edits[0].replace(edits[0].before, edits[0].after) == nil {
 		t.Fatal("overwrote concurrent edit")

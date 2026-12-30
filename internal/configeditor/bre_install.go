@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/config"
+	"github.com/ViSiON-3/vision-3-bbs/internal/configmerge"
 )
 
 type breEdit struct {
@@ -48,8 +49,17 @@ func appendBRE(rows *[]json.RawMessage, key, value string, record any) error {
 			return err
 		}
 		for k, v := range obj {
-			if strings.EqualFold(k, key) && strings.EqualFold(fmt.Sprint(v), value) {
-				return fmt.Errorf("%s %s already used", key, value)
+			if !strings.EqualFold(k, key) {
+				continue
+			}
+			values := []string{fmt.Sprint(v)}
+			if key == "KEYS" {
+				values = strings.Fields(values[0])
+			}
+			for _, token := range values {
+				if strings.EqualFold(token, value) {
+					return fmt.Errorf("%s %s already used", key, value)
+				}
 			}
 		}
 	}
@@ -63,6 +73,12 @@ func appendBRE(rows *[]json.RawMessage, key, value string, record any) error {
 func breRegistration(root, configs string, d config.DoorConfig, event config.EventConfig) ([]breEdit, error) {
 	var doors, keys []json.RawMessage
 	var events, prompt map[string]json.RawMessage
+	for _, file := range []string{"cfg/DOORSM.CFG", "mnu/DOORSM.MNU"} {
+		path := filepath.Join(root, "menus.d", "v3", file)
+		if _, err := os.Lstat(path); !os.IsNotExist(err) {
+			return nil, fmt.Errorf("check menu override %s before installing BRE", path)
+		}
+	}
 	menu := filepath.Join(root, "menus", "v3")
 	a, err := changeBRE(filepath.Join(configs, "doors.json"), &doors, func() error { return appendBRE(&doors, "code", d.Code, d) })
 	if err != nil {
@@ -111,6 +127,11 @@ func (e breEdit) replace(old, next []byte) error {
 	if err = errors.Join(err, f.Close()); err != nil {
 		return err
 	}
+	lock, err := configmerge.Lock(e.path)
+	if err != nil {
+		return err
+	}
+	defer lock.Release()
 	current, err := os.ReadFile(e.path)
 	if err != nil || !bytes.Equal(old, current) {
 		return fmt.Errorf("file changed: %s", e.path)

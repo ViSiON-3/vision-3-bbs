@@ -44,7 +44,8 @@ func (m Model) enterBRE() (Model, tea.Cmd) {
 }
 
 func (m Model) beginBRE(host bool) (Model, tea.Cmd) {
-	w := m.bre
+	w := &breSetup{root: m.bre.root, network: m.bre.network, step: "network"}
+	m.bre = w
 	v := m.configs.V3Net
 	if !v.Enabled || len(v.Leaves) == 0 {
 		w.problem = "Set up a V3Net subscription first."

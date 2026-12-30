@@ -448,12 +448,22 @@ func saveDoors(configPath string, doors map[string]config.DoorConfig) error {
 		}
 		return doorSlice[i].Code < doorSlice[j].Code
 	})
+	lock, err := configmerge.Lock(filepath.Join(configPath, "doors.json"))
+	if err != nil {
+		return err
+	}
+	defer lock.Release()
 	return saveJSONSlice(configPath, "doors.json", doorSlice)
 }
 
 // saveEventsConfig writes events config back to disk.
 func saveEventsConfig(configPath string, cfg config.EventsConfig) error {
 	filePath := filepath.Join(configPath, "events.json")
+	lock, err := configmerge.Lock(filePath)
+	if err != nil {
+		return err
+	}
+	defer lock.Release()
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshaling events: %w", err)

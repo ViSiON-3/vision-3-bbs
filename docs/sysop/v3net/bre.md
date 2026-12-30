@@ -56,7 +56,7 @@ and keep the game closed during setup.
 
 Use a Unix host with DOSBox Staging (`dosbox` on the editor's PATH),
 the standard `menus/v3` Doors menu, and the matching `v3bre` binary in
-the BBS root. The development installer and build.sh build it. Use a
+the BBS root. The development installer and build.sh build it. Remove or reconcile any DOORSM menu overrides before installation. Use a
 fresh unpacked BRE 0.988 distribution including the GAME directory
 below the BBS root. Use a local filesystem supporting hard links.
 Save editor changes first and keep players out until setup completes.
@@ -81,7 +81,9 @@ The enabled `bre_exchange` event runs every minute. It defers while
 the game is busy. The first idle poll each local calendar day runs
 BRE PLANETARY and records `last-day`. Other polls run INBOUND and
 OUTBOUND after play or delivery. Each active cycle exchanges files
-before and after processing. A reply can take several polls. Check
+before and after processing. When the hub is unreachable, local maintenance
+can still run. The event reports the transport failure and retains the export
+request for retry. Unsafe staging errors stop the cycle. A reply can take several polls. Check
 event logs, the spool and in-game reports. Hub receipts confirm staging
 only. Do not schedule another maintenance job for the same game.
 

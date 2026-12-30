@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -88,8 +89,22 @@ func dispatch(mode string) error {
 	ctx, cancel = context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	slog.Info("cycle start")
-	if e = syncGame(ctx); e != nil {
-		return e
+	transportErr := syncGame(ctx)
+	return maintainCycle(ctx, transportErr, maintenance)
+}
+
+func maintainCycle(ctx context.Context, transportErr error, process func(context.Context, string) error) error {
+	// Only network outages permit offline processing. Local staging, trust
+	// and configuration errors still require intervention.
+	if transportErr != nil {
+		var request *url.Error
+		if ctx.Err() != nil || !errors.As(transportErr, &request) {
+			return transportErr
+		}
+		if _, err := os.Lstat(filepath.Join("drive", game, "INUSE.FLG")); !os.IsNotExist(err) {
+			return transportErr
+		}
+		slog.Warn("BRE hub unreachable, processing local game", "error", transportErr)
 	}
 	day := time.Now().Format("2006-01-02")
 	last, e := os.ReadFile("last-day")
@@ -105,27 +120,29 @@ func dispatch(mode string) error {
 		return pending
 	}
 	if string(last) == day && len(in) == 0 && os.IsNotExist(pending) {
-		slog.Info("idle poll complete")
-		return nil
+		return transportErr
 	}
 	// Retain the export request if an import succeeds but its reply fails.
 	if e = os.WriteFile("needs-export", nil, 0600); e != nil {
 		return e
 	}
 	if string(last) != day {
-		if e = maintenance(ctx, "planetary"); e != nil {
+		if e = process(ctx, "planetary"); e != nil {
 			return e
 		}
 		if e = os.WriteFile("last-day", []byte(day), 0600); e != nil {
 			return e
 		}
 	} else {
-		if e = maintenance(ctx, "inbound"); e != nil {
+		if e = process(ctx, "inbound"); e != nil {
 			return e
 		}
-		if e = maintenance(ctx, "outbound"); e != nil {
+		if e = process(ctx, "outbound"); e != nil {
 			return e
 		}
+	}
+	if transportErr != nil {
+		return transportErr
 	}
 	if e = syncGame(ctx); e != nil {
 		return e
