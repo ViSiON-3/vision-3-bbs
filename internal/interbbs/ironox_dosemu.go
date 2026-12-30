@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/creack/pty"
 	"golang.org/x/term"
@@ -19,10 +20,31 @@ import (
 
 // StartOxDosemu launches a fixed Iron Ox operation on an isolated C drive.
 // The caller owns the returned command and must wait for it.
-func StartOxDosemu(ctx context.Context, base, bin, mode string) (*exec.Cmd, error) {
+func StartOxDosemu(ctx context.Context, base, bin, mode string) (*OxProcess, error) {
 	if runtime.GOOS != "linux" || !filepath.IsAbs(bin) {
 		return nil, errors.New("use an absolute DOSEMU2 binary path on Linux")
 	}
+	return startOxPTY(ctx, base, bin, mode, os.Stdin, os.Stdout)
+}
+
+// OxProcess owns the emulator and its terminal output stream.
+type OxProcess struct {
+	cmd     *exec.Cmd
+	drained <-chan struct{}
+}
+
+// Wait reaps the emulator and allows the terminal to flush its last output.
+func (p *OxProcess) Wait() error {
+	err := p.cmd.Wait()
+	select {
+	case <-p.drained:
+		return err
+	case <-time.After(2 * time.Second):
+		return errors.Join(err, errors.New("timed out draining Iron Ox terminal"))
+	}
+}
+
+func startOxPTY(ctx context.Context, base, bin, mode string, stdin io.Reader, stdout io.Writer) (*OxProcess, error) {
 	drive := filepath.Join(base, "drive")
 	// The 3.10 startup screen can block before it opens COM1. Queue
 	// one local BIOS space, never a keystroke on the caller's stream.
@@ -74,7 +96,9 @@ func StartOxDosemu(ctx context.Context, base, bin, mode string) (*exec.Cmd, erro
 		_ = master.Close()
 		return nil, e
 	}
+	drained := make(chan struct{})
 	go func() {
+		defer close(drained)
 		defer func() { _ = master.Close() }()
 		if mode != "play" {
 			_, _ = io.Copy(io.Discard, master)
@@ -91,11 +115,11 @@ func StartOxDosemu(ctx context.Context, base, bin, mode string) (*exec.Cmd, erro
 				break
 			}
 		}
-		input, output := pitStreams(os.Getenv("BBS_CHARSET"), os.Stdin, reader)
+		input, output := pitStreams(os.Getenv("BBS_CHARSET"), stdin, reader)
 		go func() { _, _ = io.Copy(oxTTY{master}, input) }()
-		_, _ = io.Copy(os.Stdout, output)
+		_, _ = io.Copy(stdout, output)
 	}()
-	return cmd, nil
+	return &OxProcess{cmd, drained}, nil
 }
 
 type oxTTY struct{ io.Writer }

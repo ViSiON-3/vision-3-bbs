@@ -72,6 +72,10 @@ playing. Only one caller or cycle runs per installation. Busy cycles defer.
 From `doors/ironox`, run `../../v3interbbs ironox status` for diagnostics.
 `sync` moves archives only. `cycle` runs daily MAINT at the first idle
 poll and PLANETARY for the daily roster, inbound files and queued actions.
+If the initial exchange fails, maintenance waits for the next successful poll.
+For FTN, invalid or oversized incoming archives stay in secure inbound.
+The poll logs and skips them. Inspect and move them out of secure inbound
+to stop repeated warnings. Invalid outbound archives stop exchange.
 New players may need the next daily roster before remote mail works.
 Keep the hexadecimal packet sequence intact, including the transition
 from `.009` to `.00A`. Check the game log (`colony/OX0.LOG` for Rust,

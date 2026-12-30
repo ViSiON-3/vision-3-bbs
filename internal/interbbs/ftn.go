@@ -116,15 +116,22 @@ func (s syncer) moveFTN(ctx context.Context, src, dst string, inbound bool) erro
 		}
 		source, target := filepath.Join(src, entry.Name()), filepath.Join(dst, name)
 		if s.cfg.IronOx {
+			var invalid error
 			if info.Size() > 4<<20 {
-				return errors.New("oversize Iron Ox archive")
+				invalid = errors.New("oversize Iron Ox archive")
+			} else {
+				raw, err := os.ReadFile(source)
+				if err != nil {
+					return err
+				}
+				invalid = protocol.CheckOx(raw)
 			}
-			raw, err := os.ReadFile(source)
-			if err != nil {
-				return err
-			}
-			if err = protocol.CheckOx(raw); err != nil {
-				return fmt.Errorf("%s: %w", name, err)
+			if invalid != nil {
+				if !inbound {
+					return fmt.Errorf("%s: %w", name, invalid)
+				}
+				slog.Warn("Skipping rejected Iron Ox archive", "path", source, "error", invalid)
+				continue
 			}
 		}
 		if e = os.Link(source, target); e != nil {

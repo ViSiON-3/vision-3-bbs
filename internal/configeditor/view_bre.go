@@ -97,7 +97,7 @@ func (m Model) viewBRE() string {
 		input()
 	case "roster":
 		if w.ox {
-			line("Path to the coordinator’s OXNODES.DAT (board 1 hosts)")
+			line("Path to the coordinator's OXNODES.DAT (board 1 hosts)")
 		} else {
 			line("Path to the coordinator's BRNODES.DAT")
 		}

@@ -2,10 +2,13 @@ package configeditor
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/protocol"
 )
@@ -171,5 +174,25 @@ func TestOxLinuxReset(t *testing.T) {
 		if f, e := os.Stat(filepath.Join(game, name)); e != nil || f.Size() == 0 {
 			t.Fatal(name, e)
 		}
+	}
+}
+
+func TestOxResetReportsEarlyExit(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell emulator")
+	}
+	root := t.TempDir()
+	game := filepath.Join(root, "drive", "OX")
+	if err := os.MkdirAll(game, 0700); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(root, "emulator")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexit 17\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	if err := resetOxDOS(ctx, root, game, bin, "dosbox"); err == nil || !strings.Contains(err.Error(), "exit status 17") {
+		t.Fatalf("expected emulator status, got %v", err)
 	}
 }

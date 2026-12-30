@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/breftn"
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/protocol"
@@ -72,7 +73,17 @@ echo "Exiting door with errorlevel 10" >> drive/OX/OX0.LOG
 		t.Fatal(err)
 	}
 
+	write("secure/117X0102.001", "invalid")
+	write("secure/117X0102.002", strings.Repeat("x", 4<<20+1))
 	cycle()
+	for _, name := range []string{"117X0102.001", "117X0102.002"} {
+		if _, err := os.Stat(filepath.Join("secure", name)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(game, "INBOUND", name)); !os.IsNotExist(err) {
+			t.Fatal("invalid packet staged")
+		}
+	}
 	cycle()
 	calls, e := os.ReadFile("calls")
 	if e != nil || strings.Count(string(calls), "ironox maint") != 1 || strings.Count(string(calls), "ironox planetary") != 1 {
@@ -182,5 +193,42 @@ func TestOxDosemuFiltersBreakAndFindsLowercaseFiles(t *testing.T) {
 	}
 	if _, e := StartOxDosemu(t.Context(), t.TempDir(), "relative", "play"); e == nil {
 		t.Fatal("accepted relative emulator")
+	}
+}
+
+type slowOxTerminal chan string
+
+func (w slowOxTerminal) Write(data []byte) (int, error) {
+	time.Sleep(100 * time.Millisecond)
+	w <- string(data)
+	return len(data), nil
+}
+
+func TestOxWaitDrainsFinalTerminalOutput(t *testing.T) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		t.Skip("Unix PTY")
+	}
+	base := t.TempDir()
+	if err := os.Mkdir(filepath.Join(base, "drive"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(base, "emulator")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nsleep 0.1\necho V3OXREADY\nprintf goodbye\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	output := make(slowOxTerminal, 10)
+	p, err := startOxPTY(t.Context(), base, bin, "play", strings.NewReader(""), output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = p.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	for len(output) > 0 {
+		got += <-output
+	}
+	if got != "goodbye" {
+		t.Fatalf("output at exit %q", got)
 	}
 }

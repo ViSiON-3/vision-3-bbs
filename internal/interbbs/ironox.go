@@ -44,7 +44,7 @@ func oxFile(c config, name string) string {
 	return filepath.Join(c.Game, name)
 }
 
-func oxLinux(ctx context.Context, c config, mode string) (*exec.Cmd, error) {
+func oxLinux(ctx context.Context, c config, mode string) (*OxProcess, error) {
 	raw, e := os.ReadFile("dosemu.path")
 	if e != nil {
 		return nil, e
@@ -156,7 +156,7 @@ func oxMaintenance(ctx context.Context, c config, mode string, recon bool) error
 			return err
 		}
 	} else {
-		var p *exec.Cmd
+		var p interface{ Wait() error }
 		var err error
 		if c.OxEngine == "dosemu2" {
 			p, err = oxLinux(ctx, c, mode)

@@ -93,7 +93,9 @@ func testOxFTNInstall(t *testing.T, host bool) {
 	}
 	write("menus/v3/cfg/DOORSM.CFG", "[]")
 	write("menus/v3/mnu/DOORSM.MNU", `{"PROMPT1":"original"}`)
-	m = press(t, m, "7", "3", "r", "f", "enter", "1", "1", "7", "enter", "enter", "enter")
+	m = press(t, m, "7", "3", "r", "f", "enter", "1", "1", "7", "enter")
+	wantScreen(t, m, "coordinator's OXNODES.DAT")
+	m = press(t, m, "enter", "enter")
 	if host {
 		wantScreen(t, m, "Rust", "Board 1")
 		const reset = `#!/bin/sh

@@ -238,7 +238,7 @@ func resetOxDOS(ctx context.Context, stage, dest, bin, engine string) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	lock, state := "MAINT.L0", "USERS.IDX"
-	var cmd *exec.Cmd
+	var cmd interface{ Wait() error }
 	if engine == "dosemu2" {
 		lock, state = "maint.l0", "users.idx"
 		cmd, err = interbbs.StartOxDosemu(ctx, stage, bin, "reset")
@@ -246,30 +246,51 @@ func resetOxDOS(ctx context.Context, stage, dest, bin, engine string) error {
 			return err
 		}
 	} else {
-		cmd = exec.CommandContext(ctx, bin, "-fastlaunch", "-conf", "guest", "-c", "mount c drive", "-c", "c:", "-c", "config -securemode", "-c", "cd ox", "-c", `c:\init`, "-c", "ironox reset", "-c", "exit")
-		cmd.Dir = stage
-		cmd.Env = append(os.Environ(), "SDL_VIDEODRIVER=dummy", "SDL_AUDIODRIVER=dummy")
-		if err = cmd.Start(); err != nil {
+		dos := exec.CommandContext(ctx, bin, "-fastlaunch", "-conf", "guest", "-c", "mount c drive", "-c", "c:", "-c", "config -securemode", "-c", "cd ox", "-c", `c:\init`, "-c", "ironox reset", "-c", "exit")
+		cmd = dos
+		dos.Dir = stage
+		dos.Env = append(os.Environ(), "SDL_VIDEODRIVER=dummy", "SDL_AUDIODRIVER=dummy")
+		if err = dos.Start(); err != nil {
 			return err
 		}
 	}
 	// RESET releases MAINT before it creates the caller index. Wait for
 	// both before stopping the interactive session in the staging tree.
-	for {
-		time.Sleep(250 * time.Millisecond)
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	tick := time.NewTicker(250 * time.Millisecond)
+	defer tick.Stop()
+	ready := func() bool {
 		_, e := os.Stat(filepath.Join(dest, lock))
-		info, ready := os.Stat(filepath.Join(dest, state))
-		if ready == nil && info.Size() > 0 && os.IsNotExist(e) {
-			break
-		}
-		if ctx.Err() != nil {
-			_ = cmd.Wait()
-			return errors.New("timed out staging Iron Ox reset")
+		info, err := os.Stat(filepath.Join(dest, state))
+		return err == nil && info.Size() > 0 && os.IsNotExist(e)
+	}
+	for {
+		select {
+		case err := <-done:
+			if ctx.Err() != nil {
+				return fmt.Errorf("cannot reset Iron Ox: %w", ctx.Err())
+			}
+			if err != nil {
+				return fmt.Errorf("cannot reset Iron Ox: %w", err)
+			}
+			if !ready() {
+				return errors.New("emulator exited before Iron Ox reset completed")
+			}
+			return nil
+		case <-tick.C:
+			if ready() {
+				cancel()
+				if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
+					var exit *exec.ExitError
+					if !errors.As(err, &exit) {
+						return err
+					}
+				}
+				return nil
+			}
 		}
 	}
-	cancel()
-	_ = cmd.Wait()
-	return nil
 }
 
 func oxAssets(base, game string) ([]breFile, error) {
