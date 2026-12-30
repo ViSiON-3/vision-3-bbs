@@ -77,6 +77,9 @@ func newRollingWriter(cfg config.LoggingConfig, defaultFile string, now func() t
 	if err := w.openCurrent(); err != nil {
 		return nil, err
 	}
+	if w.logType == config.LogTypeDaily {
+		w.pruneDaily()
+	}
 	if w.cache {
 		w.ticker = time.NewTicker(flushInterval)
 		go w.flushLoop()
@@ -214,7 +217,7 @@ func (w *rollingWriter) pruneDaily() {
 	for _, m := range matches {
 		name := filepath.Base(m)
 		datePart := strings.TrimSuffix(strings.TrimPrefix(name, w.stem+"."), w.ext)
-		d, perr := time.Parse(dateLayout, datePart)
+		d, perr := time.ParseInLocation(dateLayout, datePart, n.Location())
 		if perr != nil {
 			continue // not a dated file (e.g. a size-style backup)
 		}

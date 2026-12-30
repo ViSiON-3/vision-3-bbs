@@ -56,6 +56,14 @@
     {"code": "EXAMPLES", "name": "Examples", "description": "Bundled example scripts", "sort_order": 20}
   ],
   "legacySSHAlgorithms": true,
+  "logging": {
+    "dir": "data/logs",
+    "level": "INFO",
+    "cache": true,
+    "type": 1,
+    "maxFiles": 5,
+    "maxSizeKB": 10240
+  },
   "allowNewUsers": true,
   "enableChallengeGate": false,
   "challengeGateFile": "BOTCHECK.ASC",
