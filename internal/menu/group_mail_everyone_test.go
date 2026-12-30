@@ -76,8 +76,9 @@ func TestMailEveryoneReply(t *testing.T) {
 	}
 }
 
-// Forwarding and composing take it too, and it isn't held to a group's 500.
-func TestMailEveryoneComposeOnABigBoard(t *testing.T) {
+// Check the cap where recipients are selected. Writing hundreds of JAM
+// copies can exhaust the menu handler's timeout on Windows.
+func TestMailEveryoneExceedsGroupRecipientLimit(t *testing.T) {
 	useRoles(t, groupRoles)
 	env := newMsgEnv(t)
 	users := env.um.GetAllUsers()
@@ -85,12 +86,27 @@ func TestMailEveryoneComposeOnABigBoard(t *testing.T) {
 		users = append(users, &user.User{ID: 100 + i, Handle: "member" + strconv.Itoa(i), AccessLevel: 10, Validated: true})
 	}
 	env.writeUsers(users...)
+	group, ok := findMailGroup("everyone")
+	if !ok {
+		t.Fatal("missing built-in @everyone group")
+	}
+	members, err := groupMailMembers(env.um, group, env.sysop)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := len(members), len(users)-1; got != want {
+		t.Errorf("selected %d recipients, want %d", got, want)
+	}
+}
+
+func TestMailEveryoneComposeDeliversToEligibleUsers(t *testing.T) {
+	env := newGroupMailEnv(t)
 	r := env.runCmd("COMPOSEMSG", env.sysop, "PRIVMAIL", "News\r@everyone\rHi.\x1a")
 	if !r.has("sent to @everyone!") {
 		t.Fatalf("output:\n%s", r.text())
 	}
-	if n := env.msgCount(privmailAreaID); n != maxGroupMailRecipients+2 {
-		t.Errorf("%d copies, want %d", n, maxGroupMailRecipients+2)
+	if got := recipients(privmailCopies(env)); got != "Caller,Ann,Bob,Outsider" {
+		t.Errorf("copies to %s", got)
 	}
 }
 
