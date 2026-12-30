@@ -1084,7 +1084,7 @@ try {
 }
 ```
 
-The log records each request's node, method, server, status and duration, but not its path, headers or body.
+The log records each request's node, method, server, status and duration, but not its path, headers or body. `scripts/examples/weather.js` is a full example; see [Connecting to other servers](how-to-guides/door-vpl.md#connecting-to-other-servers) to set it up.
 
 > **Caller input:** Check anything the caller typed before putting it in a request. Use `encodeURIComponent` in a URL and `JSON.stringify` in JSON. Text from a server can hold pipe codes and escape sequences; pass it through `v3.util.stripAnsi` and show it with `v3.console.write`.
 
@@ -1123,6 +1123,7 @@ ws.close();
 - Errors have a `code`, as for `v3.http`. `send` on a closed connection throws `"closed"`. A connection that is lost, or that brings a binary or oversized message, makes `recv` throw `"network"` once, after any messages that came before.
 - When 32 messages are waiting, the BBS stops reading until the script receives some. The server may drop a connection that falls too far behind.
 - Connections left open are dropped when the script ends. Call `close()` to end one cleanly.
+- `scripts/examples/wsfeed.js` is a full example; see [Connecting to other servers](how-to-guides/door-vpl.md#connecting-to-other-servers).
 
 ---
 
