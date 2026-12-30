@@ -495,7 +495,7 @@ Set `is_dos: true` to run a 16-bit DOS door game via dosemu2.
 
 #### Script Door Fields
 
-Used when `type` is `synchronet_js` or `v3_script`. Only `script`, `args`, `max_run_minutes`, `all_message_areas` and `data_folder` apply to a VPL script; see [Synchronet JS Doors](doors/synchronet-js-doors.md) and [VPL Scripting](scripting/vpl-scripting.md).
+Used when `type` is `synchronet_js` or `v3_script`. Only `script`, `args`, `max_run_minutes`, `all_message_areas`, `data_folder` and `allowed_hosts` apply to a VPL script; see [Synchronet JS Doors](doors/synchronet-js-doors.md) and [VPL Scripting](scripting/vpl-scripting.md).
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -506,6 +506,7 @@ Used when `type` is `synchronet_js` or `v3_script`. Only `script`, `args`, `max_
 | `max_run_minutes` | int | `0` (30 minutes) | VPL only. Wall-clock limit on one run; `-1` for none. See [Run Time Limit](scripting/vpl-scripting.md#run-time-limit) |
 | `all_message_areas` | bool | `false` | VPL only. `true` lets the script use every message area, not only the caller's. See [Message Area Access](scripting/vpl-scripting.md#message-area-access) |
 | `data_folder` | string | blank (`scripts/data/`) | VPL only. The door's own folder in `scripts/door-data/` for what its script saves. See [Data Folder](scripting/vpl-scripting.md#data-folder) |
+| `allowed_hosts` | []object | none | VPL only. Servers the script may connect to: `url`, and optional `headers` added to every request. See [Allowed Hosts](scripting/vpl-scripting.md#allowed-hosts) |
 
 #### Remote Door Fields
 

@@ -178,6 +178,7 @@ Your reward? The satisfaction of knowing that somewhere, someone is reliving the
 *   **SSH Server:** `github.com/gliderlabs/ssh` — pure-Go SSH server with legacy algorithm support (SyncTerm, NetRunner compatible)
 *   **TUI Framework:** Charmbracelet BubbleTea (`github.com/charmbracelet/bubbletea`) — full-screen terminal editors and admin tools (patched copies of `bubbletea` and `charmbracelet/x/term` live in `third_party/`)
 *   **JavaScript Engine:** `github.com/dop251/goja` — embedded JS runtime for V3 scripting and SyncJS door support
+*   **WebSocket Client:** `github.com/coder/websocket` — pure-Go WebSocket connections for VPL scripts
 *   **Event Scheduling:** `github.com/robfig/cron/v3` — cron-style event scheduler
 *   **Config Monitoring:** `github.com/fsnotify/fsnotify` — live configuration hot reload
 *   **PTY Support:** `github.com/creack/pty` — PTY handling for door programs

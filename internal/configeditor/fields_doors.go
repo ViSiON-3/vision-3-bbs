@@ -155,6 +155,43 @@ func csvToEnvMap(s string) (map[string]string, error) {
 	return result, nil
 }
 
+// allowedHostsGet lists the URLs of a door's allowed hosts for display. Their
+// headers may hold passwords, so they are left to doors.json.
+func allowedHostsGet(hosts []config.AllowedHost) string {
+	urls := make([]string, len(hosts))
+	for i, h := range hosts {
+		urls[i] = h.URL
+	}
+	return sliceToCSV(urls)
+}
+
+// allowedHostsSet parses a comma-separated list of server URLs. A server
+// already in old keeps its headers. The first of two entries for one server
+// counts, as it does when a script connects.
+func allowedHostsSet(old []config.AllowedHost, val string) ([]config.AllowedHost, error) {
+	headers := make(map[string]map[string]string, len(old))
+	for _, h := range old {
+		origin, err := config.NormalizeOrigin(h.URL)
+		if _, seen := headers[origin]; err == nil && !seen {
+			headers[origin] = h.Headers
+		}
+	}
+	var hosts []config.AllowedHost
+	seen := make(map[string]bool)
+	for _, raw := range csvToSlice(val) {
+		origin, err := config.NormalizeOrigin(raw)
+		if err != nil {
+			return nil, err
+		}
+		if seen[origin] {
+			continue
+		}
+		seen[origin] = true
+		hosts = append(hosts, config.AllowedHost{URL: raw, Headers: headers[origin]})
+	}
+	return hosts, nil
+}
+
 // doorEditProxy wraps DoorConfig fields for in-place editing via closures.
 type doorEditProxy = config.DoorConfig
 
@@ -408,6 +445,20 @@ func (m *Model) fieldsDoor() []fieldDef {
 					return err
 				}
 				dPtr.DataFolder = folder
+				save()
+				return nil
+			},
+		})
+		row++
+		fields = append(fields, fieldDef{
+			Label: "Allowed Hosts", Help: "Servers the script may reach: https://api.example.com, comma-separated", Type: ftString, Col: 3, Row: row, Width: doorTextWidth, MaxLen: doorTextMaxLen,
+			Get: func() string { return allowedHostsGet(dPtr.AllowedHosts) },
+			Set: func(val string) error {
+				hosts, err := allowedHostsSet(dPtr.AllowedHosts, val)
+				if err != nil {
+					return err
+				}
+				dPtr.AllowedHosts = hosts
 				save()
 				return nil
 			},

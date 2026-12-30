@@ -4,6 +4,8 @@ VPL scripts are JavaScript files that run inside the BBS with access to the call
 
 Seven examples ship under `scripts/examples/`. The Doors menu lists Hello World, Voting Booth, System Stats, User Stats and Last 10 Callers. In the generated picker, **Q** or **Esc** goes back one level or exits at the top. One-liners stays on the main menu (**O**) and in the login sequence.
 
+Two more, `weather.js` and `wsfeed.js`, connect to other servers, so they have no door until you add one. See [Connecting to other servers](#connecting-to-other-servers).
+
 ## AutoMessage
 
 Open **% → A** as a level 255 sysop. Choose **N** to replace a message. Enter up to five lines of 60 characters each, including any pipe colors. A blank line or the fifth line opens the preview. Only **S** saves. **R** starts a fresh draft and **Q** or **Esc** discards it. To remove the published message, choose **C**, then **Y**, on the editor screen.
@@ -86,6 +88,40 @@ Connect to the BBS, press **D** and select the door. No restart is needed, and t
 ## Passing arguments
 
 The shipped voting booth shows how a script takes settings from its record. Its **Script Args** are a poll ID, a question and the choices, which the script reads as `v3.args[0]`, `v3.args[1]` and so on. Reuse the same script under a second code with different arguments to run two polls.
+
+## Connecting to other servers
+
+A script can use web APIs and live feeds, but only on the servers its door lists. Two examples show how. Add either record to `configs/doors.json` and change the arguments to suit.
+
+`weather.js` shows the current weather with [`v3.http`](scripting/vpl-scripting.md#v3http). Its arguments are a latitude, a longitude and the name to show; add `"F"` for Fahrenheit and miles. The data comes from [Open-Meteo](https://open-meteo.com), which needs no key and is free for non-commercial use.
+
+```json
+{
+    "code": "WEATHER",
+    "name": "Local Weather",
+    "type": "v3_script",
+    "script": "weather.js",
+    "working_directory": "scripts/examples",
+    "args": ["38.72", "-9.14", "Lisbon"],
+    "allowed_hosts": [{ "url": "https://api.open-meteo.com" }]
+}
+```
+
+`wsfeed.js` shows a live feed with [`v3.ws`](scripting/vpl-scripting.md#v3ws), and the caller can send lines back with **T**. Its argument is the address of a WebSocket server that sends plain text.
+
+```json
+{
+    "code": "WSFEED",
+    "name": "Live Feed",
+    "type": "v3_script",
+    "script": "wsfeed.js",
+    "working_directory": "scripts/examples",
+    "args": ["wss://feed.example.com/live"],
+    "allowed_hosts": [{ "url": "https://feed.example.com" }]
+}
+```
+
+If the server needs a key or password, put it in the record's `headers`, not in the script. See [Allowed Hosts](scripting/vpl-scripting.md#allowed-hosts).
 
 ## See also
 

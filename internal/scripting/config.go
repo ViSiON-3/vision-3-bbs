@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/ansi"
+	"github.com/ViSiON-3/vision-3-bbs/internal/config"
 )
 
 // ScriptConfig holds the configuration for a V3 script execution.
@@ -22,6 +23,10 @@ type ScriptConfig struct {
 	// Disconnect and whatever else ends the parent context still stop the
 	// script either way.
 	MaxRunTime time.Duration
+	// AllowedHosts are the servers v3.http and v3.ws may reach, with the headers the
+	// BBS adds for each. Empty refuses every request. An entry whose URL
+	// config.NormalizeOrigin refuses allows nothing.
+	AllowedHosts []config.AllowedHost
 	// Prompt is the kind of prompt the script stands in for when it runs in
 	// place of a strings.json value: PromptYesNo, PromptPause, or "" for a
 	// script that is not replacing a prompt. Exposed as v3.prompt.kind.
