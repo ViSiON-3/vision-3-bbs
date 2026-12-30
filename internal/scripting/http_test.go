@@ -135,6 +135,12 @@ func TestHTTPSecretHeaders(t *testing.T) {
 		t.Errorf("the response shows the script the secret: %s", res)
 	}
 
+	bad := newHarness(t, harnessOpts{allowedHosts: []config.AllowedHost{
+		{URL: srv.URL, Headers: map[string]string{"X-Key": "s3cret\n"}}}})
+	if msg, _ := bad.thrown(`v3.http.get("` + srv.URL + `")`); !strings.Contains(msg, "header in this door's allowed_hosts") || strings.Contains(msg, "s3cret") {
+		t.Errorf("an unusable header threw %q", msg)
+	}
+
 	srv.Close()
 	scriptTransport.CloseIdleConnections() // one still in use could have taken the request
 	msg, code := h.thrown(`v3.http.get("` + srv.URL + `/path?token=abc")`)
@@ -203,6 +209,7 @@ func TestHTTPLimits(t *testing.T) {
 		`v3.http.get(base, {timeout: 60001})`:                     "timeout must be",
 		`v3.http.get(base, {headers: {host: "x"}})`:               "Host header",
 		`v3.http.get(base, {headers: {"X-A": "a\r\nX-Evil: b"}})`: "invalid header",
+		`v3.http.get(base, {headers: {"X A": "a"}})`:              "invalid header",
 		`v3.http.request("TRACE", base)`:                          "method must be",
 		`v3.http.get()`:                                           "requires arguments",
 	} {
@@ -277,7 +284,8 @@ func TestNetStopsOnHangUpBeforeInput(t *testing.T) {
 }
 
 // A redirect is an answer even when its Location is not a valid URL, and what
-// a server sends must not reach the log through an error's text.
+// a server sends must reach neither the log nor an exception through an
+// error's text.
 func TestNetMalformedLocation(t *testing.T) {
 	srv := newServer(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Location", "/x/%zz?token=s3cret")
@@ -293,8 +301,9 @@ func TestNetMalformedLocation(t *testing.T) {
 	if got != "302 /x/%zz?token=s3cret" {
 		t.Errorf("get = %q", got)
 	}
-	if _, code := h.thrown(`v3.ws.connect("` + strings.Replace(srv.URL, "http", "ws", 1) + `")`); code != "network" {
-		t.Errorf("connect threw code %q", code)
+	msg, code := h.thrown(`v3.ws.connect("` + strings.Replace(srv.URL, "http", "ws", 1) + `")`)
+	if code != "network" || strings.Contains(msg, "s3cret") || strings.Contains(msg, "%zz") {
+		t.Errorf("connect threw %q, code %q", msg, code)
 	}
 	if out := log.String(); strings.Contains(out, "s3cret") || !strings.Contains(out, "network call failed") {
 		t.Errorf("log = %s", out)
@@ -326,8 +335,8 @@ func TestHTTPFailedRetryIsNotConnect(t *testing.T) {
 	}
 }
 
-// The log says why a connection failed in words of its own.
-func TestLogReason(t *testing.T) {
+// The log and the script are told why a connection failed in words of our own.
+func TestSafeReason(t *testing.T) {
 	for want, err := range map[string]error{
 		"no answer":             netReason("no answer within 1s"),
 		"no such host":          &net.OpError{Op: "dial", Err: &net.DNSError{Err: "no such host"}},
@@ -339,8 +348,8 @@ func TestLogReason(t *testing.T) {
 		"closed the connection": fmt.Errorf("s3cret: %w", io.EOF),
 		"the exchange failed":   errors.New("s3cret"),
 	} {
-		if got := logReason(err); !strings.Contains(got, want) || strings.Contains(got, "s3cret") {
-			t.Errorf("logReason(%T) = %q, want %q", err, got, want)
+		if got := safeReason(err); !strings.Contains(got, want) || strings.Contains(got, "s3cret") {
+			t.Errorf("safeReason(%T) = %q, want %q", err, got, want)
 		}
 	}
 }

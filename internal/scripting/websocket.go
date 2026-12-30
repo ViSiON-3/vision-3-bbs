@@ -28,7 +28,7 @@ type scriptSocket struct {
 	cancel context.CancelFunc
 
 	// msgs holds the messages not yet received by the script. When it is full
-	// the goroutine stops reading, so the server has to wait.
+	// the goroutine stops reading, so the server has to wait. close drops it.
 	msgs chan string
 	// done is closed when the goroutine ends. readErr says why, and is not
 	// written after that.
@@ -68,10 +68,7 @@ func registerWS(v3 *goja.Object, eng *Engine) {
 func (eng *Engine) wsConnect(rawURL, opts goja.Value) goja.Value {
 	const call = "v3.ws.connect"
 	target, origin, secret := eng.allowedTarget(call, rawURL, webSocketSchemes)
-	o := eng.netOptions(call, opts)
-	for name, value := range secret {
-		o.headers.Set(name, value)
-	}
+	o := eng.netOptions(call, opts, secret)
 
 	// Connections that have ended no longer count, or need closing.
 	eng.sockets = slices.DeleteFunc(eng.sockets, (*scriptSocket).ended)
@@ -230,10 +227,18 @@ func (s *scriptSocket) close() {
 		return
 	}
 	s.closed = true
-	if s.ended() {
-		return
+	if !s.ended() {
+		s.closedHere = true
+		s.closeHandshake()
 	}
-	s.closedHere = true
+	// The script may keep the object, which must not keep the messages. The
+	// reader can still be adding one until it is done.
+	<-s.done
+	s.msgs = nil
+}
+
+// closeHandshake closes a connection that is still up and stops its reader.
+func (s *scriptSocket) closeHandshake() {
 	acked := make(chan struct{})
 	go func() {
 		defer close(acked)

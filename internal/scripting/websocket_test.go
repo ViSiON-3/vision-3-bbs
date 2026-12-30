@@ -248,20 +248,27 @@ func TestWSCloseDoesNotHang(t *testing.T) {
 	}
 }
 
+// dialUnread connects to srv without starting the connection's reader, for a
+// test that decides when it runs.
+func (h *scriptHarness) dialUnread(srv *httptest.Server) *scriptSocket {
+	h.t.Helper()
+	ctx, trace := traceConn(h.t.Context())
+	conn, _, err := websocket.Dial(ctx, srv.URL, nil)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	s := &scriptSocket{eng: h.eng, conn: conn, raw: trace.conn, msgs: make(chan string, maxWSQueue), done: make(chan struct{})}
+	s.ctx, s.cancel = context.WithCancel(h.eng.ctx)
+	return s
+}
+
 // The same must hold when the closing handshake starts before the reader does:
 // then only closing the connection ends it, and the reader with it.
 func TestWSCloseBeforeReaderStarts(t *testing.T) {
 	release := make(chan struct{})
 	srv := newWSServer(t, func(context.Context, *websocket.Conn, *http.Request) { <-release })
 	t.Cleanup(func() { close(release) })
-	h := newHarness(t, harnessOpts{})
-	ctx, trace := traceConn(t.Context())
-	conn, _, err := websocket.Dial(ctx, srv.URL, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := &scriptSocket{eng: h.eng, conn: conn, raw: trace.conn, msgs: make(chan string), done: make(chan struct{})}
-	s.ctx, s.cancel = context.WithCancel(h.eng.ctx)
+	s := newHarness(t, harnessOpts{}).dialUnread(srv)
 	go func() {
 		time.Sleep(200 * time.Millisecond)
 		s.read()
@@ -286,4 +293,59 @@ func TestWSCloseKeepsServerReason(t *testing.T) {
 	if got := h.eval(`ws.close(); ws.open + " " + ws.closeCode + " " + ws.closeReason`).String(); got != "false 1000 bye" {
 		t.Errorf("after close = %q", got)
 	}
+}
+
+// A script that keeps a closed connection must not keep the messages it never
+// received, though it can still receive them until it calls close.
+func TestWSCloseReleasesMessages(t *testing.T) {
+	t.Run("server closed", func(t *testing.T) {
+		h := wsHarness(t, newWSServer(t, func(ctx context.Context, c *websocket.Conn, _ *http.Request) {
+			for _, m := range []string{"one", "two", "three"} {
+				_ = c.Write(ctx, websocket.MessageText, []byte(m))
+			}
+		}))
+		h.waitEnded()
+		s := h.eng.sockets[0]
+		if got := h.eval(`ws.recv()`).String(); got != "one" || len(s.msgs) != 2 {
+			t.Fatalf("recv after the server closed = %q, %d waiting", got, len(s.msgs))
+		}
+		if got := h.eval(`ws.close(); ws.open + " " + ws.recv() + " " + ws.closeCode`).String(); got != "false null 1000" {
+			t.Errorf("after close = %q", got)
+		}
+		if n := len(s.msgs); n != 0 {
+			t.Errorf("%d messages kept after close", n)
+		}
+	})
+	// The reader has a message in hand when close is called, and queues it
+	// only after the server has acknowledged the close.
+	t.Run("late message", func(t *testing.T) {
+		s := newHarness(t, harnessOpts{}).dialUnread(newWSServer(t, echo))
+		msgs := s.msgs
+		go func() {
+			time.Sleep(200 * time.Millisecond)
+			msgs <- "late"
+			s.read()
+		}()
+		s.close()
+		if !s.ended() || s.msgs != nil {
+			t.Errorf("close returned with the reader ended %v, %d messages kept", s.ended(), len(s.msgs))
+		}
+	})
+	// The reader is adding messages when close is called.
+	t.Run("while receiving", func(t *testing.T) {
+		srv := newWSServer(t, func(ctx context.Context, c *websocket.Conn, _ *http.Request) {
+			ctx = c.CloseRead(ctx)
+			for c.Write(ctx, websocket.MessageText, []byte("x")) == nil {
+			}
+		})
+		h := wsHarness(t, srv)
+		for i := range 30 {
+			h.eval(`ws.recv(); ws.close()`)
+			s := h.eng.sockets[len(h.eng.sockets)-1]
+			if !s.ended() || len(s.msgs) != 0 {
+				t.Fatalf("close %d: reader ended %v, %d messages kept", i, s.ended(), len(s.msgs))
+			}
+			h.eval(`ws = v3.ws.connect(url)`)
+		}
+	})
 }

@@ -39,8 +39,8 @@ const (
 // headers never reach a server that is not in allowed_hosts.
 var scriptTransport = http.DefaultTransport.(*http.Transport).Clone()
 
-// netReason is an error text written here, so it is safe to log. Text from
-// elsewhere can repeat what a server sent; see logReason.
+// netReason is an error text written here, so it is safe to log and to throw.
+// Text from elsewhere can repeat what a server sent; see safeReason.
 type netReason string
 
 func (r netReason) Error() string { return string(r) }
@@ -107,7 +107,7 @@ func (eng *Engine) httpRequest(call, method string, rawURL, body, opts goja.Valu
 	throw := func(err error) { panic(vm.NewGoError(err)) }
 
 	target, origin, secret := eng.allowedTarget(call, rawURL, nil)
-	o := eng.netOptions(call, opts)
+	o := eng.netOptions(call, opts, secret)
 	if body == nil {
 		body = o.body
 	}
@@ -132,9 +132,6 @@ func (eng *Engine) httpRequest(call, method string, rawURL, body, opts goja.Valu
 		throw(fmt.Errorf("%s: the request is not valid", call))
 	}
 	req.Header = o.headers
-	for name, value := range secret {
-		req.Header.Set(name, value)
-	}
 
 	start := time.Now()
 	resp, err := scriptTransport.RoundTrip(req)
@@ -211,13 +208,37 @@ type netOpts struct {
 }
 
 // netOptions reads a script's options object, which may be absent, and throws
-// when one of its values is unusable.
-func (eng *Engine) netOptions(call string, v goja.Value) netOpts {
+// when one of its values is unusable. The headers it returns include secret,
+// the sysop's, over any the script gave.
+func (eng *Engine) netOptions(call string, v goja.Value, secret map[string]string) netOpts {
+	throw := func(err error) { panic(eng.vm.NewGoError(err)) }
+	o := eng.scriptOptions(call, v)
+	for name, value := range secret {
+		if !validHeader(name, value) {
+			throw(fmt.Errorf("%s: a header in this door's allowed_hosts is not valid", call))
+		}
+		o.headers.Set(name, value)
+	}
+	return o
+}
+
+// validHeader reports whether name and value can be sent as a header: the
+// transport refuses others only once it has a connection.
+func validHeader(name, value string) bool {
+	return name != "" &&
+		!strings.ContainsFunc(name, func(r rune) bool {
+			return r <= ' ' || r >= 0x7f || strings.ContainsRune("\"(),/:;<=>?@[\\]{}", r)
+		}) &&
+		!strings.ContainsFunc(value, func(r rune) bool { return (r < ' ' && r != '\t') || r == 0x7f })
+}
+
+// scriptOptions is netOptions without the sysop's headers.
+func (eng *Engine) scriptOptions(call string, v goja.Value) netOpts {
+	throw := func(err error) { panic(eng.vm.NewGoError(err)) }
 	o := netOpts{headers: http.Header{}, timeout: defaultNetTimeout}
 	if isNullish(v) {
 		return o
 	}
-	throw := func(err error) { panic(eng.vm.NewGoError(err)) }
 	obj := v.ToObject(eng.vm)
 	o.body = obj.Get("body")
 	if t := obj.Get("timeout"); !isNullish(t) {
@@ -234,14 +255,19 @@ func (eng *Engine) netOptions(call string, v goja.Value) netOpts {
 			if slices.Contains(reservedHeaders, canonical) || strings.HasPrefix(canonical, "Sec-Websocket-") {
 				throw(fmt.Errorf("%s: a script cannot set the %s header", call, canonical))
 			}
-			o.headers.Set(name, headers.Get(name).String())
+			value := headers.Get(name).String()
+			if !validHeader(name, value) {
+				throw(fmt.Errorf("%s: invalid header %q", call, name))
+			}
+			o.headers.Set(name, value)
 		}
 	}
 	return o
 }
 
 // throwNet throws err, a failed exchange with origin, as an error that says
-// what happened without the request's path, query or headers. When the script
+// what happened in words of its own (safeReason), without the path, query or
+// headers of the request or anything the server sent. When the script
 // itself is being stopped it throws ErrTerminated instead. connected says a
 // connection was made at some point. The transport sends a request again when
 // a reused connection drops, so a failure to connect can come after the server
@@ -249,10 +275,6 @@ func (eng *Engine) netOptions(call string, v goja.Value) netOpts {
 func (eng *Engine) throwNet(call, origin string, timeout time.Duration, connected bool, err error) {
 	if eng.ctx.Err() != nil {
 		panic(eng.vm.NewGoError(ErrTerminated))
-	}
-	var ue *url.Error
-	if errors.As(err, &ue) { // its text holds the whole URL
-		err = ue.Err
 	}
 	var op *net.OpError
 	code := netCodeNetwork
@@ -263,15 +285,15 @@ func (eng *Engine) throwNet(call, origin string, timeout time.Duration, connecte
 		code = netCodeTimeout
 		err = netReason(fmt.Sprintf("no answer within %s", timeout))
 	}
+	reason := safeReason(err)
 	slog.Warn("V3 script network call failed", "node", eng.session.NodeNumber,
-		"call", call, "host", origin, "code", code, "error", logReason(err))
-	panic(eng.netError(code, fmt.Errorf("%s: %s: %w", call, origin, err)))
+		"call", call, "host", origin, "code", code, "error", reason)
+	panic(eng.netError(code, fmt.Errorf("%s: %s: %s", call, origin, reason)))
 }
 
-// logReason describes err for the log without any text a server sent. Errors
-// from the HTTP and WebSocket libraries can quote a response header, such as a
+// safeReason describes err without any text a server sent. Errors from the HTTP and WebSocket libraries can quote a response header, such as a
 // Location with a token in it.
-func logReason(err error) string {
+func safeReason(err error) string {
 	var (
 		reason    netReason
 		dns       *net.DNSError
