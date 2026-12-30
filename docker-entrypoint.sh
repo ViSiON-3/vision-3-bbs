@@ -12,13 +12,15 @@
 # chown; carry on and let the writes succeed or fail on their own merits.
 # ---------------------------------------------------------------------------
 if [ "$(id -u)" = "0" ]; then
-    mkdir -p /vision3/configs /vision3/data /vision3/menus /vision3/menus.d /vision3/ziplab /vision3/temp /vision3/bin
+    mkdir -p /vision3/configs /vision3/data /vision3/menus /vision3/menus.d /vision3/ziplab /vision3/temp /vision3/bin \
+        /vision3/scripts/data /vision3/scripts/door-data
     # Walk the tree only when the mount root is not already ours. Docker creates
     # these owned by root on a fresh install, which is the case worth repairing;
     # on every restart afterwards a recursive pass would traverse the whole of
     # data/ -- every file area, every message base -- to change nothing.
     owner_uid=$(id -u vision3)
-    for d in /vision3/configs /vision3/data /vision3/temp /vision3/bin; do
+    for d in /vision3/configs /vision3/data /vision3/temp /vision3/bin \
+        /vision3/scripts/data /vision3/scripts/door-data; do
         if [ "$(stat -c %u "$d" 2>/dev/null)" != "$owner_uid" ]; then
             chown -R vision3:vision3 "$d" 2>/dev/null
         fi

@@ -28,6 +28,11 @@ func executeV3ScriptDoor(ctx *DoorCtx) error {
 		return fmt.Errorf("resolving working directory: %w", err)
 	}
 
+	dataFolder, err := ctx.Config.ScriptDataFolder()
+	if err != nil {
+		return fmt.Errorf("v3_script door '%s': %w", ctx.DoorName, err)
+	}
+
 	// Set up a read interrupt so the engine's copier goroutine can be
 	// cleanly stopped when the script exits, preventing it from consuming
 	// the next keypress meant for the menu system.
@@ -41,6 +46,7 @@ func executeV3ScriptDoor(ctx *DoorCtx) error {
 		Script:     ctx.Config.Script,
 		WorkingDir: workDir,
 		Args:       ctx.Config.Args,
+		DataFolder: dataFolder,
 		Prompt:     ctx.Prompt,
 		Menu:       ctx.Menu,
 		MaxRunTime: v3ScriptRunLimit(ctx.Config),

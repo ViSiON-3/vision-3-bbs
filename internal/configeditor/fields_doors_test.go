@@ -231,3 +231,32 @@ func TestAllMsgAreasField(t *testing.T) {
 		}
 	}
 }
+
+// A VPL door's data folder is saved as the door will use it, and a name that
+// can't be a folder is refused; other doors don't have the setting.
+func TestDataFolderField(t *testing.T) {
+	m := newDoorModel(map[string]config.DoorConfig{
+		"VOTE": {Code: "VOTE", Name: "Vote", Type: "v3_script", Script: "vote.js"},
+	})
+	m.recordEditIdx = 0
+	fld := findField(t, m.buildRecordFields(), "Data Folder")
+	if err := fld.Set(" Vote "); err != nil {
+		t.Fatalf("Set: %v", err)
+	}
+	if err := fld.Set("../data"); err == nil {
+		t.Error("Set(../data) accepted, want an error")
+	}
+	if got := m.configs.Doors["VOTE"].DataFolder; got != "vote" {
+		t.Errorf("persisted DataFolder = %q, want vote", got)
+	}
+	if err := fld.Set(""); err != nil || m.configs.Doors["VOTE"].DataFolder != "" {
+		t.Errorf("clearing it: %v, saved %q", err, m.configs.Doors["VOTE"].DataFolder)
+	}
+	m = newDoorModel(map[string]config.DoorConfig{"LORD": {Code: "LORD", Name: "LORD"}})
+	m.recordEditIdx = 0
+	for _, f := range m.buildRecordFields() {
+		if f.Label == "Data Folder" {
+			t.Error("shown for a native door")
+		}
+	}
+}

@@ -48,6 +48,9 @@ type DoorConfig struct {
 	// AllMessageAreas lets a v3_script door read and post in every message
 	// area, whoever the caller is. Off, it has the caller's own access.
 	AllMessageAreas bool `json:"all_message_areas,omitempty"`
+	// DataFolder is a v3_script door's own folder for the data its script
+	// saves; blank is the folder such doors share. See ScriptDataFolder.
+	DataFolder string `json:"data_folder,omitempty"`
 	// DOS door fields
 	IsDOS        bool   `json:"is_dos,omitempty"`        // true = DOS door launched via a DOS emulator
 	DriveCPath   string `json:"drive_c_path,omitempty"`  // Path to drive_c directory (default: ~/.dosemu/drive_c)
@@ -109,6 +112,32 @@ func (d DoorConfig) ScriptRunLimit() time.Duration {
 // set: the most the config editor accepts, and what ScriptRunLimit uses for
 // anything larger.
 const MaxScriptRunMinutes = 9999
+
+// dataFolderPattern is what a data folder may be called: one plain directory
+// name that means the same on every system the BBS runs on.
+var dataFolderPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
+
+// deviceNamePattern matches the names Windows keeps for devices, which can't
+// be directories there.
+var deviceNamePattern = regexp.MustCompile(`^(con|prn|aux|nul|com[0-9]|lpt[0-9])$`)
+
+// ScriptDataFolder is DataFolder in the form scripting.ScriptConfig.DataFolder
+// takes: trimmed and in lower case, or "" for the shared folder. A name that
+// can't be used is an error, never the shared folder, so a typing mistake
+// can't put a door's data among other doors'.
+func (d DoorConfig) ScriptDataFolder() (string, error) {
+	name := strings.ToLower(strings.TrimSpace(d.DataFolder))
+	if name == "" {
+		return "", nil
+	}
+	if !dataFolderPattern.MatchString(name) {
+		return "", fmt.Errorf("data folder %q: use up to 32 letters, digits, - and _, starting with a letter or digit", d.DataFolder)
+	}
+	if deviceNamePattern.MatchString(name) {
+		return "", fmt.Errorf("data folder %q: Windows keeps that name for a device", d.DataFolder)
+	}
+	return name, nil
+}
 
 // DefaultDisconnectKey is the control character that hangs up a remote door
 // session from the caller's end. Ctrl-] is what Synchronet's gateway uses, so

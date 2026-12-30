@@ -241,8 +241,8 @@ func TestDataFilePath(t *testing.T) {
 			t.Errorf("dataFilePath(%+v) = %q, want %q", tt.cfg, got, tt.want)
 		}
 	}
-	if sandboxRoot(tests[1].cfg) != filepath.Join(root, "scripts", "data") {
-		t.Errorf("sandboxRoot for subdir = %q", sandboxRoot(tests[1].cfg))
+	if dataRoot(tests[1].cfg) != filepath.Join(root, "scripts", "data") {
+		t.Errorf("dataRoot for subdir = %q", dataRoot(tests[1].cfg))
 	}
 }
 

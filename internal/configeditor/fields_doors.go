@@ -398,6 +398,20 @@ func (m *Model) fieldsDoor() []fieldDef {
 			Get: func() string { return uitext.BoolToYN(dPtr.AllMessageAreas) },
 			Set: func(val string) error { dPtr.AllMessageAreas = uitext.YNToBool(val); save(); return nil },
 		})
+		row++
+		fields = append(fields, fieldDef{
+			Label: "Data Folder", Help: "The script's own folder in scripts/door-data for what it saves (blank=shared)", Type: ftString, Col: 3, Row: row, Width: 32, MaxLen: 32,
+			Get: func() string { return dPtr.DataFolder },
+			Set: func(val string) error {
+				folder, err := config.DoorConfig{DataFolder: val}.ScriptDataFolder()
+				if err != nil {
+					return err
+				}
+				dPtr.DataFolder = folder
+				save()
+				return nil
+			},
+		})
 	} else if isRLogin(dPtr) || isTelnet(dPtr) {
 		// Outbound door-server fields. There is no local program, so nothing
 		// here concerns commands, dropfiles or the environment. Host, port,

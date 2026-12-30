@@ -49,6 +49,11 @@ type harnessOpts struct {
 	session     func(*SessionContext)
 	// workingDir overrides the engine working dir (relative to root).
 	workingDir string
+	// root is the directory to build in, for engines that share one board;
+	// "" for a new one.
+	root string
+	// dataFolder is ScriptConfig.DataFolder.
+	dataFolder string
 	// prompt is the prompt kind the script stands in for (ScriptConfig.Prompt).
 	prompt       string
 	requestPause func()
@@ -57,7 +62,10 @@ type harnessOpts struct {
 // newHarness builds an engine for one test and registers its cleanup.
 func newHarness(t *testing.T, o harnessOpts) *scriptHarness {
 	t.Helper()
-	root := t.TempDir()
+	root := o.root
+	if root == "" {
+		root = t.TempDir()
+	}
 	scriptsDir := filepath.Join(root, "scripts")
 	// scripts/data ships in the repo (.gitkeep); mirror that layout.
 	for _, d := range []string{filepath.Join(root, "menus"), filepath.Join(scriptsDir, "data")} {
@@ -108,6 +116,7 @@ func newHarness(t *testing.T, o harnessOpts) *scriptHarness {
 		MaxRunTime:   o.maxRunTime,
 		Prompt:       o.prompt,
 		RequestPause: o.requestPause,
+		DataFolder:   o.dataFolder,
 	}, o.providers)
 
 	h := &scriptHarness{
