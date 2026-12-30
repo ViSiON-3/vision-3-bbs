@@ -81,7 +81,7 @@ See [Login sequence steps](#login-sequence-steps) at the end of this page, and [
 | Command | Data | What it does | Access |
 | --- | --- | --- | --- |
 | `LISTMSGAR` | none | Lists the message areas in the current conference from the `MSGAREA` templates, then pauses. | Works logged out (shows all conferences) |
-| `SELECTMSGAREA` | none | Lightbar area picker. Left and right switch conference, Enter joins. Falls back to a text prompt if the `MSGAREA` templates are missing. | Conference and area ACS |
+| `SELECTMSGAREA` | `CURRENT` to start in the caller's current conference | Lightbar area picker. The caller picks a conference, then an area in it; with one conference the areas come straight up. Left and right switch conference, Enter joins, Esc goes back. Falls back to a text prompt if the `MSGAREA` templates are missing. | Conference and area ACS |
 | `CHANGEMSGCONF` | none | Lightbar conference picker from the `MSGCONF` templates. Joining also selects the first area in it. | Conference ACS |
 | `NEXTMSGAREA` | none | Next readable area in the current conference, wrapping. | |
 | `PREVMSGAREA` | none | Previous readable area in the current conference, wrapping. | |
@@ -92,7 +92,7 @@ See [Login sequence steps](#login-sequence-steps) at the end of this page, and [
 | `COMPOSEMSG` | Area tag, optional. Blank posts to the current area. | Posts a new message. Prompts for title and recipient, then opens the editor. In `PRIVMAIL` the recipient must be an existing user and the message is private; in netmail areas it needs an FTN address. An unknown tag prints an error and returns. | Area write ACS |
 | `PROMPTANDCOMPOSEMESSAGE` | none | Lists areas, asks for an area tag or number, then posts as `COMPOSEMSG` would. Not used in the stock menus. | Area write ACS |
 | `NEWSCAN` | `CURRENT` to preset the scope to the current area, `NOW` to skip the setup screen, in either order (`CURRENT NOW`). Without `CURRENT` the scope is the tagged areas. | Newscan setup screen (`NSCANHDR.ANS`), then reads new messages. The user can still change the scope on the setup screen. With `NOW` there is no setup screen: the scan starts at once with its defaults (new messages, pointers updated), as if Enter had been pressed there, which lets a [command chain](menus/menu-system.md#chaining-commands) end in a scan. | Area read ACS |
-| `NEWSCANCONFIG` | none | Tag and untag areas for the personal newscan. The same tag set drives QWK downloads. | |
+| `NEWSCANCONFIG` | none | Tag and untag areas for the personal newscan, by conference when they don't all fit on the screen. The same tag set drives QWK downloads. | |
 | `UPDATENEWSCAN` | none | Moves last-read pointers. Prompts for a date, `A` for everything new or `N` for everything read, then asks for all conferences or the current one. | Area read ACS |
 | `SEARCHMSGS` | Scope: blank or `G` searches the current conference, `C` the current area, `A` every conference. | Asks for a search, then lists the messages whose subject or body matches, a page at a time. Words, "quoted phrases", `AND`, `OR`, `NOT` and parentheses; see [Searching Messages](messages/message-areas.md#searching-messages). Typing a result's number opens it in the reader. Doesn't move last-read pointers. | Conference and area read ACS; private mail and twit rules |
 | `GETHEADERTYPE` | none | Lightbar picker for the message header style, from `MSGHDR.BAR` and the files in `templates/message_headers/`. | Silent when logged out |

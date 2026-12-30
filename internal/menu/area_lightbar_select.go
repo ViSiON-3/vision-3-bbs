@@ -14,7 +14,8 @@ import (
 
 // runSelectMessageAreaLightbar is the lightbar version of runSelectMessageArea.
 // It uses arrow-key navigation and paging for large area lists, with left/right
-// arrows switching the conference filter.
+// arrows switching the conference filter. When more than one conference has
+// areas for the caller they pick the conference first, unless args is CURRENT.
 func runSelectMessageAreaLightbar(c *cmdCtx, args string) (*user.User, string, error) {
 	e := c.e
 	s := c.s
@@ -49,10 +50,14 @@ func runSelectMessageAreaLightbar(c *cmdCtx, args string) (*user.User, string, e
 
 	// Build accessible conference list for left/right navigation.
 	var accessibleConfs []accessibleConf
+	var withAreas []confPickItem // the ones with an area the caller can read
 	if e.ConferenceMgr != nil {
 		for _, conf := range e.ConferenceMgr.ListConferences() {
 			if checkACS(conf.ACS, currentUser, s, terminal, sessionStartTime) {
 				accessibleConfs = append(accessibleConfs, accessibleConf{id: conf.ID, name: conf.Name})
+				if findFirstAccessibleAreaInConference(e, s, terminal, currentUser, conf.ID, sessionStartTime) != nil {
+					withAreas = append(withAreas, confPickItem{id: conf.ID, name: conf.Name, description: conf.Description})
+				}
 			}
 		}
 	}
@@ -96,7 +101,6 @@ func runSelectMessageAreaLightbar(c *cmdCtx, args string) (*user.User, string, e
 		outputMode:  outputMode,
 		currentUser: currentUser,
 		nodeNumber:  nodeNumber,
-		items:       buildAreaList(filterConfID),
 		buildItemLine: func(area *message.MessageArea, displayIdx int) string {
 			counts := areaCounts[area.ID]
 			// The picker has no visible row numbers, so the ^ID gutter carries
@@ -109,7 +113,6 @@ func runSelectMessageAreaLightbar(c *cmdCtx, args string) (*user.User, string, e
 			return strings.TrimRight(line, "\r\n")
 		},
 		hint:       "|08[ |15Up|08/|15Dn|08 ] Nav  [ |15Lt|08/|15Rt|08 ] Conf  [ |15PgUp|08/|15PgDn|08 ] Page  [ |15Enter|08 ] Select  [ |15Q|08 ] Quit",
-		headerName: confNameFor(filterConfID),
 		topBytes:   topBytes,
 		hiColorSeq: resolveAreaHiColor(e, c.currentUser, "MSGAREAHI", nodeNumber),
 		termWidth:  termWidth,
@@ -117,16 +120,19 @@ func runSelectMessageAreaLightbar(c *cmdCtx, args string) (*user.User, string, e
 	}
 	p.computeLayout(measureAreaHeaderRows(e, topBytes, currentUser, nodeNumber))
 
-	p.onSideNav = func(left bool) {
-		if left {
-			filterConfID = prevConf(accessibleConfs, filterConfID)
-		} else {
-			filterConfID = nextConf(accessibleConfs, filterConfID)
-		}
+	showConf := func(confID int) {
+		filterConfID = confID
 		p.items = buildAreaList(filterConfID)
 		p.headerName = confNameFor(filterConfID)
 		p.selectedIndex, p.topIndex = 0, 0
 		p.needFullRedraw = true
+	}
+	p.onSideNav = func(left bool) {
+		if left {
+			showConf(prevConf(accessibleConfs, filterConfID))
+		} else {
+			showConf(nextConf(accessibleConfs, filterConfID))
+		}
 	}
 
 	p.onSelect = func(idx int) (bool, *user.User, string, error) {
@@ -148,5 +154,32 @@ func runSelectMessageAreaLightbar(c *cmdCtx, args string) (*user.User, string, e
 		return true, currentUser, "", nil
 	}
 
-	return p.run(s)
+	if len(withAreas) < 2 || strings.EqualFold(strings.TrimSpace(args), "CURRENT") {
+		showConf(filterConfID)
+		return p.run(s)
+	}
+	confTop, errTop := readTemplateFile(e.templateFile("MSGCONF.TOP"))
+	confMid, errMid := readTemplateFile(e.templateFile("MSGCONF.MID"))
+	if errTop != nil || errMid != nil {
+		slog.Warn("MSGCONF templates unavailable, showing the current conference's areas", "node", nodeNumber, "topError", errTop, "midError", errMid)
+		showConf(filterConfID)
+		return p.run(s)
+	}
+	p.hint = "|08[ |15Up|08/|15Dn|08 ] Nav  [ |15Lt|08/|15Rt|08 ] Conf  [ |15Enter|08 ] Select  [ |15Esc|08 ] Back  [ |15Q|08 ] Quit"
+	confs := newMsgConfPicker(c, withAreas, confNameFor(filterConfID), confTop, confMid)
+	for {
+		selectConf(confs, filterConfID)
+		chosen := 0
+		confs.onSelect = func(idx int) (bool, *user.User, string, error) {
+			chosen = withAreas[idx].id
+			return true, currentUser, "", nil
+		}
+		if u, next, err := confs.run(s); chosen == 0 {
+			return u, next, err
+		}
+		showConf(chosen)
+		if u, next, err := p.run(s); !p.backedOut {
+			return u, next, err
+		}
+	}
 }

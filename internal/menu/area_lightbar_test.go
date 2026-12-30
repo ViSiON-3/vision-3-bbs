@@ -55,10 +55,40 @@ func TestClampSelectionBounds(t *testing.T) {
 	}
 
 	// Selection above the window must scroll topIndex up.
-	p.selectedIndex = 2
+	p.selectedIndex = 3
 	p.clampSelection()
-	if p.topIndex != 2 {
-		t.Errorf("topIndex after scroll up: got %d, want 2", p.topIndex)
+	if p.topIndex != 1 {
+		t.Errorf("topIndex after scroll up: got %d, want 1", p.topIndex)
+	}
+}
+
+// The highlight stays clear of the first and last rows while there are more
+// items past them, so the caller sees what comes next.
+func TestScrollKeepsItemsInView(t *testing.T) {
+	const visible, total = 18, 60
+	for name, tc := range map[string]struct{ from, to, step int }{
+		"down": {0, total - 1, 1}, "up": {total - 1, 0, -1},
+	} {
+		top := scrollTop(0, tc.from, visible, total)
+		for sel := tc.from; sel != tc.to+tc.step; sel += tc.step {
+			next := scrollTop(top, sel, visible, total)
+			if d := next - top; d < -1 || d > 1 {
+				t.Errorf("%s to %d: the list jumped %d rows", name, sel, d)
+			}
+			top = next
+			above, below := sel-top, top+visible-1-sel
+			if above < min(scrollMargin, sel) || below < min(scrollMargin, total-1-sel) {
+				t.Errorf("%s to %d: %d rows above and %d below", name, sel, above, below)
+			}
+		}
+	}
+	if got := scrollTop(4, 2, visible, 5); got != 0 {
+		t.Errorf("a list that fits is scrolled to %d", got)
+	}
+	for sel := range 10 { // two rows leave no room for a margin
+		if top := scrollTop(0, sel, 2, 10); sel < top || sel > top+1 {
+			t.Errorf("item %d is off a 2-row window at %d", sel, top)
+		}
 	}
 }
 

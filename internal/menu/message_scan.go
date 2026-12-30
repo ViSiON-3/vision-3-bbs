@@ -431,9 +431,11 @@ func runGetScanType(ih *editor.InputHandler, e *MenuExecutor, terminal *term.Ter
 	}
 }
 
-// areaListItem represents an item in the newscan config list (area or conference header)
+// areaListItem is a row of the newscan config list: an area, the header over a
+// conference's areas, or a conference to open (areas).
 type areaListItem struct {
 	area     *message.MessageArea
 	confName string
 	isHeader bool
+	areas    []areaListItem
 }
