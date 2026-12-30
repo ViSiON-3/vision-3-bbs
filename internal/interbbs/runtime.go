@@ -47,10 +47,12 @@ func dispatch(mode string) (result error) {
 		}
 		return err
 	}
+	var slot time.Time
 	name, lock, adapter := "bre", "cycle.lock", bre
 	switch mode {
 	case "fe-play", "fe-cycle", "fe-sync", "fe-initialize":
-		name, adapter = "fe", realm("fe").run
+		name = "fe"
+		adapter = func(ctx context.Context, action string) error { return realm("fe").run(ctx, action, slot) }
 		mode = strings.TrimPrefix(mode, "fe-")
 	case "ox-play", "ox-cycle", "ox-sync":
 		name, lock, adapter = "ironox", "ironox.lock", ironOx
@@ -66,8 +68,9 @@ func dispatch(mode string) (result error) {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer cancel()
 	if name == "fe" && action == "cycle" {
-		ready, e := falconSlot(ctx)
-		if e != nil || !ready {
+		var e error
+		slot, e = falconSlot(ctx)
+		if e != nil || slot.IsZero() {
 			return e
 		}
 	}
@@ -89,8 +92,8 @@ func dispatch(mode string) (result error) {
 // realm selects the DOS command and maintenance profile shared by BRE and FE.
 type realm string
 
-func bre(ctx context.Context, mode string) error { return realm("bre").run(ctx, mode) }
-func (r realm) run(ctx context.Context, mode string) error {
+func bre(ctx context.Context, mode string) error { return realm("bre").run(ctx, mode, time.Time{}) }
+func (r realm) run(ctx context.Context, mode string, slot time.Time) error {
 	wd, err := os.Getwd()
 	if err != nil {
 		return err
@@ -164,7 +167,11 @@ func (r realm) run(ctx context.Context, mode string) error {
 	defer cancel()
 	slog.Info("cycle start")
 	transportErr := syncGame(ctx)
-	return r.cycle(ctx, transportErr, r.maintenance)
+	process := r.maintenance
+	if r == "fe" {
+		process = falconExporter(slot, process)
+	}
+	return r.cycle(ctx, transportErr, process)
 }
 
 func (r realm) cycle(ctx context.Context, transportErr error, process func(context.Context, string) error) error {

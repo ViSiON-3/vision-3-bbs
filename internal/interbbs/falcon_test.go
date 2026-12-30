@@ -1,9 +1,11 @@
 package interbbs
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -87,4 +89,30 @@ func TestFalconArchivePublishesCompleteEntryWithoutFollowingDanglingLink(t *test
 	if got, err := os.ReadFile(path); err != nil || string(got) != string(data) {
 		t.Fatalf("incomplete archive %q: %v", got, err)
 	}
+}
+
+func TestFalconVariableExchangeCannotMoveExportsIntoSameSecond(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		boards := map[int]string{1: "a", 2: "b"}
+		for n, mode := range []string{"planetary", "outbound"} {
+			at := falconTime(start, n+1, boards)
+			if n == 0 {
+				time.Sleep(6 * time.Second)
+			}
+			process := falconExporter(at, func(_ context.Context, cmd string) error {
+				if cmd == mode && !time.Now().Equal(at.Add(10*time.Second)) {
+					t.Errorf("%s started at %v, expected %v", cmd, time.Now(), at.Add(10*time.Second))
+				}
+				return nil
+			})
+			if err := process(t.Context(), mode); err != nil {
+				t.Fatal(err)
+			}
+		}
+		late := falconExporter(falconTime(start, 1, boards), func(context.Context, string) error { t.Fatal("ran a late export"); return nil })
+		if err := late(t.Context(), "outbound"); err == nil {
+			t.Fatal("missed export not reported")
+		}
+	})
 }

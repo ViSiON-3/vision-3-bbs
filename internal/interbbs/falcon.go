@@ -15,29 +15,29 @@ import (
 
 // FE can discard different senders' packets generated in the same second.
 // Schedule before taking the door lock. Spread larger rosters over minutes.
-func falconSlot(ctx context.Context) (bool, error) {
+func falconSlot(ctx context.Context) (time.Time, error) {
 	raw, err := os.ReadFile("board.json")
 	if err != nil {
-		return false, err
+		return time.Time{}, err
 	}
 	var c config
 	if err = json.Unmarshal(raw, &c); err != nil {
-		return false, err
+		return time.Time{}, err
 	}
 	n, err := strconv.Atoi(filepath.Base(c.Game))
 	if err != nil || !c.FalconsEye || n < 1 || n > 255 || c.Boards[n] == "" {
-		return false, fmt.Errorf("invalid Falcon's Eye board")
+		return time.Time{}, fmt.Errorf("invalid Falcon's Eye board")
 	}
 	now := time.Now()
 	at := falconTime(now, n, c.Boards)
 	if at.IsZero() {
-		return false, nil
+		return time.Time{}, nil
 	}
 	select {
 	case <-ctx.Done():
-		return false, ctx.Err()
+		return time.Time{}, ctx.Err()
 	case <-time.After(time.Until(at)):
-		return true, nil
+		return at, nil
 	}
 }
 
@@ -110,4 +110,23 @@ func archiveFalcon(in, archive string) error {
 		return atomicfile.SyncDir(archive)
 	}
 	return nil
+}
+
+// Start the exporting DOS command on the board's own clock boundary,
+// independent of time spent on exchange, recon and inbound processing.
+func falconExporter(slot time.Time, run func(context.Context, string) error) func(context.Context, string) error {
+	at := slot.Add(10 * time.Second)
+	return func(ctx context.Context, mode string) error {
+		if mode == "planetary" || mode == "outbound" {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Until(at)):
+			}
+			if time.Now().Unix() != at.Unix() {
+				return fmt.Errorf("missed FE %s export slot at %s, retry next cycle", mode, at.Format(time.RFC3339))
+			}
+		}
+		return run(ctx, mode)
+	}
 }

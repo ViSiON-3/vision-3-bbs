@@ -49,8 +49,12 @@ preview writes configuration only. Back up existing games separately.
 
 The event polls every minute. Keep clocks synchronized. Boards start
 four seconds apart in board-number order, rotating groups of eight each
-minute. Slots start at second 2 of the minute. A busy door or a late
-scheduler waits until the next assigned slot. The first idle cycle each local day
+minute. Slots start at second 2 of the minute. A busy door or late
+scheduler skips that invocation. Make sure the scheduler has capacity
+before the assigned slot. The adapter starts PLANETARY or OUTBOUND
+ten seconds after the assigned start. If preparation overruns that
+second, the cycle reports a missed export and retains pending work for
+the next eligible invocation. The first idle cycle each local day
 runs PLANETARY. Player sessions trigger recon and export. Use
 `../../v3interbbs fe status` from `doors/fe` to check progress.
 `fe sync` transfers files only.
