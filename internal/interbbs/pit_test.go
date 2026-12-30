@@ -210,3 +210,11 @@ func TestPitOldDisconnectCannotExpireNewGracePeriod(t *testing.T) {
 		}
 	})
 }
+
+func TestPitMinutesCannotWrapAtWireLimit(t *testing.T) {
+	for value, want := range map[string]uint16{"": 0, "-1": 0, "0": 0, "1": 1, "1440": 1440, "1441": 1440, "65536": 1440, "18446744073709551616": 0} {
+		if got := pitMinutes(value); got != want {
+			t.Errorf("pitMinutes(%q) = %d, want %d", value, got, want)
+		}
+	}
+}

@@ -105,6 +105,17 @@ type pitLogin struct {
 	Minutes uint16
 }
 
+func pitMinutes(value string) uint16 {
+	minutes, err := strconv.ParseUint(value, 10, 64)
+	if err != nil {
+		return 0
+	}
+	if minutes > 1440 {
+		return 1440
+	}
+	return uint16(minutes)
+}
+
 func runPit(mode string) error {
 	b, e := os.ReadFile(mode + ".json")
 	if e != nil {
@@ -128,8 +139,8 @@ func runPit(mode string) error {
 		return e
 	}
 	id, parseErr := strconv.ParseUint(os.Getenv("BBS_USERID"), 10, 32)
-	mins, e := strconv.Atoi(os.Getenv("BBS_TIMELEFT"))
-	if parseErr != nil || id == 0 || e != nil || mins < 1 {
+	mins := pitMinutes(os.Getenv("BBS_TIMELEFT"))
+	if parseErr != nil || id == 0 || mins == 0 {
 		return errors.New("invalid Pit caller or time limit")
 	}
 	c, e := tls.DialWithDialer(&net.Dialer{Timeout: 10 * time.Second}, "tcp", p.Address, cfg)
@@ -137,7 +148,7 @@ func runPit(mode string) error {
 		return e
 	}
 	defer func() { _ = c.Close() }()
-	if e = binary.Write(c, binary.BigEndian, pitLogin{uint8(p.Board), [32]byte(p.Token), uint32(id), uint16(min(mins, 1440))}); e != nil {
+	if e = binary.Write(c, binary.BigEndian, pitLogin{uint8(p.Board), [32]byte(p.Token), uint32(id), mins}); e != nil {
 		return e
 	}
 	go func() { _, _ = io.Copy(c, os.Stdin); stop() }()
