@@ -123,6 +123,9 @@ func breRegistration(root, configs string, d config.DoorConfig, event config.Eve
 		}
 	}
 	key, title := "B", "Barren Realms Elite"
+	if strings.HasPrefix(d.Code, "OX") {
+		key, title = "O", d.Name
+	}
 	if strings.HasPrefix(d.Code, "LORD") {
 		key, title = "L", d.Name
 	}
@@ -242,7 +245,7 @@ func (m *Model) installBRE() (err error) {
 	game := filepath.Dir(w.files[0].path)
 	exe := filepath.Join(w.root, "v3interbbs")
 	shared := true
-	if _, e := os.Stat(exe); os.IsNotExist(e) && !w.lord {
+	if _, e := os.Stat(exe); os.IsNotExist(e) && !w.lord && !w.ox {
 		exe = filepath.Join(w.root, "v3bre")
 		shared = false
 	}
@@ -250,7 +253,24 @@ func (m *Model) installBRE() (err error) {
 		return e
 	}
 	emulator, err := exec.LookPath("dosbox")
-	if w.lord {
+	if w.ox {
+		emulator, err = exec.LookPath("dosbox-x")
+	}
+	if w.engine == "rust" {
+		emulator, err = exec.LookPath(filepath.Join(base, "ironox"))
+	} else if w.engine == "dosemu2" {
+		if runtime.GOOS != "linux" {
+			return errors.New("select DOSEMU2 on Linux only")
+		}
+		emulator = m.configs.Server.DosemuPath
+		if emulator == "" {
+			emulator = "/usr/libexec/dosemu2/dosemu2.bin"
+		}
+		if !filepath.IsAbs(emulator) {
+			return errors.New("use an absolute DOSEMU2 binary path")
+		}
+		emulator, err = exec.LookPath(emulator)
+	} else if w.lord || w.ox {
 		if raw, e := os.ReadFile(filepath.Join(base, "dosbox.path")); e == nil {
 			bin := strings.TrimSpace(string(raw))
 			if !filepath.IsAbs(bin) {
@@ -291,6 +311,18 @@ func (m *Model) installBRE() (err error) {
 		event.Schedule, event.TimeoutSeconds = "*/5 * * * *", 240
 		door.Commands = []string{exe, "interlord", "play"}
 		event.Args = []string{"interlord", "cycle"}
+	} else if w.ox {
+		// The installation lock covers both play and maintenance. Door codes
+		// alone can collide across independent leagues on the same host.
+		door.SingleInstance = false
+		lockName = "ironox.lock"
+		if w.engine == "dosemu2" {
+			event.TimeoutSeconds = 230
+		}
+		door.Code, door.Name = fmt.Sprintf("OX%d", w.board()), "Iron Ox"
+		event.ID, event.Name = "ironox_exchange", "Iron Ox exchange and daily maintenance"
+		door.Commands = []string{exe, "ironox", "play"}
+		event.Args = []string{"ironox", "cycle"}
 	} else if shared {
 		door.Commands = []string{exe, "bre", "play"}
 		event.Args = []string{"bre", "cycle"}
@@ -313,7 +345,7 @@ func (m *Model) installBRE() (err error) {
 	}
 	defer func() { _ = os.Remove(lock) }()
 	var names []string
-	if !w.lord {
+	if !w.lord && !w.ox {
 		names = []string{"BRREG.DAT", "COORD.KEY", "BACKUP", "BULLETIN", "DATA"}
 		for _, name := range names {
 			if _, e := os.Lstat(filepath.Join(game, name)); !os.IsNotExist(e) {
@@ -327,21 +359,56 @@ func (m *Model) installBRE() (err error) {
 			}
 		}
 	}
-	if err = saveBRE(w.files); err != nil {
+	files := w.files
+	if w.ox {
+		files, err = w.stageOx(game, strings.TrimSpace(emulator))
+		if err != nil {
+			return err
+		}
+	} else if err = saveBRE(files); err != nil {
 		return err
 	}
-	path := breFile{filepath.Join(base, "dosbox.path"), []byte(emulator)}
-	pending, err := breMissing([]breFile{path})
-	if err != nil {
-		return err
-	}
-	if len(pending) > 0 {
-		if err = publishBRE(path); err != nil {
+	if w.engine != "rust" {
+		pathName := "dosbox.path"
+		if w.engine == "dosemu2" {
+			pathName = "dosemu.path"
+		}
+		path := breFile{filepath.Join(base, pathName), []byte(emulator)}
+		if w.ox {
+			files = append(files, path)
+		} else if err = saveBRE([]breFile{path}); err != nil {
 			return err
 		}
 	}
+	if w.ox {
+		var published []breFile
+		defer func() {
+			if err == nil {
+				return
+			}
+			for i := len(published) - 1; i >= 0; i-- {
+				f := published[i]
+				// Preserve files edited since publication.
+				missing, e := breMissing([]breFile{f})
+				if e == nil && len(missing) == 0 {
+					e = os.Remove(f.path)
+				}
+				err = errors.Join(err, e)
+			}
+		}()
+		pending, e := breMissing(files)
+		if e != nil {
+			return e
+		}
+		for _, f := range pending {
+			if err = publishBRE(f); err != nil {
+				return err
+			}
+			published = append(published, f)
+		}
+	}
 	var dest string
-	if !w.lord {
+	if !w.lord && !w.ox {
 		stage, err := stageBRE(base, game, exe)
 		if stage != "" {
 			defer func() { _ = os.RemoveAll(stage) }()

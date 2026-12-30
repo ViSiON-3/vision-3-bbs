@@ -8,14 +8,14 @@ This page explains every door setting and how doors behave while they run. **Set
 
 In `./config`, choose **7 Door Programs → 3 InterBBS League Setup**.
 Press **P** for [The Pit shared sessions](#the-pit-shared-sessions),
-**B** for [Barren Realms Elite](v3net/bre.md) or **L** for
+**R**, **U** or **O** for [Iron Ox](#iron-ox-310), **B** for [Barren Realms Elite](v3net/bre.md) or **L** for
 [LORD with Inter-LORD](v3net/interlord.md). Use a separate working
 directory for each game. BRE and Inter-LORD can share a V3Net
 subscription or binkd domain. On V3Net, **C** creates a roster on the local hub and **J** joins
 it on each board. **F** uses the FTN network and coordinator files already
 on disk. FTN roles come from the game's roster.
 
-For BRE and Inter-LORD, choose **D** and enter the game directory to inspect its lock,
+For BRE, Iron Ox and Inter-LORD, choose **D** and enter the game directory to inspect its lock,
 daily marker, last inbound pass, last cycle result and pending files.
 The list includes older spool directories, Inter-LORD exports awaiting
 netmail and matching FTN packets still in secure inbound. Inbound names
@@ -23,6 +23,66 @@ identify candidates. The cycle validates the sender inside Inter-LORD
 archives before staging them. An inbound pass means
 the DOS command ran with files waiting. Verify individual game results
 inside the game. A transport receipt alone only confirms staging.
+
+### Iron Ox 3.10
+
+Each board chooses its own engine. A native colony and a DOS colony
+can exchange packets in the same league. Put `v3interbbs` in the BBS
+root and start with a fresh directory on each Unix board. Choose one
+of these keys in InterBBS League Setup before creating or joining.
+
+* **R — Native Rust.** Build [RealDeuce/IronOx](https://github.com/RealDeuce/IronOx)
+  following its README. Copy the release executable to
+  `doors/ironox/ironox` and the upstream `data/` directory to
+  `doors/ironox/data/`. The wizard prepares `doors/ironox/colony/`.
+  The door uses the BBS byte stream and a temporary `DOOR.SYS`.
+* **U — DOSEMU2 on Linux x86-64.** Use the BBS DOSEMU2 executable setting
+  or the default `/usr/libexec/dosemu2/dosemu2.bin`. The adapter creates
+  a private C drive configuration and uses virtual COM1 for callers.
+* **O — DOSBox-X.** Install `dosbox-x` on PATH. Existing installations
+  without an engine setting continue using DOSBox-X.
+
+Both DOS choices require the original 3.10 files under
+`doors/ironox/drive/OX` with uppercase names, including `IRONOX.EXE`,
+`IRONOX.SAM` and `TEXT.OVR`. Use only trusted peers. The game accepts
+remote resets. Keep its private `MAIL` directory separate from your mailer.
+The wizard does not migrate existing saves between engines.
+
+* **V3Net** — On the subscribed hub, select **C**, choose league and
+  season, include subscribers with Space, then Enter and **S**. On each
+  board including the hub select its engine, then **J**. Board 1 coordinates.
+  The wizard generates matching colony names and internal addresses.
+  Keep the roster fixed for the season. Each archive must fit 47 KiB.
+* **FTN/binkd** — Use **F**, select the network, enter the league number
+  and supply the same coordinator-issued `OXNODES.DAT` on each board.
+  For a new league the coordinator prepares seven lines per colony
+  (number, name, FTN address, UUCP address, town, state, country).
+  Use `NONE` for an unused UUCP address. Assign 1 to the coordinator. The local
+  address selects the role. Configure authenticated direct links to every
+  peer, separate secure inbound and BSO outbound, and run binkd. Keep
+  spool, game and secure inbound on the same filesystem. Use a unique
+  league number on a shared inbound.
+
+Confirm the directory and press **A**. The wizard backs up registration
+files, adds the door and schedules a minute event. Board 1 initializes
+a new league with zero protection turns in a temporary copy. Members
+wait for its reset. Restart the boards and allow several cycles before
+playing. Only one caller or cycle runs per installation. Busy cycles defer.
+
+From `doors/ironox`, run `../../v3interbbs ironox status` for diagnostics.
+`sync` moves archives only. `cycle` runs daily MAINT at the first idle
+poll and PLANETARY for the daily roster, inbound files and queued actions.
+If the initial exchange fails, maintenance waits for the next successful poll.
+For FTN, invalid or oversized incoming archives stay in secure inbound.
+The poll logs and skips them. Inspect and move them out of secure inbound
+to stop repeated warnings. Invalid outbound archives stop exchange.
+New players may need the next daily roster before remote mail works.
+Keep the hexadecimal packet sequence intact, including the transition
+from `.009` to `.00A`. Check the game log (`colony/OX0.LOG` for Rust,
+`drive/OX/ox0.log` for DOSEMU2 or `drive/OX/OX0.LOG` for DOSBox-X)
+for maintenance exit code 10 and verify results
+in the game. After an interruption check for a running DOS session and
+back up the game before investigating stale locks or pending deliveries.
 
 ### The Pit shared sessions
 

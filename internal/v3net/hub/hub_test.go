@@ -604,7 +604,7 @@ func TestInterLORDTrailingSlashCannotReadBRERoster(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(h.cfg.DataDir, "bre.json"), data, 0600); err != nil {
 		t.Fatal(err)
 	}
-	for route, want := range map[string]int{"bre/": 200, "interlord/": 403} {
+	for route, want := range map[string]int{"bre/": 200, "interlord/": 403, "ironox/": 403} {
 		req := signedRequest(t, k, "POST", ts.URL+"/v3net/v1/testnet/"+route, `{"action":"roster"}`)
 		res := httptest.NewRecorder()
 		h.Mux().ServeHTTP(res, req)

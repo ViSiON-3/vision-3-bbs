@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/config"
@@ -40,5 +42,86 @@ func TestBREJoinFTNWithoutV3NetKeepsCoordinatorAddressesAndNoPasswords(t *testin
 		if e != nil || !bytes.Contains(b, []byte(v.want)) || bytes.Contains(b, []byte("private-value")) {
 			t.Fatalf("%s: %s %v", v.path, b, e)
 		}
+	}
+}
+
+func TestOxFTNWizardKeepsNativeEngineAndDoesNotCopyPasswords(t *testing.T) {
+	testOxFTNInstall(t, false)
+}
+
+func TestOxHostRegistrationFailureAllowsRetry(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell RESET fixture")
+	}
+	testOxFTNInstall(t, true)
+}
+
+func testOxFTNInstall(t *testing.T, host bool) {
+	m, dir := newDiskModel(t)
+	root := filepath.Dir(dir)
+	m.splashActive = false
+	m.configs.V3Net = config.V3NetConfig{}
+	m.configs.FTN = config.FTNConfig{SecureInboundPath: "secure", Networks: map[string]config.FTNNetworkConfig{"lab": {OwnAddress: "21:400/102", BinkdOutboundPath: "out", Links: []config.FTNLinkConfig{{Address: "21:400/101", SessionPassword: "private-value"}}}}}
+	if host {
+		n := m.configs.FTN.Networks["lab"]
+		n.OwnAddress, n.Links[0].Address = n.Links[0].Address, n.OwnAddress
+		m.configs.FTN.Networks["lab"] = n
+	}
+	for _, d := range []string{"secure", "out", "doors/ironox/data"} {
+		if err := os.MkdirAll(filepath.Join(root, d), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(name, data string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, name), []byte(data), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("doors/ironox/OXNODES.DAT", "1\nNorth\n21:400/101\nNONE\nTown\nON\nCA\n\n2\nSouth\n21:400/102\nNONE\nTown\nON\nCA\n")
+	write("doors/ironox/data/IRONOX.ANS", "art")
+	write("doors/ironox/ironox", "fixture")
+	write("v3interbbs", "fixture")
+	write("configs/doors.json", "[]")
+	write("configs/events.json", `{"events":[]}`)
+	m.configs.doorSnapshot = []byte("[]")
+	m.configs.eventSnapshot = []byte(`{"events":[]}`)
+	for _, d := range []string{"menus/v3/cfg", "menus/v3/mnu"} {
+		if err := os.MkdirAll(filepath.Join(root, d), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("menus/v3/cfg/DOORSM.CFG", "[]")
+	write("menus/v3/mnu/DOORSM.MNU", `{"PROMPT1":"original"}`)
+	m = press(t, m, "7", "3", "r", "f", "enter", "1", "1", "7", "enter")
+	wantScreen(t, m, "coordinator's OXNODES.DAT")
+	m = press(t, m, "enter", "enter")
+	if host {
+		wantScreen(t, m, "Rust", "Board 1")
+		const reset = `#!/bin/sh
+set -e
+for f in LC.KEY MAP.DAT DRONE.DAT NEWS001.DAT NLDATA.DAT PSTAT.DAT VDATA.DAT OUTD8A.02 NVDATA.DAT
+do echo state > "$f"; done
+`
+		write("doors/ironox/ironox", reset+`echo ' ' >> "$(dirname "$0")/../../configs/doors.json"`)
+		if err := m.installBRE(); err == nil || !strings.Contains(err.Error(), "file changed:") {
+			t.Fatalf("expected concurrent edit failure, got %v", err)
+		}
+		write("configs/doors.json", "[]")
+		write("doors/ironox/ironox", reset)
+	} else {
+		wantScreen(t, m, "Rust", "Board 2")
+	}
+	if runtime.GOOS == "windows" {
+		return
+	}
+	m = press(t, m, "a")
+	if m.bre.problem != "" {
+		t.Fatal(m.bre.problem)
+	}
+	wantScreen(t, m, "Iron Ox ready")
+	raw, e := os.ReadFile(filepath.Join(root, "doors/ironox/ironox.json"))
+	if e != nil || !bytes.Contains(raw, []byte(`"ox_engine": "rust"`)) || bytes.Contains(raw, []byte("private-value")) {
+		t.Fatal(string(raw), e)
 	}
 }

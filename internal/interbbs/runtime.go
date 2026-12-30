@@ -30,8 +30,11 @@ func dispatch(mode string) (result error) {
 	case "pit-play":
 		return runPit("play")
 	}
-	if mode == "bre-status" || mode == "lord-status" {
+	if mode == "ox-status" || mode == "bre-status" || mode == "lord-status" {
 		name := "bre"
+		if mode == "ox-status" {
+			name = "ironox"
+		}
 		if mode == "lord-status" {
 			name = "interlord"
 		}
@@ -43,6 +46,9 @@ func dispatch(mode string) (result error) {
 	}
 	name, lock, adapter := "bre", "cycle.lock", bre
 	switch mode {
+	case "ox-play", "ox-cycle", "ox-sync":
+		name, lock, adapter = "ironox", "ironox.lock", ironOx
+		mode = strings.TrimPrefix(mode, "ox-")
 	case "lord-play", "lord-cycle", "lord-sync":
 		name, lock, adapter = "lord", "lord.lock", lord
 	case "play", "cycle", "initialize", "bre-sync":
@@ -251,12 +257,15 @@ func door(ctx context.Context, name string, mins int) error {
 }
 
 func serialDoor(ctx context.Context, command string) error {
+	return serialSession(ctx, command, dos, "cp437")
+}
+func serialSession(ctx context.Context, command string, start func(context.Context, string, string) (*exec.Cmd, error), charset string) error {
 	l, e := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if e != nil {
 		return e
 	}
 	defer func() { _ = l.Close() }()
-	p, e := dos(ctx, fmt.Sprintf("nullmodem server:127.0.0.1 port:%d transparent:1 rxdelay:2", l.Addr().(*net.TCPAddr).Port), command)
+	p, e := start(ctx, fmt.Sprintf("nullmodem server:127.0.0.1 port:%d transparent:1 rxdelay:2", l.Addr().(*net.TCPAddr).Port), command)
 	if e != nil {
 		return e
 	}
@@ -271,8 +280,9 @@ func serialDoor(ctx context.Context, command string) error {
 	}
 	defer func() { _ = c.Close() }()
 	_ = l.Close()
-	go func() { _, _ = io.Copy(c, os.Stdin); _ = c.CloseWrite() }()
-	_, _ = io.Copy(os.Stdout, c)
+	input, output := pitStreams(charset, os.Stdin, c)
+	go func() { _, _ = io.Copy(c, input); _ = c.CloseWrite() }()
+	_, _ = io.Copy(os.Stdout, output)
 	return p.Wait()
 }
 

@@ -15,7 +15,7 @@ import (
 )
 
 func (m *Model) beginBREFTN() {
-	w := &breSetup{lord: m.bre.lord, step: "network", root: m.bre.root, network: m.bre.network}
+	w := &breSetup{engine: m.bre.engine, ox: m.bre.ox, lord: m.bre.lord, step: "network", root: m.bre.root, network: m.bre.network}
 	m.bre = w
 	if m.dirty {
 		w.problem = "Save FTN settings first."
@@ -45,6 +45,9 @@ func (m Model) loadBREFTN() error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
+	}
+	if w.ox {
+		return m.loadOx(data, network.OwnAddress)
 	}
 	roster, err := breftn.Parse(data, network.OwnAddress)
 	if err != nil {
