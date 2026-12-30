@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"time"
+
+	"github.com/ViSiON-3/vision-3-bbs/internal/atomicfile"
 )
 
 // FE can discard different senders' packets generated in the same second.
@@ -65,9 +67,17 @@ func archiveFalcon(in, archive string) error {
 	if err != nil {
 		return err
 	}
+	if len(files) == 0 {
+		return nil
+	}
 	if err = os.MkdirAll(archive, 0700); err != nil {
 		return err
 	}
+	// Persist the archive directory itself before relying on its entries.
+	if err = atomicfile.SyncDir(filepath.Dir(archive)); err != nil {
+		return err
+	}
+	retry := false
 	for _, f := range files {
 		if !f.Type().IsRegular() {
 			return fmt.Errorf("unexpected FE inbound entry %s", f.Name())
@@ -82,7 +92,7 @@ func archiveFalcon(in, archive string) error {
 		path := filepath.Join(archive, fmt.Sprintf("%x", data[:12]))
 		old, e := os.ReadFile(path)
 		if os.IsNotExist(e) {
-			if e = os.WriteFile(path, data, 0600); e != nil {
+			if e = atomicfile.WriteFileDurable(path, data, 0600); e != nil {
 				return e
 			}
 			continue
@@ -93,6 +103,11 @@ func archiveFalcon(in, archive string) error {
 		if !bytes.Equal(old, data) {
 			return fmt.Errorf("FE header collision: preserve %s and %s, request a fresh export", path, f.Name())
 		}
+		retry = true
+	}
+	// A previous rename may have succeeded while its directory sync failed.
+	if retry {
+		return atomicfile.SyncDir(archive)
 	}
 	return nil
 }

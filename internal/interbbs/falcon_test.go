@@ -66,3 +66,25 @@ func TestFalconLateStartCannotTakeNextBoardsSlot(t *testing.T) {
 		}
 	}
 }
+
+func TestFalconArchivePublishesCompleteEntryWithoutFollowingDanglingLink(t *testing.T) {
+	in, archive := t.TempDir(), t.TempDir()
+	data := []byte("123456789012payload")
+	if err := os.WriteFile(filepath.Join(in, "117F0201.002"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(archive, "313233343536373839303132")
+	target := filepath.Join(t.TempDir(), "unrelated")
+	if err := os.Symlink(target, path); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if err := archiveFalcon(in, archive); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(target); !os.IsNotExist(err) {
+		t.Fatal("archive wrote through a stale link")
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != string(data) {
+		t.Fatalf("incomplete archive %q: %v", got, err)
+	}
+}
