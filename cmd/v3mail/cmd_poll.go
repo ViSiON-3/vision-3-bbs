@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -19,6 +20,7 @@ import (
 	"github.com/ViSiON-3/vision-3-bbs/internal/config"
 	"github.com/ViSiON-3/vision-3-bbs/internal/filelock"
 	"github.com/ViSiON-3/vision-3-bbs/internal/ftn"
+	"github.com/ViSiON-3/vision-3-bbs/internal/logging"
 )
 
 // cmdPoll implements 'v3mail poll': fetch and send mail for every network in
@@ -220,6 +222,7 @@ func pollFTN(ctx context.Context, configDir, dataDir, only string, timeout time.
 			fmt.Fprintf(os.Stderr, "FTN: %s not found — start the BBS once or run the FTN Setup Wizard to create it\n", conf)
 			failed = true
 		} else {
+			rollBinkdLog(configDir, root, conf)
 			for _, t := range targets {
 				if ctx.Err() != nil {
 					failed = true
@@ -238,6 +241,24 @@ func pollFTN(ctx context.Context, configDir, dataDir, only string, timeout time.
 		failed = true
 	}
 	return failed
+}
+
+// rollBinkdLog applies the Logging settings to binkd's log before the calls add
+// to it. The BBS does this too while it runs the mailer, but a board can poll
+// without it.
+func rollBinkdLog(configDir, root, conf string) {
+	path := ftn.BinkdLogPath(conf, root)
+	if path == "" {
+		return
+	}
+	cfg, err := config.LoadServerConfig(configDir)
+	if err != nil {
+		slog.Warn("binkd log not rolled: reading config.json", "error", err)
+		return
+	}
+	if err := logging.NewFileRoller(cfg.Logging).Roll(path); err != nil {
+		slog.Warn("binkd log not rolled", "path", path, "error", err)
+	}
 }
 
 // binkdTransfer matches binkd's per-file log lines, e.g.
