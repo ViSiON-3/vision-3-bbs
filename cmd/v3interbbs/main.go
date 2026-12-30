@@ -1,4 +1,4 @@
-// Command v3interbbs runs BRE and Inter-LORD door sessions and league exchange.
+// Command v3interbbs runs The Pit, BRE and Inter-LORD door sessions and league exchange.
 package main
 
 import (
@@ -13,6 +13,6 @@ func main() {
 			os.Exit(interbbs.Run(mode))
 		}
 	}
-	fmt.Fprintln(os.Stderr, "usage: v3interbbs bre|interlord play|sync|cycle|status")
+	fmt.Fprintln(os.Stderr, "usage: v3interbbs pit host|play or v3interbbs bre|interlord play|sync|cycle|status")
 	os.Exit(2)
 }

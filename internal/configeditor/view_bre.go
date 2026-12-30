@@ -44,8 +44,28 @@ func (m Model) viewBRE() string {
 			line(row)
 		}
 		help = "Up/Down Scroll   Enter Refresh directory   Esc Back"
+	case "pit":
+		line("One shared DOS game, three concurrent callers over TLS.")
+		line("H  Host with DOSBox-X and configured doors/pit/drive/PIT4")
+		line("J  Join with a private invitation file from the host")
+	case "pitHost", "pitJoin":
+		if w.step == "pitHost" {
+			line("Listen address reachable by all boards (IP:port)")
+		} else {
+			line("Path to private invitation JSON (absolute or BBS-relative)")
+		}
+		input()
+		line("Enter creates credentials in doors/pit and registers PIT.")
+		help = "Enter Install   Esc Cancel"
+	case "pitReady":
+		line("The Pit registered. Restart the BBS.")
+		if w.installed {
+			line("From doors/pit run ../../v3interbbs pit host")
+			line("Send invite2.json and invite3.json privately, one per board.")
+		}
+		help = "Enter Return"
 	case "network":
-		line("B  Barren Realms Elite     L  Inter-LORD     F  FTN/binkd")
+		line("B  Barren Realms Elite     L  Inter-LORD     F  FTN/binkd   P  The Pit")
 		line("Or choose a V3Net subscription")
 		v := m.configs.V3Net
 		if !v.Enabled || len(v.Leaves) == 0 {
@@ -199,6 +219,9 @@ func (m Model) viewBRE() string {
 	title := "BRE League Setup"
 	if w.lord {
 		title = "Inter-LORD League Setup"
+	}
+	if strings.HasPrefix(w.step, "pit") {
+		title = "The Pit - Shared Sessions"
 	}
 	box := lipgloss.NewStyle().Border(lipgloss.NormalBorder()).Render(menuHeaderStyle.Render(centerText(title, 70)) + "\n" + strings.Join(lines, "\n"))
 	return m.globalHeaderLine() + "\n" + lipgloss.Place(m.width, m.height-1, lipgloss.Center, lipgloss.Center, box)

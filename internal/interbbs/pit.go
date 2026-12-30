@@ -1,0 +1,328 @@
+package interbbs
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/subtle"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"math/big"
+	"net"
+	"os"
+	"os/exec"
+	"os/signal"
+	"strconv"
+	"sync"
+	"syscall"
+	"time"
+)
+
+type pitInvite struct {
+	Address     string
+	Certificate []byte
+	Board       int
+	Token       []byte
+}
+type pitHost struct {
+	Address           string
+	Certificate, Seed []byte
+	Tokens            [][]byte
+}
+
+func (p pitInvite) client() (*tls.Config, error) {
+	host, port, e := net.SplitHostPort(p.Address)
+	n, _ := strconv.Atoi(port)
+	if e != nil || host == "" || net.ParseIP(host).IsUnspecified() || n < 1 || n > 65535 || len(p.Token) != 32 || p.Board < 1 || p.Board > 3 {
+		return nil, errors.New("invalid Pit invitation")
+	}
+	cert, e := x509.ParseCertificate(p.Certificate)
+	if e != nil {
+		return nil, e
+	}
+	pool := x509.NewCertPool()
+	pool.AddCert(cert)
+	if _, e = cert.Verify(x509.VerifyOptions{Roots: pool, DNSName: "pit.invalid"}); e != nil {
+		return nil, e
+	}
+	return &tls.Config{RootCAs: pool, ServerName: "pit.invalid", MinVersion: tls.VersionTLS13}, nil
+}
+
+// PitFiles prepares private host and board credentials or validates a join invitation.
+func PitFiles(address string, invite []byte) (map[string][]byte, error) {
+	files := map[string][]byte{}
+	if address == "" {
+		var p pitInvite
+		if e := json.Unmarshal(invite, &p); e != nil {
+			return nil, e
+		}
+		if _, e := p.client(); e != nil {
+			return nil, e
+		}
+		files["play.json"] = invite
+		return files, nil
+	}
+	pub, key, e := ed25519.GenerateKey(rand.Reader)
+	if e != nil {
+		return nil, e
+	}
+	now := time.Now()
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), DNSNames: []string{"pit.invalid"}, NotBefore: now.Add(-time.Hour), NotAfter: now.AddDate(10, 0, 0), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+	der, e := x509.CreateCertificate(rand.Reader, tmpl, tmpl, pub, key)
+	if e != nil {
+		return nil, e
+	}
+	h := pitHost{Address: address, Certificate: der, Seed: key.Seed()}
+	for i := 1; i <= 3; i++ {
+		token := make([]byte, 32)
+		rand.Read(token)
+		h.Tokens = append(h.Tokens, token)
+		p := pitInvite{address, der, i, token}
+		if _, e = p.client(); e != nil {
+			return nil, e
+		}
+		name := fmt.Sprintf("invite%d.json", i)
+		if i == 1 {
+			name = "play.json"
+		}
+		files[name], _ = json.MarshalIndent(p, "", "  ")
+	}
+	files["host.json"], _ = json.MarshalIndent(h, "", "  ")
+	return files, nil
+}
+
+// The fixed-size, big-endian login precedes the raw bidirectional serial stream.
+type pitLogin struct {
+	Board   uint8
+	Token   [32]byte
+	User    uint32
+	Minutes uint16
+}
+
+func runPit(mode string) error {
+	b, e := os.ReadFile(mode + ".json")
+	if e != nil {
+		return e
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if mode == "host" {
+		var h pitHost
+		if e = json.Unmarshal(b, &h); e != nil {
+			return e
+		}
+		return h.serve(ctx)
+	}
+	var p pitInvite
+	if e = json.Unmarshal(b, &p); e != nil {
+		return e
+	}
+	cfg, e := p.client()
+	if e != nil {
+		return e
+	}
+	id, parseErr := strconv.ParseUint(os.Getenv("BBS_USERID"), 10, 32)
+	mins, e := strconv.Atoi(os.Getenv("BBS_TIMELEFT"))
+	if parseErr != nil || id == 0 || e != nil || mins < 1 {
+		return errors.New("invalid Pit caller or time limit")
+	}
+	c, e := tls.DialWithDialer(&net.Dialer{Timeout: 10 * time.Second}, "tcp", p.Address, cfg)
+	if e != nil {
+		return e
+	}
+	defer func() { _ = c.Close() }()
+	if e = binary.Write(c, binary.BigEndian, pitLogin{uint8(p.Board), [32]byte(p.Token), uint32(id), uint16(min(mins, 1440))}); e != nil {
+		return e
+	}
+	go func() { _, _ = io.Copy(c, os.Stdin); stop() }()
+	context.AfterFunc(ctx, func() { _ = c.Close() })
+	_, e = io.Copy(os.Stdout, c)
+	return e
+}
+
+type pitHub struct {
+	mu    sync.Mutex
+	nodes [3]*pitSession
+	entry chan struct{}
+}
+
+// A session owns a node until DOS exits. Only the authenticated peer can
+// change during a reconnect. The hub lock never covers network I/O.
+type pitSession struct {
+	name   string
+	mu     sync.Mutex
+	peer   net.Conn
+	epoch  int
+	serial net.Conn
+	replay []byte
+	cancel context.CancelFunc
+}
+
+func (h pitHost) serve(ctx context.Context) error {
+	if len(h.Seed) != 32 || len(h.Tokens) != 3 {
+		return errors.New("invalid host credentials")
+	}
+	if _, e := exec.LookPath("dosbox-x"); e != nil {
+		return e
+	}
+	if _, e := os.Stat("drive/PIT4/PIT.EXE"); e != nil {
+		return e
+	}
+	release, e := reserve("pit.lock")
+	if e != nil {
+		return e
+	}
+	defer release()
+	cert := tls.Certificate{Certificate: [][]byte{h.Certificate}, PrivateKey: ed25519.NewKeyFromSeed(h.Seed)}
+	ln, e := tls.Listen("tcp", h.Address, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13})
+	if e != nil {
+		return e
+	}
+	defer func() { _ = ln.Close() }()
+	return h.accept(ctx, ln)
+}
+
+func (h pitHost) accept(ctx context.Context, ln net.Listener) error {
+	ctx, cancel := context.WithCancel(ctx)
+	context.AfterFunc(ctx, func() { _ = ln.Close() })
+	hub := &pitHub{entry: make(chan struct{}, 1)}
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	defer cancel()
+	slots := make(chan struct{}, 24)
+	for {
+		c, e := ln.Accept()
+		if e != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return e
+		}
+		select {
+		case slots <- struct{}{}:
+		default:
+			_ = c.Close()
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() { <-slots }()
+			defer func() { _ = c.Close() }()
+			_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+			var l pitLogin
+			if binary.Read(c, binary.BigEndian, &l) != nil || !h.valid(l) {
+				return
+			}
+			_ = c.SetDeadline(time.Time{})
+			hub.attach(ctx, c, l, &wg)
+		}()
+	}
+}
+
+func (h pitHost) valid(l pitLogin) bool {
+	return l.Board > 0 && int(l.Board) <= len(h.Tokens) && l.User > 0 && l.Minutes > 0 && l.Minutes <= 1440 && subtle.ConstantTimeCompare(l.Token[:], h.Tokens[l.Board-1]) == 1
+}
+
+func (h *pitHub) attach(ctx context.Context, c net.Conn, l pitLogin, wg *sync.WaitGroup) {
+	name := fmt.Sprintf("B%dU%d", l.Board, l.User)
+	h.mu.Lock()
+	var s *pitSession
+	free := -1
+	for i, v := range h.nodes {
+		if v == nil && free < 0 {
+			free = i
+		}
+		if v != nil && v.name == name {
+			s = v
+		}
+	}
+	if s == nil && free >= 0 {
+		run, cancel := context.WithTimeout(ctx, time.Duration(l.Minutes)*time.Minute)
+		s = &pitSession{name: name, cancel: cancel}
+		h.nodes[free] = s
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer cancel()
+			if e := s.launch(run, h.entry, free+1, int(l.Minutes)); e != nil {
+				slog.Warn("Pit session ended", "player", name, "error", e)
+				s.output([]byte("\r\nPit session ended.\r\n"))
+			}
+			s.mu.Lock()
+			if s.peer != nil {
+				_ = s.peer.Close()
+			}
+			s.cancel = nil
+			s.mu.Unlock()
+			h.mu.Lock()
+			h.nodes[free] = nil
+			h.mu.Unlock()
+		}()
+	}
+	h.mu.Unlock()
+	if s == nil {
+		_, _ = fmt.Fprint(c, "\r\nAll Pit nodes busy.\r\n")
+		return
+	}
+	s.mu.Lock()
+	if s.peer != nil || s.cancel == nil {
+		s.mu.Unlock()
+		_, _ = fmt.Fprint(c, "\r\nSession busy.\r\n")
+		return
+	}
+	s.peer = c
+	if s.serial == nil {
+		s.send([]byte("\r\nWaiting for The Pit. Players enter one at a time.\r\n"))
+	}
+	s.send(s.replay)
+	s.mu.Unlock()
+	buf := make([]byte, 1024)
+	for {
+		n, e := c.Read(buf)
+		s.mu.Lock()
+		if n > 0 && s.serial != nil {
+			_ = s.serial.SetWriteDeadline(time.Now().Add(3 * time.Second))
+			_, _ = s.serial.Write(buf[:n])
+		}
+		if e != nil {
+			s.peer = nil
+			s.epoch++
+			epoch := s.epoch
+			time.AfterFunc(90*time.Second, func() {
+				s.mu.Lock()
+				defer s.mu.Unlock()
+				if s.epoch == epoch && s.peer == nil && s.cancel != nil {
+					s.cancel()
+				}
+			})
+			s.mu.Unlock()
+			return
+		}
+		s.mu.Unlock()
+	}
+}
+
+func (s *pitSession) send(b []byte) {
+	if s.peer != nil && len(b) > 0 {
+		_ = s.peer.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		if _, e := s.peer.Write(b); e != nil {
+			_ = s.peer.Close()
+		}
+	}
+}
+func (s *pitSession) output(b []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.replay = append(s.replay, b...)
+	if len(s.replay) > 65536 {
+		s.replay = s.replay[len(s.replay)-65536:]
+	}
+	s.send(b)
+}

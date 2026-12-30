@@ -14,6 +14,7 @@ import (
 
 func TestSharedActionsKeepLegacyModesAndRejectUnknownGames(t *testing.T) {
 	for _, pair := range []struct{ game, action, legacy string }{
+		{"pit", "host", "pit-host"}, {"pit", "play", "pit-play"}, {"pit", "cycle", ""},
 		{"bre", "sync", "bre-sync"}, {"bre", "play", "play"}, {"bre", "cycle", "cycle"},
 		{"interlord", "play", "lord-play"}, {"interlord", "cycle", "lord-cycle"}, {"interlord", "sync", "lord-sync"},
 		{"bre", "lord.json", ""}, {"interlord", "initialize", ""}, {"other", "play", ""},

@@ -1,4 +1,4 @@
-// Package interbbs runs single-session DOS doors and exchanges league packets via V3Net or binkd.
+// Package interbbs hosts shared DOS sessions and exchanges league packets via V3Net or binkd.
 package interbbs
 
 import (
@@ -26,6 +26,8 @@ type config = protocol.BREConfig
 func Run(mode string) int {
 	if err := dispatch(mode); err != nil {
 		switch mode {
+		case "pit-play":
+			fmt.Print("\r\nThe Pit is unavailable. Please try again later.\r\n")
 		case "lord-play":
 			fmt.Print("\r\nLORD unavailable. Please try again later.\r\n")
 		case "play":
