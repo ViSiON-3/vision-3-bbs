@@ -233,6 +233,10 @@ func (s syncer) deliver(r protocol.BREResponse) error {
 	if err = errors.Join(err, f.Close()); err != nil {
 		return err
 	}
+	// Persist the recovery marker before BRE can consume the inbound link.
+	if err = atomicfile.SyncDir(s.dir); err != nil {
+		return err
+	}
 	// Link publishes the complete file without replacing an unconsumed packet.
 	if err = os.Link(stage, target); err != nil {
 		if cleanup := os.Remove(stage); cleanup != nil {

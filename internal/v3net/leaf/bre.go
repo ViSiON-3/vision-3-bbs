@@ -3,11 +3,15 @@ package leaf
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/protocol"
 )
+
+// ErrBREQueueFull indicates that the signed hub declined a packet for lack of queue capacity.
+var ErrBREQueueFull = errors.New("hub: BRE queue full")
 
 // ExchangeBRE sends one signed queue operation and requires a pinned hub.
 func (l *Leaf) ExchangeBRE(ctx context.Context, req protocol.BRERequest) (protocol.BREResponse, error) {

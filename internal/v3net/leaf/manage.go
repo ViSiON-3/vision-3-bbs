@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/protocol"
 )
@@ -126,6 +127,9 @@ func (l *Leaf) signedCall(ctx context.Context, method, path string, body []byte)
 
 	data, readErr := io.ReadAll(io.LimitReader(resp.Body, maxRespBytes))
 	if resp.StatusCode != http.StatusOK {
+		if resp.StatusCode == http.StatusTooManyRequests && strings.HasSuffix(path, "/bre") {
+			return nil, ErrBREQueueFull
+		}
 		var hubErr struct {
 			Error string `json:"error"`
 		}

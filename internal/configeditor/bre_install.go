@@ -124,6 +124,9 @@ func (e breEdit) replace(old, next []byte) error {
 	}
 	defer func() { _ = os.Remove(f.Name()) }()
 	_, err = f.Write(next)
+	if err == nil {
+		err = f.Sync()
+	}
 	if err = errors.Join(err, f.Close()); err != nil {
 		return err
 	}
@@ -217,6 +220,14 @@ func (m *Model) installBRE() (err error) {
 	if err != nil {
 		return err
 	}
+	if !bytes.Equal(edits[0].before, m.configs.doorSnapshot) || !bytes.Equal(edits[1].before, m.configs.eventSnapshot) {
+		return errors.New("doors or events changed on disk, reload before installing")
+	}
+	var existing []json.RawMessage
+	if err = json.Unmarshal(edits[0].before, &existing); err != nil {
+		return err
+	}
+	door.ConfigOrder = len(existing)
 	lock := filepath.Join(base, "cycle.lock")
 	if err = os.Mkdir(lock, 0700); err != nil {
 		return err
@@ -301,6 +312,8 @@ func (m *Model) installBRE() (err error) {
 	if m.configs.Doors == nil {
 		m.configs.Doors = make(map[string]config.DoorConfig)
 	}
+	m.configs.doorSnapshot = edits[0].after
+	m.configs.eventSnapshot = edits[1].after
 	m.configs.Doors[door.Code] = door
 	m.configs.Events.Events = append(m.configs.Events.Events, event)
 	return nil

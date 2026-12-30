@@ -60,7 +60,7 @@ func (m *Model) saveAll() bool {
 	if !mergeFile(saveMergedFile(fileAreasFile(m.configPath), b.known, &b.fileAreas, &m.configs.FileAreas)) {
 		return false
 	}
-	if err := saveDoors(m.configPath, m.configs.Doors); err != nil {
+	if err := saveDoorSnapshot(m.configPath, m.configs.Doors, &m.configs.doorSnapshot); err != nil {
 		m.message = fmt.Sprintf("SAVE ERROR: %v", err)
 		return false
 	}
@@ -94,7 +94,7 @@ func (m *Model) saveAll() bool {
 	// network's first link address.
 	refreshPollEvents(&m.configs.Events, m.configs.FTN.Networks)
 	refreshQWKPollEvents(&m.configs.Events, m.configs.QWKNet.Networks)
-	if err := saveEventsConfig(m.configPath, m.configs.Events); err != nil {
+	if err := saveRegistration(filepath.Join(m.configPath, "events.json"), m.configs.Events, &m.configs.eventSnapshot); err != nil {
 		m.message = fmt.Sprintf("SAVE ERROR: %v", err)
 		return false
 	}

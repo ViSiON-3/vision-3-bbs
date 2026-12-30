@@ -83,7 +83,8 @@ func TestBREAutoInstallStagesResetAndRecoversFromEmulatorFailure(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("configs/doors.json", "[]")
+	const original = `[{"code":"OTHER","name":"Other","type":"native","commands":["other"]}]`
+	write("configs/doors.json", original)
 	write("configs/events.json", `{"events":[]}`)
 	write("menus/v3/cfg/DOORSM.CFG", "[]")
 	write("menus/v3/mnu/DOORSM.MNU", `{"PROMPT1":"original"}`)
@@ -95,8 +96,11 @@ func TestBREAutoInstallStagesResetAndRecoversFromEmulatorFailure(t *testing.T) {
 	}
 	base := filepath.Join(root, "doors/bre")
 	game := filepath.Join(base, "drive/2")
-	m, _ := newDiskModel(t)
-	m.configPath = filepath.Join(root, "configs")
+	m, e := New(filepath.Join(root, "configs"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	stale := *m.configs
 	m.dirty = false
 	m.bre = &breSetup{root: root, files: []breFile{
 		{filepath.Join(game, "BBS.CFG"), []byte("local")},
@@ -106,7 +110,7 @@ func TestBREAutoInstallStagesResetAndRecoversFromEmulatorFailure(t *testing.T) {
 	if err := m.installBRE(); err == nil {
 		t.Fatal("accepted failed initialization")
 	}
-	if b, err := os.ReadFile(filepath.Join(root, "configs/doors.json")); err != nil || string(b) != "[]" {
+	if b, err := os.ReadFile(filepath.Join(root, "configs/doors.json")); err != nil || string(b) != original {
 		t.Fatal("door registered on failure")
 	}
 	write("v3bre", `#!/bin/sh
@@ -120,6 +124,21 @@ echo fresh > DATA/GAME.DAT
 touch BRREG.DAT
 `)
 	if err := m.installBRE(); err != nil {
+		t.Fatal(err)
+	}
+	if m.configs.Doors["BRE2"].ConfigOrder != 1 {
+		t.Fatal("BRE should follow OTHER")
+	}
+	if err := saveDoorSnapshot(m.configPath, stale.Doors, &stale.doorSnapshot); err == nil {
+		t.Fatal("stale door save allowed")
+	}
+	if err := saveRegistration(filepath.Join(m.configPath, "events.json"), stale.Events, &stale.eventSnapshot); err == nil {
+		t.Fatal("stale event save allowed")
+	}
+	if err := saveDoorSnapshot(m.configPath, m.configs.Doors, &m.configs.doorSnapshot); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveRegistration(filepath.Join(m.configPath, "events.json"), m.configs.Events, &m.configs.eventSnapshot); err != nil {
 		t.Fatal(err)
 	}
 	if m.configs.Doors["BRE2"].Commands[1] != "play" || len(m.configs.Events.Events) == 0 {

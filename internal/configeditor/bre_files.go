@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/ViSiON-3/vision-3-bbs/internal/atomicfile"
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/protocol"
 )
 
@@ -103,10 +104,16 @@ func publishBRE(file breFile) error {
 	}
 	defer func() { _ = os.Remove(f.Name()) }()
 	_, err = f.Write(file.data)
+	if err == nil {
+		err = f.Sync()
+	}
 	if err = errors.Join(err, f.Close()); err != nil {
 		return err
 	}
-	return os.Link(f.Name(), file.path)
+	if err = os.Link(f.Name(), file.path); err != nil {
+		return err
+	}
+	return atomicfile.SyncDir(filepath.Dir(file.path))
 }
 
 func saveBRE(files []breFile) (err error) {

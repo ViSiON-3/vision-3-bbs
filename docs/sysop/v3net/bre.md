@@ -59,7 +59,7 @@ the standard `menus/v3` Doors menu, and the matching `v3bre` binary in
 the BBS root. The development installer and build.sh build it. Remove or reconcile any DOORSM menu overrides before installation. Use a
 fresh unpacked BRE 0.988 distribution including the GAME directory
 below the BBS root. Use a local filesystem supporting hard links.
-Save editor changes first and keep players out until setup completes.
+Reload the editor if another session changed doors or events. Save editor changes first and keep players out until setup completes.
 
 **A** runs BRE RESET in a disposable copy, accepts defaults and declines
 a league-wide reset. It checks for generated game data before installing
@@ -81,7 +81,7 @@ The enabled `bre_exchange` event runs every minute. It defers while
 the game is busy. The first idle poll each local calendar day runs
 BRE PLANETARY and records `last-day`. Other polls run INBOUND and
 OUTBOUND after play or delivery. Each active cycle exchanges files
-before and after processing. When the hub is unreachable, local maintenance
+before and after processing. When the hub is unreachable or its queue is full, local maintenance
 can still run. The event reports the transport failure and retains the export
 request for retry. Unsafe staging errors stop the cycle. A reply can take several polls. Check
 event logs, the spool and in-game reports. Hub receipts confirm staging

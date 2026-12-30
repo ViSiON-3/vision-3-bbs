@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/leaf"
 )
 
 func TestBREInitializationNeverResetsExistingData(t *testing.T) {
@@ -44,7 +46,7 @@ func TestBREBusyCycleDefersWithoutReleasingPlayerLock(t *testing.T) {
 	if err = dispatch("cycle"); err != nil {
 		t.Fatal(err)
 	}
-	if err = dispatch("play"); err == nil {
+	if err = dispatch("play"); !errors.Is(err, os.ErrExist) {
 		t.Fatal("second player admitted")
 	}
 	if _, err = os.Stat("cycle.lock"); err != nil {
@@ -67,8 +69,8 @@ func TestBREOfflineMaintenanceKeepsExportAndRejectsUnsafeImport(t *testing.T) {
 		t.Fatal("processed unsafe import")
 	}
 	outage := &url.Error{Op: "Post", Err: errors.New("connection refused")}
-	for range 2 {
-		if err := maintainCycle(t.Context(), outage, process); err != outage {
+	for _, failure := range []error{outage, leaf.ErrBREQueueFull} {
+		if err := maintainCycle(t.Context(), failure, process); err != failure {
 			t.Fatalf("lost outage: %v", err)
 		}
 		if _, err := os.Stat("needs-export"); err != nil {

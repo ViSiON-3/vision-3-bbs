@@ -17,6 +17,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/leaf"
 )
 
 var game string
@@ -94,17 +96,17 @@ func dispatch(mode string) error {
 }
 
 func maintainCycle(ctx context.Context, transportErr error, process func(context.Context, string) error) error {
-	// Only network outages permit offline processing. Local staging, trust
+	// Only network outages and queue backpressure permit offline processing. Local staging, trust
 	// and configuration errors still require intervention.
 	if transportErr != nil {
 		var request *url.Error
-		if ctx.Err() != nil || !errors.As(transportErr, &request) {
+		if ctx.Err() != nil || (!errors.As(transportErr, &request) && !errors.Is(transportErr, leaf.ErrBREQueueFull)) {
 			return transportErr
 		}
 		if _, err := os.Lstat(filepath.Join("drive", game, "INUSE.FLG")); !os.IsNotExist(err) {
 			return transportErr
 		}
-		slog.Warn("BRE hub unreachable, processing local game", "error", transportErr)
+		slog.Warn("BRE exchange deferred, processing local game", "error", transportErr)
 	}
 	day := time.Now().Format("2006-01-02")
 	last, e := os.ReadFile("last-day")
