@@ -68,6 +68,8 @@ type Engine struct {
 	// an unfinished escape sequence's ESC on its own and keep the rest,
 	// so readNamedKey can wait for the remaining bytes.
 	holdEscape bool
+	// sockets are the WebSocket connections the script has opened.
+	sockets []*scriptSocket
 }
 
 // readResult carries data or an error from the reader goroutine.
@@ -135,6 +137,7 @@ func NewEngine(ctx context.Context, session *SessionContext, cfg ScriptConfig, p
 	registerUtil(v3, eng)
 	registerFS(v3, eng)
 	registerHTTP(v3, eng)
+	registerWS(v3, eng)
 	if providers.SessionRegistry != nil {
 		registerNodes(v3, eng)
 	}
@@ -202,6 +205,7 @@ func (eng *Engine) Close() []byte {
 // close does the work of Close, once.
 func (eng *Engine) close() []byte {
 	defer eng.cancel()
+	eng.closeSockets()
 	if eng.readRequests != nil {
 		eng.cancel() // stops the demand reader between requests
 	}

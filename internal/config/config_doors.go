@@ -46,7 +46,7 @@ type DoorConfig struct {
 	// 0 for the default of 30 minutes, -1 for no limit. See ScriptRunLimit.
 	MaxRunMinutes int `json:"max_run_minutes,omitempty"`
 	// AllowedHosts are the servers a v3_script door may connect to with
-	// v3.http. Empty means none.
+	// v3.http and v3.ws. Empty means none.
 	AllowedHosts []AllowedHost `json:"allowed_hosts,omitempty"`
 	// AllMessageAreas lets a v3_script door read and post in every message
 	// area, whoever the caller is. Off, it has the caller's own access.

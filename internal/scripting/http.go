@@ -26,6 +26,7 @@ const (
 	netCodeConnect    = "connect"     // no connection, so nothing was sent
 	netCodeTimeout    = "timeout"     // no full answer in time; it may have been acted on
 	netCodeNetwork    = "network"     // failed part way; it may have been acted on
+	netCodeClosed     = "closed"      // the WebSocket is already closed
 )
 
 // scriptHTTPClient is shared by every script so connections are reused. It
@@ -48,7 +49,7 @@ var httpMethods = []string{
 // The HTTP client manages them: Accept-Encoding because setting it turns off
 // decompression, the rest because they frame the request.
 var reservedHeaders = []string{
-	"Accept-Encoding", "Connection", "Content-Length", "Host", "Transfer-Encoding",
+	"Accept-Encoding", "Connection", "Content-Length", "Host", "Transfer-Encoding", "Upgrade",
 }
 
 // registerHTTP creates the v3.http object, which sends HTTP requests to the
@@ -87,7 +88,7 @@ func (eng *Engine) httpRequest(call, method string, rawURL, body, opts goja.Valu
 	vm := eng.vm
 	throw := func(err error) { panic(vm.NewGoError(err)) }
 
-	target, origin, secret := eng.allowedTarget(call, rawURL)
+	target, origin, secret := eng.allowedTarget(call, rawURL, nil)
 	o := eng.netOptions(call, opts)
 	if body == nil {
 		body = o.body
@@ -145,16 +146,28 @@ func (eng *Engine) httpRequest(call, method string, rawURL, body, opts goja.Valu
 	return result
 }
 
+// webSocketSchemes maps the WebSocket schemes to those allowed hosts are
+// written with.
+var webSocketSchemes = map[string]string{"ws": "http", "wss": "https"}
+
 // allowedTarget parses the URL a script gave and finds its server in
-// AllowedHosts. It returns the URL, its origin and the sysop's headers for
+// AllowedHosts. schemes, unless nil, are the only schemes the URL may have,
+// each with the http or https it stands for. It returns the URL, its origin and the sysop's headers for
 // the server, and throws when the server is not allowed.
-func (eng *Engine) allowedTarget(call string, rawURL goja.Value) (*url.URL, string, map[string]string) {
+func (eng *Engine) allowedTarget(call string, rawURL goja.Value, schemes map[string]string) (*url.URL, string, map[string]string) {
 	if isNullish(rawURL) {
 		panic(eng.vm.NewGoError(errMissingArgs(call, "url")))
 	}
 	target, err := url.Parse(rawURL.String())
 	if err != nil {
 		panic(eng.vm.NewGoError(fmt.Errorf("%s: the URL is not valid", call)))
+	}
+	if schemes != nil {
+		scheme, ok := schemes[target.Scheme] // url.Parse lowercased it
+		if !ok {
+			panic(eng.vm.NewGoError(fmt.Errorf("%s: URL must start with ws:// or wss://", call)))
+		}
+		target.Scheme = scheme
 	}
 	origin, err := config.URLOrigin(target)
 	if err != nil {
@@ -197,8 +210,9 @@ func (eng *Engine) netOptions(call string, v goja.Value) netOpts {
 	if h := obj.Get("headers"); !isNullish(h) {
 		headers := h.ToObject(eng.vm)
 		for _, name := range headers.Keys() {
-			if slices.Contains(reservedHeaders, http.CanonicalHeaderKey(name)) {
-				throw(fmt.Errorf("%s: a script cannot set the %s header", call, http.CanonicalHeaderKey(name)))
+			canonical := http.CanonicalHeaderKey(name)
+			if slices.Contains(reservedHeaders, canonical) || strings.HasPrefix(canonical, "Sec-Websocket-") {
+				throw(fmt.Errorf("%s: a script cannot set the %s header", call, canonical))
 			}
 			o.headers.Set(name, headers.Get(name).String())
 		}

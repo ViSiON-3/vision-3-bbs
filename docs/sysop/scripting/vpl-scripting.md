@@ -109,7 +109,7 @@ Or use the **Configuration Editor** (`./config`, section 7 — Door Programs →
 | `max_run_minutes` | No | Wall-clock limit on one run, in minutes. `0` (default) is 30 minutes; `-1` is no limit. See [Run Time Limit](#run-time-limit) |
 | `all_message_areas` | No | If `true`, the script reads and posts in every message area. Off, it has the caller's own access. See [Message Area Access](#message-area-access) |
 | `data_folder` | No | The door's own folder for what its script saves. Blank (default) is `scripts/data/`, which scripts share. See [Data Folder](#data-folder) |
-| `allowed_hosts` | No | Servers the script may connect to with `v3.http`, and headers to add for each. Off unless set. See [Allowed Hosts](#allowed-hosts) |
+| `allowed_hosts` | No | Servers the script may connect to with `v3.http` and `v3.ws`, and headers to add for each. Off unless set. See [Allowed Hosts](#allowed-hosts) |
 
 #### Message Area Access
 
@@ -148,7 +148,7 @@ Scripts in one BBS process are not walled off from each other's memory or from t
 
 #### Allowed Hosts
 
-A script can reach a remote API with [`v3.http`](#v3http), but only on the servers its door lists in `allowed_hosts`:
+A script can reach a remote API with [`v3.http`](#v3http), or hold a live connection with [`v3.ws`](#v3ws), but only on the servers its door lists in `allowed_hosts`:
 
 ```json
 {
@@ -168,6 +168,7 @@ A script can reach a remote API with [`v3.http`](#v3http), but only on the serve
 ```
 
 - `url` is `http://` or `https://`, the host, and a port if it isn't the usual 80 or 443. It takes no path and no wildcards: `https://api.example.com` does not allow `http://api.example.com` or `https://www.example.com`. An entry that isn't valid is ignored, with a warning in the log.
+- The same entry allows WebSocket connections: `https://` covers `wss://`, and `http://` covers `ws://`.
 - `headers` are added to every request to that server, over any the script sets. The script can't read them, so keep API keys and passwords here instead of in the script. A server that repeats request headers in its answer would still show them to the script.
 - A server on your own network is reachable once it is listed. List only what the script needs.
 
@@ -303,13 +304,14 @@ Calls that move data between a script and the BBS have size limits, so a script 
 | `v3.nodes.send`, `v3.nodes.broadcast` | A page of up to 255 characters |
 | `v3.util.padLeft`, `padRight`, `center` | A width of up to 4096 |
 | `v3.http` calls | A request body of up to 1 MB, a response of up to 4 MB once decompressed, and a `timeout` of up to 60 seconds |
+| `v3.ws` connections | 4 open at once, messages of up to 256 KB each way, and 32 messages waiting to be received |
 
 There is no limit on the total size of `scripts/data/` or of a door's [data folder](#data-folder).
 
 #### What these limits don't cover
 
 - **Memory.** Scripts run inside the BBS process, and there is no per-script memory limit. The limits above stop the BBS from handing a script, or taking from it, more than it should, but a script can still build large values of its own (`"x".repeat(1e9)`). Trust the scripts you install as you would any door.
-- **Waiting inside a call.** The [run time limit](#run-time-limit), the caller's idle timeout and time limit, and a hang-up stop a script between its own steps, and interrupt `v3.console` input, `v3.util.sleep` and `v3.http` requests at once. A call that is busy inside the BBS finishes first. These can take a while:
+- **Waiting inside a call.** The [run time limit](#run-time-limit), the caller's idle timeout and time limit, and a hang-up stop a script between its own steps, and interrupt `v3.console` input, `v3.util.sleep`, `v3.http` requests and `v3.ws` calls at once. A call that is busy inside the BBS finishes first. These can take a while:
   - `v3.data` calls wait their turn while another node saves the same store, and read and write the whole file.
   - `v3.file.search` reads every file area; `v3.file.list` and `v3.users.list` read every record they return.
   - `v3.message.post` waits for the message base's lock.
@@ -1085,6 +1087,42 @@ try {
 The log records each request's node, method, server, status and duration, but not its path, headers or body.
 
 > **Caller input:** Check anything the caller typed before putting it in a request. Use `encodeURIComponent` in a URL and `JSON.stringify` in JSON. Text from a server can hold pipe codes and escape sequences; pass it through `v3.util.stripAnsi` and show it with `v3.console.write`.
+
+---
+
+### v3.ws
+
+Live WebSocket connections to remote servers, for feeds, chat bridges and the like. Only servers in the door's [`allowed_hosts`](#allowed-hosts) can be reached.
+
+`v3.ws.connect(url)` or `v3.ws.connect(url, opts)` opens a connection to a `ws://` or `wss://` address and returns it. The options are `headers` and `timeout`, as for [`v3.http`](#v3http). Subprotocols are not supported.
+
+**Connection:**
+
+| Member | Type | Description |
+|--------|------|-------------|
+| `send(text)` | function | Send a text message |
+| `recv()` | function | Wait for the next message and return it. Returns `null` once the connection is closed |
+| `recv(timeout_ms)` | function | Wait up to `timeout_ms` milliseconds. Also returns `null` when nothing arrived; `0` only checks |
+| `close()` | function | Close the connection. Messages not yet received are dropped |
+| `open` | boolean | `true` while `recv` may still return a message |
+| `closeCode`, `closeReason` | number, string | Why the server closed the connection. `1006` means it was lost |
+
+There are no callbacks. A script that also listens to the caller takes turns, with short waits:
+
+```javascript
+var ws = v3.ws.connect("wss://feed.example.com/live");
+v3.console.println("|07Live feed. Press |15Q|07 to leave.");
+while (ws.open) {
+    var msg = ws.recv(100);
+    if (msg !== null) v3.console.writeln(v3.util.stripAnsi(msg));
+    if (v3.console.getkey(50).toUpperCase() === "Q") break;
+}
+ws.close();
+```
+
+- Errors have a `code`, as for `v3.http`. `send` on a closed connection throws `"closed"`. A connection that is lost, or that brings a binary or oversized message, makes `recv` throw `"network"` once, after any messages that came before.
+- When 32 messages are waiting, the BBS stops reading until the script receives some. The server may drop a connection that falls too far behind.
+- Connections left open are dropped when the script ends. Call `close()` to end one cleanly.
 
 ---
 

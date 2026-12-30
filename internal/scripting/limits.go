@@ -46,6 +46,16 @@ const (
 	maxHTTPRequestBytes  = 1 << 20
 	maxHTTPResponseBytes = 4 << 20
 
+	// maxWSConnections caps the v3.ws connections a script has open at once,
+	// maxWSMessageBytes one message either way, and maxWSQueue the messages
+	// held for a script that has not received them yet.
+	maxWSConnections  = 4
+	maxWSMessageBytes = 256 << 10
+	maxWSQueue        = 32
+
+	// wsCloseWait is how long closing a WebSocket waits for the server.
+	wsCloseWait = 2 * time.Second
+
 	// defaultNetTimeout is how long a network call may take when the script
 	// sets no timeout, and maxNetTimeout the most it may ask for.
 	defaultNetTimeout = 15 * time.Second

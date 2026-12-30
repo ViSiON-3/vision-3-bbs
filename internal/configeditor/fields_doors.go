@@ -449,7 +449,7 @@ func (m *Model) fieldsDoor() []fieldDef {
 		})
 		row++
 		fields = append(fields, fieldDef{
-			Label: "Allowed Hosts", Help: "Servers v3.http may reach: https://api.example.com, comma-separated", Type: ftString, Col: 3, Row: row, Width: doorTextWidth, MaxLen: doorTextMaxLen,
+			Label: "Allowed Hosts", Help: "Servers the script may reach: https://api.example.com, comma-separated", Type: ftString, Col: 3, Row: row, Width: doorTextWidth, MaxLen: doorTextMaxLen,
 			Get: func() string { return allowedHostsGet(dPtr.AllowedHosts) },
 			Set: func(val string) error {
 				hosts, err := allowedHostsSet(dPtr.AllowedHosts, val)

@@ -23,7 +23,7 @@ type ScriptConfig struct {
 	// Disconnect and whatever else ends the parent context still stop the
 	// script either way.
 	MaxRunTime time.Duration
-	// AllowedHosts are the servers v3.http may reach, with the headers the
+	// AllowedHosts are the servers v3.http and v3.ws may reach, with the headers the
 	// BBS adds for each. Empty refuses every request. An entry whose URL
 	// config.NormalizeOrigin refuses allows nothing.
 	AllowedHosts []config.AllowedHost

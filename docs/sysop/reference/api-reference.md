@@ -533,7 +533,7 @@ type ScriptConfig struct {
     Args       []string      // Available as v3.args
     DataFolder string        // Own root in scripts/door-data/, "" = scripts/data/ (door: data_folder)
     MaxRunTime time.Duration // 0 = 30 minutes, < 0 = no limit (door: max_run_minutes)
-    AllowedHosts []config.AllowedHost // servers v3.http may reach (door: allowed_hosts)
+    AllowedHosts []config.AllowedHost // servers v3.http and v3.ws may reach (door: allowed_hosts)
 }
 
 type Providers struct {
