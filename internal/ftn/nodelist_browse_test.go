@@ -42,7 +42,11 @@ func TestNodelistZones(t *testing.T) {
 		for _, n := range z.Nets {
 			got = append(got, fmt.Sprintf(" %s %s: %d", n.Head.Status, n.Head.Address, n.Systems()))
 			for _, m := range n.Nodes {
-				got = append(got, fmt.Sprintf("  %s hub=%s", m.Address, m.Hub))
+				hub := ""
+				if m.Hub != nil {
+					hub = m.Hub.Address
+				}
+				got = append(got, fmt.Sprintf("  %s hub=%s", m.Address, hub))
 			}
 		}
 	}
