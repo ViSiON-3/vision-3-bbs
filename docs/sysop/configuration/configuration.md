@@ -1688,7 +1688,7 @@ The BBS will fail to start if the host key is missing.
 
 > *Use the [Configuration Editor](#configuration-editor-tui) (System Setup → Logging) to manage logging settings interactively. The JSON structure below is for reference.*
 
-ViSiON/3 writes structured JSON logs (one object per line) to a configurable directory. All settings live under the `"logging"` key in `configs/config.json` and are shared by every binary (`vision3`, `v3mail`). A new board starts with Size rolling, 10 MB a file and five backups, so each program's logs stay under about 60 MB. A board installed before that has no `"logging"` key, or has type `0`, and keeps one file that grows until you choose a **Rolling Type**. Restart the BBS after changing it.
+ViSiON/3 writes structured JSON logs (one object per line) to a configurable directory. All settings live under the `"logging"` key in `configs/config.json` and are shared by every binary (`vision3`, `v3mail`); the rolling settings also cover [binkd's log](#log-file-locations). A new board starts with Size rolling, 10 MB a file and five backups, so each program's logs stay under about 60 MB. A board installed before that has no `"logging"` key, or has type `0`, and keeps one file that grows until you choose a **Rolling Type**. Restart the BBS after changing it.
 
 #### TUI: System Setup → Logging
 
@@ -1757,6 +1757,8 @@ Each binary writes to its own file within the configured directory:
 | `v3mail` | `<dir>/v3mail.log` |
 
 The directory is created automatically if it does not exist.
+
+binkd writes its own log, in its own format, to the file named by the `log` line in `data/ftn/binkd.conf` (normally `data/logs/binkd.log`). **Rolling Type**, **Max Files** and **Max Size KB** apply to it too, with the same file names, such as `binkd.log.1` or `binkd.2026-06-28.log`. The BBS checks it once a minute while its mailer is on, and `v3mail poll` checks it before calling out, so it can go a little over **Max Size KB** before it rolls. With Daily rolling, `binkd.log.day` beside it holds the day it was last checked; leave it there. How much binkd logs is set by its own log level, not **Min Level**. If you already roll this file with something like logrotate, drop one of the two.
 
 #### Log Format
 

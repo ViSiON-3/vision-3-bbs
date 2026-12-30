@@ -92,9 +92,9 @@ func (w *rollingWriter) basePath() string {
 	return filepath.Join(w.dir, w.stem+w.ext)
 }
 
-// backupPath is the Nth numbered backup for size rolling (e.g. vision3.log.1).
-func (w *rollingWriter) backupPath(n int) string {
-	return w.basePath() + "." + strconv.Itoa(n)
+// backupPath is base's Nth numbered backup for size rolling (e.g. vision3.log.1).
+func backupPath(base string, n int) string {
+	return base + "." + strconv.Itoa(n)
 }
 
 // datedPath is the date-stamped file for daily rolling (e.g. vision3.2026-06-28.log).
@@ -203,21 +203,25 @@ func (w *rollingWriter) rotateDaily() error {
 	return nil
 }
 
-// pruneDaily removes dated log files older than the retention window, keeping
+// pruneDaily removes this writer's dated files that are past retention.
+func (w *rollingWriter) pruneDaily() {
+	pruneDated(w.dir, w.stem, w.ext, w.maxFiles, w.now())
+}
+
+// pruneDated removes dated log files older than the retention window, keeping
 // exactly maxFiles days including today. Errors are ignored: pruning is
 // best-effort housekeeping.
-func (w *rollingWriter) pruneDaily() {
-	matches, err := filepath.Glob(filepath.Join(w.dir, w.stem+".*"+w.ext))
+func pruneDated(dir, stem, ext string, maxFiles int, now time.Time) {
+	matches, err := filepath.Glob(filepath.Join(dir, stem+".*"+ext))
 	if err != nil {
 		return
 	}
-	n := w.now()
-	today := time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, n.Location())
-	cutoff := today.AddDate(0, 0, -(w.maxFiles - 1))
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	cutoff := today.AddDate(0, 0, -(maxFiles - 1))
 	for _, m := range matches {
 		name := filepath.Base(m)
-		datePart := strings.TrimSuffix(strings.TrimPrefix(name, w.stem+"."), w.ext)
-		d, perr := time.ParseInLocation(dateLayout, datePart, n.Location())
+		datePart := strings.TrimSuffix(strings.TrimPrefix(name, stem+"."), ext)
+		d, perr := time.ParseInLocation(dateLayout, datePart, now.Location())
 		if perr != nil {
 			continue // not a dated file (e.g. a size-style backup)
 		}
@@ -233,18 +237,24 @@ func (w *rollingWriter) rotateSize() error {
 	if err := w.closeCurrent(); err != nil {
 		return err
 	}
-	if err := os.Remove(w.backupPath(w.maxFiles)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	for i := w.maxFiles - 1; i >= 1; i-- {
-		if err := os.Rename(w.backupPath(i), w.backupPath(i+1)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-	}
-	if err := os.Rename(w.basePath(), w.backupPath(1)); err != nil {
+	if err := shiftBackups(w.basePath(), w.maxFiles); err != nil {
 		return err
 	}
 	return w.openCurrent()
+}
+
+// shiftBackups moves base to its first numbered backup, moving the ones there
+// up by one and deleting the oldest.
+func shiftBackups(base string, maxFiles int) error {
+	if err := os.Remove(backupPath(base, maxFiles)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	for i := maxFiles - 1; i >= 1; i-- {
+		if err := os.Rename(backupPath(base, i), backupPath(base, i+1)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return os.Rename(base, backupPath(base, 1))
 }
 
 // Flush flushes the write cache. It is a no-op when caching is disabled.

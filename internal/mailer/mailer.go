@@ -63,6 +63,9 @@ type Service struct {
 	// confWatch is how often that comparison runs.
 	confWatch time.Duration
 
+	// logRollEvery is how often rollLogLoop looks at binkd's log.
+	logRollEvery time.Duration
+
 	// watchCfgMod is the ftn.json mod-time last seen by the conf watcher, so
 	// it only re-reads (and logs) when the file actually changed. Touched only
 	// by the watcher goroutine.
@@ -200,6 +203,7 @@ func New(cfg Config) (*Service, error) {
 		done:           make(chan struct{}),
 		recycle:        make(chan struct{}, 1),
 		confWatch:      defaultConfWatch,
+		logRollEvery:   defaultLogRoll,
 		exportDupeDB:   exportDupeDB,
 		exportDisabled: exportDisabled,
 	}
@@ -267,7 +271,8 @@ func (s *Service) reloadedExportInterval() time.Duration {
 	return time.Duration(fresh.Binkd.ExportSecs) * time.Second
 }
 
-// Start runs the binkd supervisor and the export loop until ctx is cancelled.
+// Start runs the binkd supervisor, the export loop and the upkeep of binkd's
+// config and log until ctx is cancelled.
 // It blocks; run it in a goroutine. Calling Start more than once is a no-op.
 func (s *Service) Start(ctx context.Context) {
 	if !s.started.CompareAndSwap(false, true) {
@@ -275,7 +280,7 @@ func (s *Service) Start(ctx context.Context) {
 	}
 	defer close(s.done)
 
-	s.wg.Add(3)
+	s.wg.Add(4)
 	go func() {
 		defer s.wg.Done()
 		s.superviseLoop(ctx)
@@ -287,6 +292,10 @@ func (s *Service) Start(ctx context.Context) {
 	go func() {
 		defer s.wg.Done()
 		s.watchConfLoop(ctx)
+	}()
+	go func() {
+		defer s.wg.Done()
+		s.rollLogLoop(ctx)
 	}()
 	s.wg.Wait()
 }

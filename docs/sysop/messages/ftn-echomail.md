@@ -552,7 +552,8 @@ bin/binkd -c data/ftn/binkd.conf
 ```
 
 The `-c` flag runs binkd as a client (calls out once and exits). Check
-`data/logs/binkd.log` for connection results.
+`data/logs/binkd.log` for connection results. It rolls by the same settings as the
+board's own logs, under [Logging](configuration/configuration.md#logging).
 
 To manually toss any received bundles/packets:
 

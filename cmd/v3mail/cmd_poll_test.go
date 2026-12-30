@@ -154,3 +154,27 @@ func TestFTNPollNetworksIncludesLinklessNetworks(t *testing.T) {
 		t.Errorf("plan for a linkless network = %v %v, want none", targets, uncallable)
 	}
 }
+
+// A board that only polls has no BBS mailer to roll binkd's log.
+func TestRollBinkdLog(t *testing.T) {
+	root := t.TempDir()
+	configDir := filepath.Join(root, "configs")
+	if err := os.Mkdir(configDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg := `{"logging":{"type":1,"maxFiles":2,"maxSizeKB":1}}`
+	if err := os.WriteFile(filepath.Join(configDir, "config.json"), []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	conf := filepath.Join(root, "binkd.conf")
+	if err := os.WriteFile(conf, []byte("log binkd.log\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "binkd.log"), make([]byte, 2000), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rollBinkdLog(configDir, root, conf)
+	if _, err := os.Stat(filepath.Join(root, "binkd.log.1")); err != nil {
+		t.Errorf("log not rolled: %v", err)
+	}
+}
