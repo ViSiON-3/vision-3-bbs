@@ -111,7 +111,7 @@ func TestMenuListsPartitionAllScreens(t *testing.T) {
 
 	wantSys := []string{
 		"BBS Registration", "Server Setup", "Default Settings",
-		"DOS Emulation", "Logging", "QWK Mobile API", "Toasts",
+		"DOS Emulation", "Logging", "QWK Mobile API", "Toasts", "Script Networking",
 	}
 	wantSec := []string{
 		"Access Levels", "Connection Limits", "Bot Defense",

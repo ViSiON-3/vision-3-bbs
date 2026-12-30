@@ -362,6 +362,10 @@ func inspectBoard(root string) doctorReport {
 		add("configs/config.json", doctorFail, message, "Fix the server configuration JSON and values.")
 	} else {
 		checkUnknownTopLevelKeys(filepath.Join(configDir, "config.json"), reflect.TypeOf(config.ServerConfig{}), add)
+		for _, p := range serverCfg.ScriptNetwork.Problems() {
+			add("Script networking", doctorWarn, "scriptNetwork: "+p.Text+"; using "+p.Using,
+				"Correct "+p.Setting+" in config.json, or in ./config under System Setup, Script Networking.")
+		}
 		if serverCfg.QWKAPI.Enabled {
 			status := doctorWarn
 			message := fmt.Sprintf("QWK API is enabled on %s; this feature is experimental", serverCfg.QWKAPI.ListenAddr())

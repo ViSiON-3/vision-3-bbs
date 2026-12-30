@@ -83,7 +83,7 @@ func TestWSEchoAfterTimeout(t *testing.T) {
 // Messages sent just before the server closed must still reach the script,
 // more of them than the queue holds, and a while (ws.open) loop must end.
 func TestWSDrainsBeforeClose(t *testing.T) {
-	const n = maxWSQueue * 3
+	n := testLimits.WSQueue * 3
 	h := wsHarness(t, newWSServer(t, func(ctx context.Context, c *websocket.Conn, _ *http.Request) {
 		for i := range n {
 			if err := c.Write(ctx, websocket.MessageText, fmt.Appendf(nil, "%d", i)); err != nil {
@@ -108,7 +108,7 @@ func TestWSFailureIsThrownOnce(t *testing.T) {
 		want  string
 	}{
 		"oversized": {func(ctx context.Context, c *websocket.Conn, _ *http.Request) {
-			_ = c.Write(ctx, websocket.MessageText, make([]byte, maxWSMessageBytes+1))
+			_ = c.Write(ctx, websocket.MessageText, make([]byte, testLimits.WSMessageBytes+1))
 			_, _, _ = c.Read(ctx)
 		}, "256 KB limit"},
 		"binary": {func(ctx context.Context, c *websocket.Conn, _ *http.Request) {
@@ -167,7 +167,7 @@ func TestWSConnectRefusals(t *testing.T) {
 // Closing a connection makes room for another.
 func TestWSLimits(t *testing.T) {
 	h := wsHarness(t, newWSServer(t, echo))
-	for range maxWSConnections - 1 {
+	for range testLimits.WSConnections - 1 {
 		h.eval(`v3.ws.connect(url)`)
 	}
 	if msg, _ := h.thrown(`v3.ws.connect(url)`); !strings.Contains(msg, "4 connections") {
@@ -257,7 +257,7 @@ func (h *scriptHarness) dialUnread(srv *httptest.Server) *scriptSocket {
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	s := &scriptSocket{eng: h.eng, conn: conn, raw: trace.conn, msgs: make(chan string, maxWSQueue), done: make(chan struct{})}
+	s := &scriptSocket{eng: h.eng, conn: conn, raw: trace.conn, msgs: make(chan string, testLimits.WSQueue), done: make(chan struct{})}
 	s.ctx, s.cancel = context.WithCancel(h.eng.ctx)
 	return s
 }
