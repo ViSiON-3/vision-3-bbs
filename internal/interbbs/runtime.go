@@ -1,4 +1,4 @@
-package main
+package interbbs
 
 import (
 	"context"
@@ -23,12 +23,50 @@ import (
 
 var game string
 
-func dispatch(mode string) error {
-	if mode == "lord-play" || mode == "lord-cycle" || mode == "lord-sync" {
-		return lord(mode)
+func dispatch(mode string) (result error) {
+	if mode == "bre-status" || mode == "lord-status" {
+		name := "bre"
+		if mode == "lord-status" {
+			name = "interlord"
+		}
+		lines, err := Status(".", name)
+		for _, line := range lines {
+			fmt.Println(line)
+		}
+		return err
 	}
-	if mode != "play" && mode != "cycle" && mode != "initialize" {
+	name, lock, adapter := "bre", "cycle.lock", bre
+	switch mode {
+	case "lord-play", "lord-cycle", "lord-sync":
+		name, lock, adapter = "lord", "lord.lock", lord
+	case "play", "cycle", "initialize", "bre-sync":
+	default:
 		return run(mode)
+	}
+	action := strings.TrimPrefix(strings.TrimPrefix(mode, "lord-"), "bre-")
+	// The BBS hangs up the entire door process group on disconnect.
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer cancel()
+	release, err := reserve(lock)
+	if err != nil {
+		if action == "cycle" && errors.Is(err, os.ErrExist) {
+			slog.Warn("busy game, cycle deferred", "game", name)
+			return nil
+		}
+		return fmt.Errorf("%s busy or interrupted: %w", name, err)
+	}
+	defer release()
+	if action == "cycle" {
+		defer func() { recordCycle(name, result) }()
+	}
+	return adapter(ctx, action)
+}
+
+func bre(ctx context.Context, mode string) error {
+	if mode == "sync" {
+		ctx, cancel := context.WithTimeout(ctx, time.Minute)
+		defer cancel()
+		return syncGame(ctx)
 	}
 	wd, err := os.Getwd()
 	if err != nil {
@@ -53,17 +91,7 @@ func dispatch(mode string) error {
 	if mode != "initialize" && filepath.Join(wd, "drive", game) != cfg.Game {
 		return errors.New("wrong game path")
 	}
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer cancel()
 	play := mode == "play"
-	if err = os.Mkdir("cycle.lock", 0700); err != nil {
-		if !play && errors.Is(err, os.ErrExist) {
-			slog.Warn("BRE busy, cycle deferred")
-			return nil
-		}
-		return fmt.Errorf("BRE busy or interrupted: %w", err)
-	}
-	defer func() { _ = os.Remove("cycle.lock") }()
 	if mode == "initialize" {
 		ctx, stop := context.WithTimeout(ctx, 15*time.Second)
 		defer stop()
@@ -91,7 +119,7 @@ func dispatch(mode string) error {
 		}
 		return door(ctx, name, min(mins, 30))
 	}
-	ctx, cancel = context.WithTimeout(ctx, 45*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	slog.Info("cycle start")
 	transportErr := syncGame(ctx)
@@ -135,12 +163,18 @@ func maintainCycle(ctx context.Context, transportErr error, process func(context
 		if e = process(ctx, "planetary"); e != nil {
 			return e
 		}
+		if len(in) > 0 {
+			recordImport("bre")
+		}
 		if e = os.WriteFile("last-day", []byte(day), 0600); e != nil {
 			return e
 		}
 	} else {
 		if e = process(ctx, "inbound"); e != nil {
 			return e
+		}
+		if len(in) > 0 {
+			recordImport("bre")
 		}
 		if e = process(ctx, "outbound"); e != nil {
 			return e
@@ -221,7 +255,9 @@ func serialDoor(ctx context.Context, command string) error {
 		return e
 	}
 	_ = l.SetDeadline(time.Now().Add(5 * time.Second))
+	stop := context.AfterFunc(ctx, func() { _ = l.Close() })
 	c, e := l.AcceptTCP()
+	stop()
 	if e != nil {
 		_ = p.Process.Kill()
 		_ = p.Wait()

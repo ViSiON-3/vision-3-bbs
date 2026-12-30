@@ -2,7 +2,7 @@
 # dev-setup.sh — Install a BBS instance into a separate directory
 #
 # Creates a working BBS directory tree at a target path (NOT the repo root),
-# populated with all binaries (vision3, helper, v3mail, v3bre, strings, ue, config,
+# populated with all binaries (vision3, helper, v3mail, v3bre, v3interbbs, strings, ue, config,
 # menuedit, wfc), template configs, menus, data skeleton, and scripts.
 # Suitable both for a standalone sysop install and for development:
 #   - copy mode (default): a self-contained instance you can move/keep
@@ -40,7 +40,7 @@ for arg in "$@"; do
             echo ""
             echo "Installs a self-contained BBS instance into <target-dir> (not the"
             echo "repo root). Builds and installs all binaries (vision3, helper,"
-            echo "v3mail, v3bre, strings, ue, config, menuedit, wfc), template configs, menus,"
+            echo "v3mail, v3bre, v3interbbs, strings, ue, config, menuedit, wfc), template configs, menus,"
             echo "a data skeleton, an SSH host key, and a default sysop account."
             echo "Works for both a standalone sysop install and development."
             echo ""
@@ -99,7 +99,7 @@ command -v ssh-keygen >/dev/null 2>&1 || fail "ssh-keygen is not installed"
 mkdir -p "$TARGET"
 
 # ── Build binaries first ─────────────────────────────────────────
-BINARIES=(vision3 helper v3mail v3bre strings ue config menuedit wfc)
+BINARIES=(vision3 helper v3mail v3bre v3interbbs strings ue config menuedit wfc)
 
 info "Building binaries..."
 for bin in "${BINARIES[@]}"; do

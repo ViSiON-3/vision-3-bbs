@@ -1,15 +1,15 @@
 # LORD and Inter-LORD leagues
 
-This manual setup uses LORD 4.07, Inter-LORD 3.00 and DOSBox Staging.
+This setup uses LORD 4.07, Inter-LORD 3.00 and DOSBox Staging.
 The native ViSiON/3 door runs one DOS session per installation. The
-league transport uses the same v3bre binary as BRE. Choose one transport
+league transport uses the same v3interbbs binary as BRE. Choose one transport
 per installation. Only wagon-wheel leagues with trusted peers are supported.
 
 ## Install the door
 
-Build with `go build -o v3bre ./cmd/v3bre`. Create a dedicated
+Build with `go build -o v3interbbs ./cmd/v3interbbs`. Create a dedicated
 `doors/lord` working directory. Put the absolute path to DOSBox Staging
-in `dosbox.path`. Supply your own DOS software. Nothing outside `drive`
+in `dosbox.path` or let automatic registration find `dosbox` on PATH. Supply your own DOS software. Nothing outside `drive`
 should be accessible in the mounted C drive.
 
 | Path under doors/lord | Contents |
@@ -33,10 +33,44 @@ should be accessible in the mounted C drive.
    The coordinator uses `MAINTAIN UPDATEIGMS` to create IGMINFO.DAT.
    Use ordered LinkWith and LinkNumber pairs with full addresses.
    The first link is the routing hub. Board 1 coordinates the league.
-4. Register a native door in doors.json with an absolute path to v3bre.
-   The helper writes a temporary DOOR.SYS from the caller's ASCII handle
-   (up to 25 characters) and remaining minutes. Keep handles unique in DOS.
-   Inside LORD choose Other Places, then Inter-LORD.
+4. Use the wizard below or register the door manually.
+
+## InterBBS League Setup
+
+Open **7 Door Programs → 3 InterBBS League Setup** in `./config` and
+press **L**. Finish the DOS steps above first. The wizard checks the node,
+utilities, address, tag and ordered routing roster. It leaves DOS programs,
+player data and league files in place.
+
+- **V3Net host** — Select the verified local hub subscription and press
+  **C**. Choose a league and season. Select active subscribers with Space
+  in DOS board number order, starting with board 2. Board 1 is local.
+  Enter the installed LORD directory, review assignments and press **S**
+  to publish `interlord.json`. Return to Join on the host too.
+- **V3Net member** — Select the subscription and press **J**. Specify
+  the LORD directory. The signed assignment must match the installed
+  tag, board, hub and addresses.
+- **FTN/binkd** — Press **F** and choose the saved network. Enter the
+  agreed league, season and LORD directory. The network address must
+  match ThisBBSAddress. A spoke needs an authenticated link to the first
+  roster entry. The routing hub needs a link to every spoke. Configure
+  binkd separately before setup.
+
+Review the assignment. **S** saves just the host-side game configuration
+(`lord.json` on a joining board). **A** on Unix also registers a
+single-instance door such as LORD2 and the five-minute
+`interlord_exchange` event. Use a directory below the BBS root. Backups
+of edited registration files go in `before-install-*` in the LORD home.
+Conflicting files, door codes or events stop setup. Restart the BBS and
+choose **Doors → Games → Legend of the Red Dragon**, then **Other Places**.
+Legacy menus use **L**. See [V3InterBBS status and commands](doors/doors.md#interbbs-leagues).
+
+## Manual registration
+
+Register a native door in doors.json with an absolute path to v3interbbs.
+The helper writes a temporary DOOR.SYS from the caller's ASCII handle
+(up to 25 characters) and remaining minutes. Keep handles unique in DOS.
+Inside LORD choose Other Places, then Inter-LORD.
 
 ```json
 {
@@ -45,7 +79,7 @@ should be accessible in the mounted C drive.
   "name": "Legend of the Red Dragon",
   "type": "native",
   "working_directory": "doors/lord",
-  "commands": ["/srv/vision3/v3bre", "lord-play"],
+  "commands": ["/srv/vision3/v3interbbs", "interlord", "play"],
   "single_instance": true
 }
 ```
@@ -113,9 +147,9 @@ from FROMBBS.DAT alone. Only allow trusted mailer links.
 
 ## Scheduling and recovery
 
-Run `v3bre lord-cycle` in doors/lord every few minutes with a scheduled
+Run `v3interbbs interlord cycle` in doors/lord every few minutes with a scheduled
 event. Use an absolute executable path and a timeout over three minutes.
-Test it manually first. `lord-sync` exchanges files without running DOS.
+Test it manually first. `v3interbbs interlord sync` exchanges files without running DOS.
 The helper and door share lord.lock. Retry on a later tick if busy.
 After an interruption verify DOSBox has stopped and inspect the game,
 lord-spool and pending receipts before clearing a stale lock.

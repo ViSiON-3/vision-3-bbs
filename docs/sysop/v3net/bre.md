@@ -1,9 +1,12 @@
 # Barren Realms Elite league setup
 
-In `./config`, choose **7 Door Programs → 3 BRE League Setup**.
+In `./config`, choose **7 Door Programs → 3 InterBBS League Setup** and press **B**.
 Choose **F** for a coordinator's existing FTN league, or select a V3Net
 subscription to create or join a private V3Net league. Use trusted peers
 and back up the game. BRE packets can contain a league reset.
+
+For status and manual operations see [V3InterBBS](doors/doors.md#interbbs-leagues).
+The wizard can still use `v3bre` if the shared helper is absent.
 
 ## Join an FTN league with binkd
 
@@ -69,7 +72,7 @@ and keep the game closed during setup.
 
 ### Create the league on the hub
 
-1. Run `./config` and choose **7 Door Programs → 3 BRE League Setup**.
+1. Run `./config` and choose **7 Door Programs → 3 InterBBS League Setup** and press **B**.
 2. Select the subscription and press **C**. The wizard checks the local
    hub identity and requests the active subscribers from the running hub.
 3. Enter a league number (1–999) and a positive season number. The
@@ -107,7 +110,7 @@ and keep the game closed during setup.
 ## Automatic installation for either transport
 
 Use a Unix host with DOSBox Staging (`dosbox` on the editor's PATH),
-the standard `menus/v3` Doors menu, and the matching `v3bre` binary in
+the standard `menus/v3` Doors menu, and the matching `v3interbbs` binary in
 the BBS root. The development installer and build.sh build it. For legacy shortcuts, reconcile DOORSM menu overrides first. Use a
 fresh unpacked BRE 0.988 distribution including the GAME directory
 below the BBS root. Use a local filesystem supporting hard links.

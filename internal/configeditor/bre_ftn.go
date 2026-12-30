@@ -15,7 +15,7 @@ import (
 )
 
 func (m *Model) beginBREFTN() {
-	w := &breSetup{step: "network", root: m.bre.root, network: m.bre.network}
+	w := &breSetup{lord: m.bre.lord, step: "network", root: m.bre.root, network: m.bre.network}
 	m.bre = w
 	if m.dirty {
 		w.problem = "Save FTN settings first."
@@ -50,6 +50,18 @@ func (m Model) loadBREFTN() error {
 	if err != nil {
 		return err
 	}
+	if err = m.configureMailer(roster); err != nil {
+		return err
+	}
+	w.rosterPath = w.input.Value()
+	w.field("directory", "doors/bre")
+	return nil
+}
+func (m Model) configureMailer(roster breftn.Roster) error {
+	w := m.bre
+	cfg := m.configs.FTN
+	domain := w.domains[w.cursor]
+	network := cfg.Networks[domain]
 	inbound := cfg.SecureInboundPath
 	if inbound == "" {
 		inbound = filepath.Join("data", "ftn", "secure_in")
@@ -85,11 +97,9 @@ func (m Model) loadBREFTN() error {
 			return fmt.Errorf("check binkd directory %s", dir)
 		}
 	}
-	w.config = protocol.BREConfig{BRELeague: protocol.BRELeague{Network: domain, League: w.config.League, Boards: roster.Addresses}, FTN: f}
-	w.rosterPath = w.input.Value()
+	w.config = protocol.BREConfig{BRELeague: protocol.BRELeague{Network: domain, League: w.config.League, Season: w.config.Season, Boards: roster.Addresses}, FTN: f}
 	w.roster = roster
 	w.node = roster.Addresses[roster.Local]
-	w.field("directory", "doors/bre")
 	return nil
 }
 

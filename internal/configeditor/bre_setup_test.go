@@ -124,6 +124,32 @@ func TestBREWizardSignedCreateJoinAndNoOverwrite(t *testing.T) {
 		t.Fatalf("bad DOS settings: %q", raw)
 	}
 	check(saveBRE(b.bre.files))
+
+	// Publish a second game on exactly the same subscription and league.
+	installedLORD(t, a.bre.root, 1)
+	lord := installedLORD(t, b.bre.root, 2)
+	a = press(t, a, "enter", "3", "l")
+	a = load(a, "c")
+	a = press(t, a, "enter", "enter", "space", "enter", "enter", "s")
+	wantScreen(t, a, "League ready")
+	b = press(t, b, "enter", "3", "l")
+	b = load(b, "j")
+	b = press(t, b, "enter", "s")
+	wantScreen(t, b, "Files saved")
+	raw, e = os.ReadFile(filepath.Join(lord, "lord.json"))
+	check(e)
+	var lc protocol.BREConfig
+	check(json.Unmarshal(raw, &lc))
+	if lc.InterLORD == nil || lc.InterLORD.Tag != "LAB" || lc.Board(guest.NodeID()) != 2 || lc.Pin != c.Pin || lc.League != c.League {
+		t.Fatal("wrong Inter-LORD assignment")
+	}
+	var original protocol.BREConfig
+	raw, e = os.ReadFile(filepath.Join(base, "board.json"))
+	check(e)
+	check(json.Unmarshal(raw, &original))
+	if original.InterLORD != nil || original.Board(guest.NodeID()) != 2 {
+		t.Fatal("changed BRE assignment")
+	}
 }
 
 func TestBREWizardCancelIgnoresLateRoster(t *testing.T) {

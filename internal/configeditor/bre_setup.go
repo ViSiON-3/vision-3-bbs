@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/breftn"
+	"github.com/ViSiON-3/vision-3-bbs/internal/interbbs"
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/leaf"
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/protocol"
 	"github.com/charmbracelet/bubbles/textinput"
@@ -17,6 +18,8 @@ import (
 )
 
 type breSetup struct {
+	report                              []string
+	lord                                bool
 	rosterPath                          string
 	domains                             []string
 	roster                              breftn.Roster
@@ -48,7 +51,7 @@ func (m Model) enterBRE() (Model, tea.Cmd) {
 }
 
 func (m Model) beginBRE(host bool) (Model, tea.Cmd) {
-	w := &breSetup{root: m.bre.root, network: m.bre.network, step: "network"}
+	w := &breSetup{lord: m.bre.lord, root: m.bre.root, network: m.bre.network, step: "network"}
 	m.bre = w
 	v := m.configs.V3Net
 	if !v.Enabled || len(v.Leaves) == 0 {
@@ -89,7 +92,11 @@ func (m Model) beginBRE(host bool) (Model, tea.Cmd) {
 			w.problem = "Only the subscribed local hub can create a league."
 			return m, nil
 		}
-		w.hubFile = filepath.Join(brePath(w.root, v.Hub.DataDir), "bre.json")
+		file := "bre.json"
+		if w.lord {
+			file = "interlord.json"
+		}
+		w.hubFile = filepath.Join(brePath(w.root, v.Hub.DataDir), file)
 	}
 	w.step = "loading"
 	return m, func() tea.Msg {
@@ -100,11 +107,15 @@ func (m Model) beginBRE(host bool) (Model, tea.Cmd) {
 		if host {
 			result.nodes, result.err = l.BREParticipants(ctx)
 		} else {
-			reply, e := l.ExchangeBRE(ctx, protocol.BRERequest{Action: "roster"})
+			exchange := l.ExchangeBRE
+			if w.lord {
+				exchange = l.ExchangeInterLORD
+			}
+			reply, e := exchange(ctx, protocol.BRERequest{Action: "roster"})
 			result.err = e
 			result.roster = reply.Roster
 			if e == nil && reply.Roster == nil {
-				result.err = errors.New("hub does not support BRE discovery")
+				result.err = errors.New("hub does not support league discovery")
 			}
 		}
 		return result
@@ -132,12 +143,16 @@ func (m Model) finishBRE(msg breLoaded) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if msg.roster != nil {
-		if msg.roster.Network != w.config.Network || msg.roster.Board(w.node) == 0 {
+		if (msg.roster.InterLORD != nil) != w.lord || msg.roster.Network != w.config.Network || msg.roster.Board(w.node) == 0 {
 			w.problem = "No valid assignment for this node."
 			return m, nil
 		}
 		w.config.BRELeague = *msg.roster
-		w.field("directory", "doors/bre")
+		if w.lord {
+			w.field("directory", "doors/lord")
+		} else {
+			w.field("directory", "doors/bre")
+		}
 		return m, nil
 	}
 	for _, n := range msg.nodes {
@@ -161,6 +176,10 @@ func (w *breSetup) preview() error {
 		}
 		if w.config.Board(w.node) != 1 {
 			return errors.New("invalid roster")
+		}
+		if w.lord {
+			w.field("directory", "doors/lord")
+			return nil
 		}
 		f, e := breJSON(w.hubFile, w.config.BRELeague)
 		if e != nil {
@@ -211,24 +230,30 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	key := k.String()
 	if key == "esc" || w.step == "done" && key == "enter" {
 		switch w.step {
+		case "report":
+			w.step = "diagnostics"
 		case "network", "done":
 			m.mode = modeCategoryMenu
 			m.bre = nil
 		case "review":
-			if w.hubFile != "" {
+			if w.hubFile != "" && !w.lord {
 				w.step = "members"
 			} else {
 				w.step = "directory"
 			}
 		case "ftnLeague":
 			w.step = "ftn"
-		case "roster":
+		case "roster", "ftnSeason":
 			w.field("ftnLeague", fmt.Sprint(w.config.League))
 		case "directory":
-			if w.config.FTN != nil {
+			if w.lord && w.hubFile != "" {
+				w.step = "members"
+			} else if w.lord && len(w.domains) > 0 {
+				w.field("ftnSeason", fmt.Sprint(w.config.Season))
+			} else if w.config.FTN != nil {
 				w.field("roster", w.rosterPath)
 			} else {
-				m.bre = &breSetup{step: "network", root: w.root, network: w.network}
+				m.bre = &breSetup{lord: w.lord, step: "network", root: w.root, network: w.network}
 			}
 		case "members":
 			w.field("season", fmt.Sprint(w.config.Season))
@@ -236,11 +261,20 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			w.field("league", fmt.Sprint(w.config.League))
 		default:
 			idx := w.network
-			m.bre = &breSetup{step: "network", root: w.root, network: idx}
+			m.bre = &breSetup{lord: w.lord, step: "network", root: w.root, network: idx}
 		}
 		return m, nil
 	}
 	switch w.step {
+	case "report":
+		switch key {
+		case "up":
+			w.cursor = max(0, w.cursor-1)
+		case "down":
+			w.cursor = min(max(0, len(w.report)-11), w.cursor+1)
+		case "enter":
+			w.step = "diagnostics"
+		}
 	case "network":
 		switch key {
 		case "up":
@@ -249,6 +283,14 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if w.network+1 < len(m.configs.V3Net.Leaves) {
 				w.network++
 			}
+		case "d", "D":
+			dir := "doors/bre"
+			if w.lord {
+				dir = "doors/lord"
+			}
+			w.field("diagnostics", dir)
+		case "l", "L", "b", "B":
+			m.bre = &breSetup{root: w.root, network: w.network, step: "network", lord: strings.EqualFold(key, "l")}
 		case "f", "F":
 			m.beginBREFTN()
 		case "c", "C":
@@ -278,11 +320,26 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 				w.problem = err.Error()
 			}
 		}
-	case "league", "season", "directory", "ftnLeague", "roster":
+	case "diagnostics", "league", "season", "directory", "ftnLeague", "ftnSeason", "roster":
 		if key != "enter" {
 			var cmd tea.Cmd
 			w.input, cmd = w.input.Update(k)
 			return m, cmd
+		}
+		if w.step == "diagnostics" {
+			name := "bre"
+			if w.lord {
+				name = "interlord"
+			}
+			report, e := interbbs.Status(brePath(w.root, strings.TrimSpace(w.input.Value())), name)
+			if e != nil {
+				w.problem = e.Error()
+			} else {
+				w.report = report
+				w.cursor = 0
+				w.step = "report"
+			}
+			break
 		}
 		if w.step == "roster" {
 			if e := m.loadBREFTN(); e != nil {
@@ -291,7 +348,11 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			break
 		}
 		if w.step == "directory" {
-			if err := w.preview(); err != nil {
+			preview := w.preview
+			if w.lord {
+				preview = m.previewLORD
+			}
+			if err := preview(); err != nil {
 				w.problem = err.Error()
 			}
 			break
@@ -304,7 +365,14 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		switch w.step {
 		case "ftnLeague":
 			w.config.League = int(n)
-			w.field("roster", "doors/bre/BRNODES.DAT")
+			if w.lord {
+				w.field("ftnSeason", "1")
+			} else {
+				w.field("roster", "doors/bre/BRNODES.DAT")
+			}
+		case "ftnSeason":
+			w.config.Season = int(n)
+			w.field("directory", "doors/lord")
 		case "league":
 			w.config.League = int(n)
 			w.field("season", fmt.Sprint(w.config.Season))
