@@ -74,6 +74,7 @@
 * [FTN Nodelists](messages/nodelists.md)
 * [JAM Echomail](messages/jam-echomail.md)
 * [V3Net Networking](v3net/message-areas.md)
+* [BRE game packets](v3net/bre.md)
 * [V3Net Chat](v3net/chat.md)
 * [V3Net Central](v3net/central.md)
 * [Chat Rate Limits](v3net/chat.md#rate-limits-on-a-hub)

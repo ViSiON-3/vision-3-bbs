@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/atomicfile"
+	"github.com/ViSiON-3/vision-3-bbs/internal/configmerge"
 	"github.com/ViSiON-3/vision-3-bbs/internal/menuset"
 )
 
@@ -325,6 +326,14 @@ func atomicWriteJSON(path string, v any) error {
 	data = append(data, '\n')
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("create %s: %w", filepath.Dir(path), err)
+	}
+	// The BRE wizard also updates the Doors menu in the config editor.
+	if name := filepath.Base(path); strings.EqualFold(name, "DOORSM.CFG") || strings.EqualFold(name, "DOORSM.MNU") {
+		lock, err := configmerge.Lock(path)
+		if err != nil {
+			return err
+		}
+		defer lock.Release()
 	}
 	if err := atomicfile.WriteFile(path, data, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)

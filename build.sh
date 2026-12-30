@@ -39,6 +39,8 @@ BUILT+=("  helper    — command line utils")
 
 if ! go build -o v3mail ./cmd/v3mail; then echo "Build failed (v3mail)!"; exit 1; fi
 BUILT+=("  v3mail    — mail processor")
+if ! go build -o v3bre ./cmd/v3bre; then echo "Build failed (v3bre)!"; exit 1; fi
+BUILT+=("  v3bre     — BRE door and league exchange")
 
 if ! go build -o strings ./cmd/strings; then echo "Build failed (strings)!"; exit 1; fi
 BUILT+=("  strings   — strings editor")

@@ -1,0 +1,46 @@
+package leaf
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+
+	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/protocol"
+)
+
+// ErrBREQueueFull indicates that the signed hub declined a packet for lack of queue capacity.
+var ErrBREQueueFull = errors.New("hub: BRE queue full")
+
+// ExchangeBRE sends one signed queue operation and requires a pinned hub.
+func (l *Leaf) ExchangeBRE(ctx context.Context, req protocol.BRERequest) (protocol.BREResponse, error) {
+	var reply protocol.BREResponse
+	if _, ok := l.pinnedHubPubKey(); !ok {
+		return reply, fmt.Errorf("BRE requires a valid pinned hub key")
+	}
+	data, err := json.Marshal(req)
+	if err != nil {
+		return reply, err
+	}
+	body, err := l.signedCall(ctx, http.MethodPost, "/v3net/v1/"+l.cfg.Network+"/bre", data)
+	if err != nil {
+		return reply, err
+	}
+	err = json.Unmarshal(body, &reply)
+	return reply, err
+}
+
+// BREParticipants lists potential league members using the operator-only nodes API.
+func (l *Leaf) BREParticipants(ctx context.Context) ([]protocol.NodeInfo, error) {
+	if _, ok := l.pinnedHubPubKey(); !ok {
+		return nil, fmt.Errorf("BRE requires a valid pinned hub key")
+	}
+	data, err := l.signedCall(ctx, http.MethodGet, "/v3net/v1/"+l.cfg.Network+"/nodes", nil)
+	if err != nil {
+		return nil, err
+	}
+	var nodes []protocol.NodeInfo
+	err = json.Unmarshal(data, &nodes)
+	return nodes, err
+}
