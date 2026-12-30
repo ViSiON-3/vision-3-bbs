@@ -126,7 +126,7 @@ func TestNodelistBrowserLevels(t *testing.T) {
 		{"", []string{"Nodelists", "fsxnet", "Oct 2, 2026", "275", "tqwnet"}},
 		{"\r", []string{"fsxnet Oct 2, 2026 (day 275)", "21:", "fsxNet ZC"}},
 		{"\r\r", []string{"fsxnet 21: fsxNet ZC", "21:21", "21:1", "Net One", "21:4", "Net Four", "Host"}},
-		{"\r\r" + keyDown + keyDown + "\r", []string{"fsxnet 21:4 Net Four", "21:4/0", "21:4/100      Hub One", "21:4/158        Example BBS", "Jane Sysop", "Down"}},
+		{"\r\r" + keyDown + keyDown + "\r", []string{"fsxnet 21:4 Net Four", "21:4/0", "21:4/100          Hub One", "21:4/158            Example BBS", "Jane Sysop", "Down"}},
 		{"\r\r" + keyDown + keyDown + "\r" + keyDown + keyDown + "\r", []string{
 			"21:4/158 Example BBS", "Springfield USA", "Jane Sysop", "21:4/100 Hub One",
 			"Internet  bbs.example.com", "BinkP  port 24555", "around the clock", "CM INA:bbs.example.com IBN:24555", "Points are not listed"}},
@@ -216,8 +216,6 @@ func TestNodelistBrowserSearch(t *testing.T) {
 	}
 }
 
-// Text from another system is shown as text: a pipe code in it doesn't clear
-// the screen, and an escape sequence doesn't reach the terminal.
 // Searching again takes the place of the last search and what was opened from
 // it, so a caller who keeps searching holds one set of results, and Esc from
 // them is back where the searching began.
@@ -247,6 +245,8 @@ func TestNodelistBrowserRepeatedSearch(t *testing.T) {
 	}
 }
 
+// Text from another system is shown as text: a pipe code in it doesn't clear
+// the screen, and an escape sequence doesn't reach the terminal.
 func TestNodelistBrowserShowsNodelistTextAsText(t *testing.T) {
 	list := &ftn.CompiledNodelist{Nodes: []ftn.CompiledNode{
 		{Address: "21:21/0", Status: "Zone", Name: "Top |CL\x1b[2J", Location: "|04Red", Sysop: "\x07Bell"},
@@ -260,7 +260,7 @@ func TestNodelistBrowserShowsNodelistTextAsText(t *testing.T) {
 	env.e.Nodelists = ftn.NewNodelistIndex(dir)
 	screen, _ := browse(t, env, "badnet", "\r\r") // the zone's own net
 	wantOnScreen(t, screen, "badnet 21:21 Top |CL[2J", "Top |CL[2J", "|04Red", "Bell")
-	if row := screen.Row(5); row != "21:21/1       "+strings.Repeat("|", 24) {
+	if row := screen.Row(5); row != "21:21/1           "+strings.Repeat("|", 22) {
 		t.Errorf("a name of pipes is drawn as %q", row)
 	}
 	screen, _ = browse(t, env, "badnet", "\r\r"+keyDown+"\r")
@@ -314,4 +314,136 @@ func TestNodelistBrowserWithoutTemplates(t *testing.T) {
 			t.Errorf("the shipped templates were used:\n%s", screen.Snapshot())
 		}
 	}
+}
+
+// Two systems can share an address: under a net listed twice, or twice in one
+// net. Enter opens the one highlighted, with its own hub, and an address
+// search offers each.
+func TestNodelistBrowserRepeatedAddresses(t *testing.T) {
+	env := nodelistBoard(t, map[string]string{"dupnet": `Zone,21,Dup_ZC,Here,Me,-,300
+Host,4,Net_Four,Here,Me,-,300
+Hub,100,Hub_One,Here,Me,-,300
+,1,First_System,Here,Ann,-,300
+Host,4,Net_Four_Again,Here,Me,-,300
+Hub,200,Hub_Two,Here,Me,-,300
+,1,Second_System,Here,Bob,-,300
+,1,Third_System,Here,Cy,-,300
+`})
+	for query, want := range map[string][]string{
+		"first":  {"21:4/1 First System", "Ann", "21:4/100 Hub One"},
+		"second": {"21:4/1 Second System", "Bob", "21:4/200 Hub Two"},
+		"third":  {"21:4/1 Third System", "Cy", "21:4/200 Hub Two"},
+	} {
+		screen, _ := browse(t, env, "dupnet", "/"+query+"\r\r")
+		wantOnScreen(t, screen, want...)
+	}
+	// The hubs can share an address as well.
+	hubs := nodelistBoard(t, map[string]string{"dupnet": `Zone,21,Dup_ZC,Here,Me,-,300
+Host,4,Net_Four,Here,Me,-,300
+Hub,100,Hub_One,Here,Me,-,300
+,1,First_System,Here,Ann,-,300
+Host,4,Net_Four_Again,Here,Me,-,300
+Hub,100,Hub_Two,Here,Me,-,300
+,1,Second_System,Here,Bob,-,300
+`})
+	for keys, want := range map[string][]string{
+		"/first\r\r":                            {"First System", "21:4/100 Hub One"},
+		"/second\r\r":                           {"Second System", "21:4/100 Hub Two"},
+		"/21:4/1\r" + keyDown + "\r":            {"Second System", "21:4/100 Hub Two"},
+		"\r" + keyDown + keyDown + "\r\x1b[F\r": {"Second System", "21:4/100 Hub Two"},
+	} {
+		screen, _ := browse(t, hubs, "dupnet", keys)
+		wantOnScreen(t, screen, want...)
+	}
+	screen, _ := browse(t, env, "dupnet", "/21:4/1\r")
+	wantOnScreen(t, screen, "First System", "Second System", "Third System")
+	screen, _ = browse(t, env, "dupnet", "/21:4/1\r"+keyDown+keyDown+"\r")
+	wantOnScreen(t, screen, "21:4/1 Third System", "Cy")
+}
+
+// Double-width text keeps to its columns, in lists and in a system's page. A
+// CP437 terminal gets one '?' for each character, so it has room for more.
+func TestNodelistBrowserWideText(t *testing.T) {
+	const mid = "@AD:17@ @SN:22@ @LO:-9@|"
+	n := ftn.CompiledNode{Address: "21:21/1", Name: strings.Repeat("日", 60), Location: "東京"}
+	for _, tc := range []struct {
+		mode ansi.OutputMode
+		row  string
+	}{
+		{ansi.OutputModeUTF8, "21:21/1           " + strings.Repeat("日", 11) + "      東京|"},
+		{ansi.OutputModeCP437, "21:21/1           " + strings.Repeat("日", 22) + "        東京|"},
+	} {
+		if got := renderNodelistTokens(mid, nodelistRow{address: n.Address, node: n}.tokens(), tc.mode); got != tc.row {
+			t.Errorf("mode %v: row\n%q, want\n%q", tc.mode, got, tc.row)
+		}
+		env := newMenuEnv(t)
+		b := &nodelistBrowser{c: &cmdCtx{e: env.e, outputMode: tc.mode, termWidth: 80, termHeight: 24}}
+		for _, line := range b.nodeScreen("widenet", n, nil).lines {
+			if w := columnWidth(stripEscapes(string(ansi.ReplacePipeCodes([]byte(line)))), true, tc.mode); w > 80 {
+				t.Errorf("mode %v: %d columns: %q", tc.mode, w, line)
+			}
+		}
+	}
+	// A character that would straddle the edge is left out, and its column padded.
+	if got := renderNodelistTokens("[@SN:5@]", map[string]string{"SN": "日本語"}, ansi.OutputModeUTF8); got != "[日本 ]" {
+		t.Errorf("odd width: %q", got)
+	}
+}
+
+// Any address an FTN network can give fits its column whole.
+func TestNodelistBrowserFullAddresses(t *testing.T) {
+	env := nodelistBoard(t, map[string]string{"bignet": "Zone,1337,Z,Here,Me,-,300\nHost,12345,N,Here,Me,-,300\n,12340,A_BBS,Here,Me,-,300\n,12341,B_BBS,Here,Me,-,300\n"})
+	screen, _ := browse(t, env, "bignet", "\r"+keyDown+"\r")
+	wantOnScreen(t, screen, "1337:12345/12340 ", "1337:12345/12341 ")
+	if row := screen.Row(4); !strings.HasPrefix(row, "1337:12345/0      N                      Here              Me            Host") {
+		t.Errorf("row = %q", row)
+	}
+}
+
+func TestWrapNodelistValue(t *testing.T) {
+	for _, tc := range []struct {
+		s     string
+		width int
+		want  []string
+	}{
+		{"short", 10, []string{"short"}},
+		{"one two three", 8, []string{"one two", "three"}},
+		{"one  two", 4, []string{"one", "two"}},
+		{"abcdefghij", 4, []string{"abcd", "efgh", "ij"}},
+		{"日本語 日本", 6, []string{"日本語", "日本"}},
+		{"日本語", 5, []string{"日本", "語"}},
+		{"日", 1, []string{"日"}},
+		{"any", 0, []string{"any"}},
+		{"", 5, []string{""}},
+	} {
+		if got := wrapNodelistValue(tc.s, tc.width, ansi.OutputModeUTF8); !slices.Equal(got, tc.want) {
+			t.Errorf("%q at %d: %q, want %q", tc.s, tc.width, got, tc.want)
+		}
+	}
+	// ParseNodelist takes names up to 256 KB, which must not take seconds.
+	long := strings.Repeat("x", 256<<10)
+	if n := testing.AllocsPerRun(1, func() { wrapNodelistValue(long, 67, ansi.OutputModeUTF8) }); n > 1000 {
+		t.Errorf("%v allocations", n)
+	}
+}
+
+// A system's page says when there is more of it below, and which keys show it.
+func TestNodelistBrowserSaysMoreBelow(t *testing.T) {
+	flags := strings.Repeat(",INA:host.example.com", 30)
+	env := nodelistBoard(t, map[string]string{"fsxnet": "Zone,21,Z,Here,Me,-,300" + flags + "\n", "short": "Zone,1,Z,Here,Me,-,300\n"})
+	open := "\r\r\r\r"
+	screen, _ := browse(t, env, "", open)
+	wantOnScreen(t, screen, "more below", "[Arrows]Scroll")
+	screen, _ = browse(t, env, "", open+"\x1b[F")
+	if strings.Contains(screen.Snapshot(), "more below") || !strings.Contains(screen.Snapshot(), "Points are not listed") {
+		t.Errorf("at the end:\n%s", screen.Snapshot())
+	}
+	screen, _ = browse(t, env, "", keyDown+open)
+	wantOnScreen(t, screen, "1:1/0 Z", "Points are not listed")
+	if strings.Contains(screen.Snapshot(), "more below") {
+		t.Errorf("a page that fits:\n%s", screen.Snapshot())
+	}
+	env.e.MenuSetPath = t.TempDir() // the built-in templates
+	screen, _ = browse(t, env, "", open)
+	wantOnScreen(t, screen, "more below")
 }

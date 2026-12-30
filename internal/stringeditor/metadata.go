@@ -843,6 +843,7 @@ func stringCatalog() []StringEntry {
 		{Label: "Nodelist: None", Key: "nodelistNone", Description: "Shown when no network has a compiled nodelist"},
 		{Label: "Nodelist: List Keys", Key: "nodelistHelp", Description: "Bottom row of the browser's lists. |15 and |08 follow the theme's hotkey and hint colours"},
 		{Label: "Nodelist: System Keys", Key: "nodelistNodeHelp", Description: "Bottom row while one system is shown. |15 and |08 follow the theme's hotkey and hint colours"},
+		{Label: "Nodelist: More Below", Key: "nodelistMore", Description: "@MORE@ at the top of a system's page while there is more of it below. Plain text"},
 		{Label: "Nodelist: Search Prompt", Key: "nodelistSearchPrompt", Description: "Prompt for the browser's search"},
 		{Label: "Nodelist: No Match", Key: "nodelistNoMatch", Description: "Shown on the bottom row when a search finds nothing (%s=what was typed)"},
 		{Label: "Nodelist: Results Title", Key: "nodelistResults", Description: "Title of a search's results (%s=what was typed). Plain text"},
