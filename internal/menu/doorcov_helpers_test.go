@@ -39,13 +39,14 @@ type doorcovSession struct {
 	mu      sync.Mutex
 	pending []byte // read from keys but not yet handed to a Read
 	intr    <-chan struct{}
+	intrSet chan struct{} // closed when intr is replaced
 	out     bytes.Buffer
 	hooks   []*outputHook
 	eofOnce sync.Once
 }
 
 func newDoorcovSession() *doorcovSession {
-	return &doorcovSession{keys: make(chan []byte, 16), winCh: make(chan ssh.Window, 1)}
+	return &doorcovSession{keys: make(chan []byte, 16), winCh: make(chan ssh.Window, 1), intrSet: make(chan struct{})}
 }
 
 // newDoorcovScripted is a session whose whole input is already typed: reads
@@ -67,7 +68,7 @@ func (s *doorcovSession) Read(p []byte) (int, error) {
 		s.mu.Unlock()
 		return n, nil
 	}
-	intr := s.intr
+	intr, intrSet := s.intr, s.intrSet
 	s.mu.Unlock()
 
 	// Keys already sent are read before an interrupt is seen, as a
@@ -91,6 +92,8 @@ func (s *doorcovSession) Read(p []byte) (int, error) {
 		default:
 		}
 		return 0, errors.New("read interrupted")
+	case <-intrSet:
+		return s.Read(p) // a blocked Read takes notice of a new interrupt
 	}
 }
 
@@ -128,6 +131,8 @@ func (s *doorcovSession) SetReadInterrupt(ch <-chan struct{}) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.intr = ch
+	close(s.intrSet)
+	s.intrSet = make(chan struct{})
 }
 
 func (s *doorcovSession) Pty() (ssh.Pty, <-chan ssh.Window, bool) {
