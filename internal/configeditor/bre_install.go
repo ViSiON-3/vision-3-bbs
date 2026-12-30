@@ -1,0 +1,320 @@
+package configeditor
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/ViSiON-3/vision-3-bbs/internal/config"
+	"github.com/ViSiON-3/vision-3-bbs/internal/configmerge"
+)
+
+type breEdit struct {
+	path          string
+	before, after []byte
+}
+
+func changeBRE(path string, v any, change func() error) (breEdit, error) {
+	var edit breEdit
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return edit, fmt.Errorf("expected regular file %s", path)
+	}
+	old, err := os.ReadFile(path)
+	if err != nil {
+		return edit, err
+	}
+	if err = json.Unmarshal(old, v); err != nil {
+		return edit, err
+	}
+	if err = change(); err != nil {
+		return edit, err
+	}
+	out, err := json.MarshalIndent(v, "", "  ")
+	return breEdit{path, old, append(out, '\n')}, err
+}
+
+func appendBRE(rows *[]json.RawMessage, key, value string, record any) error {
+	for _, row := range *rows {
+		var obj map[string]any
+		if err := json.Unmarshal(row, &obj); err != nil {
+			return err
+		}
+		for k, v := range obj {
+			if !strings.EqualFold(k, key) {
+				continue
+			}
+			values := []string{fmt.Sprint(v)}
+			if key == "KEYS" {
+				values = strings.Fields(values[0])
+			}
+			for _, token := range values {
+				if strings.EqualFold(token, value) {
+					return fmt.Errorf("%s %s already used", key, value)
+				}
+			}
+		}
+	}
+	b, err := json.Marshal(record)
+	if err == nil {
+		*rows = append(*rows, b)
+	}
+	return err
+}
+
+func breRegistration(root, configs string, d config.DoorConfig, event config.EventConfig) ([]breEdit, error) {
+	var doors, keys []json.RawMessage
+	var events, prompt map[string]json.RawMessage
+	for _, file := range []string{"cfg/DOORSM.CFG", "mnu/DOORSM.MNU"} {
+		path := filepath.Join(root, "menus.d", "v3", file)
+		if _, err := os.Lstat(path); !os.IsNotExist(err) {
+			return nil, fmt.Errorf("check menu override %s before installing BRE", path)
+		}
+	}
+	menu := filepath.Join(root, "menus", "v3")
+	a, err := changeBRE(filepath.Join(configs, "doors.json"), &doors, func() error { return appendBRE(&doors, "code", d.Code, d) })
+	if err != nil {
+		return nil, err
+	}
+	b, err := changeBRE(filepath.Join(configs, "events.json"), &events, func() error {
+		var rows []json.RawMessage
+		if e := json.Unmarshal(events["events"], &rows); e != nil {
+			return e
+		}
+		if e := appendBRE(&rows, "id", event.ID, event); e != nil {
+			return e
+		}
+		raw, e := json.Marshal(rows)
+		events["events"] = raw
+		return e
+	})
+	if err != nil {
+		return nil, err
+	}
+	c, err := changeBRE(filepath.Join(menu, "cfg", "DOORSM.CFG"), &keys, func() error {
+		return appendBRE(&keys, "KEYS", "B", map[string]any{"KEYS": "B", "CMD": "DOOR:" + d.Code, "ACS": "*", "HIDDEN": false, "NODE_ACTIVITY": d.Name})
+	})
+	if err != nil {
+		return nil, err
+	}
+	f, err := changeBRE(filepath.Join(menu, "mnu", "DOORSM.MNU"), &prompt, func() error {
+		var s string
+		if e := json.Unmarshal(prompt["PROMPT1"], &s); e != nil {
+			return e
+		}
+		raw, e := json.Marshal("|15[B] |11Barren Realms Elite  " + s)
+		prompt["PROMPT1"] = raw
+		return e
+	})
+	return []breEdit{a, b, c, f}, err
+}
+
+func (e breEdit) replace(old, next []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(e.path), ".bre-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(f.Name()) }()
+	_, err = f.Write(next)
+	if err == nil {
+		err = f.Sync()
+	}
+	if err = errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	lock, err := configmerge.Lock(e.path)
+	if err != nil {
+		return err
+	}
+	defer lock.Release()
+	current, err := os.ReadFile(e.path)
+	if err != nil || !bytes.Equal(old, current) {
+		return fmt.Errorf("file changed: %s", e.path)
+	}
+	info, err := os.Stat(e.path)
+	if err != nil {
+		return err
+	}
+	if err = os.Chmod(f.Name(), info.Mode().Perm()); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), e.path)
+}
+
+// Run RESET only against a private copy of the distribution. Never mount the
+// installed game, even when an earlier setup appears incomplete.
+func stageBRE(base, game, exe string) (string, error) {
+	stage, err := os.MkdirTemp(base, ".bre-init-")
+	if err != nil {
+		return "", err
+	}
+	dest := filepath.Join(stage, "drive", filepath.Base(game))
+	for _, dir := range []string{"IN", "NET", "OUTBOUND"} {
+		if err = os.MkdirAll(filepath.Join(dest, dir), 0700); err != nil {
+			return stage, err
+		}
+	}
+	for _, name := range []string{"board.json", "dosbox.path", "BRE.EXE", "BRE.OVR", "BBS.CFG", "BRNODES.DAT", "GAME"} {
+		src, to := game, dest
+		if name == "board.json" || name == "dosbox.path" {
+			src, to = base, stage
+		}
+		from := filepath.Join(src, name)
+		if name == "GAME" {
+			err = os.CopyFS(filepath.Join(to, name), os.DirFS(from))
+		} else {
+			var b []byte
+			b, err = os.ReadFile(from)
+			if err == nil {
+				err = os.WriteFile(filepath.Join(to, name), b, 0600)
+			}
+		}
+		if err != nil {
+			return stage, err
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, exe, "initialize")
+	cmd.Dir = stage
+	if data, e := cmd.CombinedOutput(); e != nil {
+		return stage, fmt.Errorf("BRE initialization failed: %s %w", strings.TrimSpace(string(data)), e)
+	}
+	return stage, nil
+}
+
+func (m *Model) installBRE() (err error) {
+	w := m.bre
+	if m.dirty {
+		return errors.New("save pending configuration changes first")
+	}
+	if runtime.GOOS == "windows" {
+		return errors.New("automatic installation requires Unix")
+	}
+	base := filepath.Dir(w.files[2].path)
+	game := filepath.Dir(w.files[0].path)
+	exe := filepath.Join(w.root, "v3bre")
+	emulator, err := exec.LookPath("dosbox")
+	if err != nil {
+		return err
+	}
+	emulator, err = filepath.Abs(emulator)
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(w.root, base)
+	if err != nil || rel == "." || !filepath.IsLocal(rel) {
+		return errors.New("use a directory below the BBS root")
+	}
+	door := config.DoorConfig{Code: "BRE" + filepath.Base(game), Name: "Barren Realms Elite", Type: "native", Commands: []string{exe, "play"}, WorkingDirectory: rel, SingleInstance: true}
+	event := config.EventConfig{ID: "bre_exchange", Name: "BRE exchange and daily maintenance", Command: exe, Args: []string{"cycle"}, WorkingDirectory: base, Enabled: true, Schedule: "* * * * *", TimeoutSeconds: 55}
+	edits, err := breRegistration(w.root, m.configPath, door, event)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(edits[0].before, m.configs.doorSnapshot) || !bytes.Equal(edits[1].before, m.configs.eventSnapshot) {
+		return errors.New("doors or events changed on disk, reload before installing")
+	}
+	var existing []json.RawMessage
+	if err = json.Unmarshal(edits[0].before, &existing); err != nil {
+		return err
+	}
+	door.ConfigOrder = len(existing)
+	lock := filepath.Join(base, "cycle.lock")
+	if err = os.Mkdir(lock, 0700); err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(lock) }()
+	names := []string{"BRREG.DAT", "COORD.KEY", "BACKUP", "BULLETIN", "DATA"}
+	for _, name := range names {
+		if _, e := os.Lstat(filepath.Join(game, name)); !os.IsNotExist(e) {
+			return fmt.Errorf("requires fresh BRE distribution: %s", name)
+		}
+	}
+	for _, dir := range []string{"IN", "NET", "OUTBOUND"} {
+		entries, e := os.ReadDir(filepath.Join(game, dir))
+		if len(entries) > 0 || e != nil && !os.IsNotExist(e) {
+			return fmt.Errorf("expected empty %s", dir)
+		}
+	}
+	if err = saveBRE(w.files); err != nil {
+		return err
+	}
+	path := breFile{filepath.Join(base, "dosbox.path"), []byte(emulator)}
+	pending, err := breMissing([]breFile{path})
+	if err != nil {
+		return err
+	}
+	if len(pending) > 0 {
+		if err = publishBRE(path); err != nil {
+			return err
+		}
+	}
+	stage, err := stageBRE(base, game, exe)
+	if stage != "" {
+		defer func() { _ = os.RemoveAll(stage) }()
+	}
+	if err != nil {
+		return err
+	}
+	dest := filepath.Join(stage, "drive", filepath.Base(game))
+	backup, err := os.MkdirTemp(base, "before-install-")
+	if err != nil {
+		return err
+	}
+	for _, e := range edits {
+		if err = os.WriteFile(filepath.Join(backup, filepath.Base(e.path)), e.before, 0600); err != nil {
+			return err
+		}
+	}
+	var moved []string
+	var applied []breEdit
+	defer func() {
+		if err == nil {
+			return
+		}
+		for i := len(applied) - 1; i >= 0; i-- {
+			e := applied[i]
+			err = errors.Join(err, e.replace(e.after, e.before))
+		}
+		for _, name := range moved {
+			err = errors.Join(err, os.Rename(filepath.Join(game, name), filepath.Join(dest, name)))
+		}
+	}()
+	for _, name := range names {
+		from := filepath.Join(dest, name)
+		if name == "COORD.KEY" && filepath.Base(game) != "1" {
+			continue
+		}
+		to := filepath.Join(game, name)
+		if _, e := os.Lstat(to); !os.IsNotExist(e) {
+			return fmt.Errorf("existing %s", name)
+		}
+		if err = os.Rename(from, to); err != nil {
+			return err
+		}
+		moved = append(moved, name)
+	}
+	for _, e := range edits {
+		if err = e.replace(e.before, e.after); err != nil {
+			return err
+		}
+		applied = append(applied, e)
+	}
+	if m.configs.Doors == nil {
+		m.configs.Doors = make(map[string]config.DoorConfig)
+	}
+	m.configs.doorSnapshot = edits[0].after
+	m.configs.eventSnapshot = edits[1].after
+	m.configs.Doors[door.Code] = door
+	m.configs.Events.Events = append(m.configs.Events.Events, event)
+	return nil
+}

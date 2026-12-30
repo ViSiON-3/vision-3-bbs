@@ -11,18 +11,23 @@ import (
 	"github.com/dop251/goja"
 )
 
-// registerMessage creates the v3.message object for message area access.
+// registerMessage creates the v3.message object for message area access. Only
+// the areas the caller may read (Providers.CanRead) are seen, and only those
+// they may post in (Providers.CanPost) take posts.
 func registerMessage(v3 *goja.Object, eng *Engine) {
 	vm := eng.vm
 	obj := vm.NewObject()
 	mgr := eng.providers.MessageMgr
 
-	// areas() — list all message areas [{id, tag, name, description, type}].
+	// areas() — the message areas the caller may read [{id, tag, name, description, type}].
 	jsutil.Set(obj, "areas", func(call goja.FunctionCall) goja.Value {
-		areas := mgr.ListAreas()
 		arr := vm.NewArray()
-		for i, a := range areas {
-			jsutil.Set(arr, itoa(i), messageAreaToJS(vm, a))
+		i := 0
+		for _, a := range mgr.ListAreas() {
+			if eng.canRead(a) {
+				jsutil.Set(arr, itoa(i), messageAreaToJS(vm, a))
+				i++
+			}
 		}
 		return arr
 	})
@@ -34,7 +39,7 @@ func registerMessage(v3 *goja.Object, eng *Engine) {
 		}
 		tag := call.Arguments[0].String()
 		a, found := mgr.GetAreaByTag(tag)
-		if !found {
+		if !found || !eng.canRead(a) {
 			return goja.Null()
 		}
 		return messageAreaToJS(vm, a)
@@ -46,6 +51,9 @@ func registerMessage(v3 *goja.Object, eng *Engine) {
 			return vm.ToValue(0)
 		}
 		areaID := int(call.Arguments[0].ToInteger())
+		if !eng.canReadID(areaID) {
+			return vm.ToValue(0)
+		}
 		count, err := mgr.GetMessageCountForArea(areaID)
 		if err != nil {
 			return vm.ToValue(0)
@@ -61,6 +69,9 @@ func registerMessage(v3 *goja.Object, eng *Engine) {
 		}
 		areaID := int(call.Arguments[0].ToInteger())
 		msgNum := int(call.Arguments[1].ToInteger())
+		if !eng.canReadID(areaID) {
+			return goja.Null()
+		}
 		msg, err := mgr.GetMessage(areaID, msgNum)
 		if err != nil {
 			return goja.Null()
@@ -79,6 +90,9 @@ func registerMessage(v3 *goja.Object, eng *Engine) {
 			return vm.ToValue(0)
 		}
 		areaID := int(call.Arguments[0].ToInteger())
+		if !eng.canReadID(areaID) {
+			return vm.ToValue(0)
+		}
 		count, err := mgr.GetNewMessageCount(areaID, eng.session.UserHandle)
 		if err != nil {
 			return vm.ToValue(0)
@@ -98,6 +112,9 @@ func registerMessage(v3 *goja.Object, eng *Engine) {
 		body := jsString(opts, "body", "")
 		replyTo := jsString(opts, "replyTo", "")
 		if err := checkPost("v3.message.post", to, subject, body, isNetmailArea(mgr, areaID)); err != nil {
+			panic(vm.NewGoError(err))
+		}
+		if err := eng.checkCanPost("v3.message.post", areaID, false); err != nil {
 			panic(vm.NewGoError(err))
 		}
 
@@ -135,6 +152,9 @@ func registerMessage(v3 *goja.Object, eng *Engine) {
 		if err := checkPost("v3.message.postPrivate", to, subject, body, isNetmailArea(mgr, areaID)); err != nil {
 			panic(vm.NewGoError(err))
 		}
+		if err := eng.checkCanPost("v3.message.postPrivate", areaID, true); err != nil {
+			panic(vm.NewGoError(err))
+		}
 
 		to, toID, err := privateRecipient(mgr, eng.providers.UserMgr, areaID, to)
 		if err != nil {
@@ -150,12 +170,48 @@ func registerMessage(v3 *goja.Object, eng *Engine) {
 		return vm.ToValue(msgNum)
 	})
 
-	// totalCount() — total messages across all areas.
+	// totalCount() — total messages across the areas the caller may read.
 	jsutil.Set(obj, "totalCount", func(call goja.FunctionCall) goja.Value {
-		return vm.ToValue(mgr.GetTotalMessageCount())
+		total := 0
+		for _, a := range mgr.ListAreas() {
+			if !eng.canRead(a) {
+				continue
+			}
+			if n, err := mgr.GetMessageCountForArea(a.ID); err == nil {
+				total += n
+			}
+		}
+		return vm.ToValue(total)
 	})
 
 	jsutil.Set(v3, "message", obj)
+}
+
+// canRead reports whether the caller may read area a (Providers.CanRead).
+func (eng *Engine) canRead(a *message.MessageArea) bool {
+	can := eng.providers.CanRead
+	return can != nil && can(a)
+}
+
+// canReadID is canRead for an area named by its ID; an unknown area is not
+// readable.
+func (eng *Engine) canReadID(id int) bool {
+	a, ok := eng.providers.MessageMgr.GetAreaByID(id)
+	return ok && eng.canRead(a)
+}
+
+// checkCanPost returns why call may not post in the area numbered id
+// (Providers.CanPost), nil when it may. A missing area is left for the post
+// to report.
+func (eng *Engine) checkCanPost(call string, id int, private bool) error {
+	a, ok := eng.providers.MessageMgr.GetAreaByID(id)
+	if !ok {
+		return nil
+	}
+	if can := eng.providers.CanPost; can == nil || !can(a, private) {
+		return fmt.Errorf("%s: the caller may not post in area %d (%s)", call, id, a.Tag)
+	}
+	return nil
 }
 
 // privateRecipient returns the To a script's private message to areaID is

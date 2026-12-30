@@ -195,3 +195,47 @@ func TestLoadMenuReportsBrokenOverlay(t *testing.T) {
 		t.Error("LoadCommands silently loaded shipped commands")
 	}
 }
+
+// TestStockDoorsKeyKeepsCustomDoorsMenu checks upgrades without a MAIN override.
+func TestStockDoorsKeyKeepsCustomDoorsMenu(t *testing.T) {
+	stock, err := os.ReadFile("../../menus/v3/cfg/MAIN.CFG")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{"cfg/DOORSM.CFG", "mnu/DOORSM.MNU", "ansi/DOORSM.ANS", "bar/DOORSM.BAR"} {
+		t.Run(file, func(t *testing.T) {
+			set := menuset.FromPath(filepath.Join(t.TempDir(), "menus", "v3"))
+			write := func(path string, data []byte) {
+				t.Helper()
+				if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, data, 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			check := func(want string) {
+				t.Helper()
+				cmds, err := LoadCommands("MAIN", set)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, c := range cmds {
+					if c.Keys == "D" {
+						if c.Command != want {
+							t.Errorf("D runs %q, want %q", c.Command, want)
+						}
+						return
+					}
+				}
+				t.Fatal("no Doors key")
+			}
+			write(set.Path(menuset.LayerBase, "cfg", "MAIN.CFG"), stock)
+			check("RUN:DOORMENU")
+			write(set.WritePath(file), []byte("custom"))
+			check("GOTO:DOORSM")
+			write(set.WritePath("cfg", "MAIN.CFG"), stock)
+			check("RUN:DOORMENU")
+		})
+	}
+}

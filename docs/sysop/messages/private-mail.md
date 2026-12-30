@@ -27,7 +27,7 @@ Users access private mail through the Email Menu (press `E` from the main menu):
 | `L` | `LISTPRIVMAIL` | List the headers of the mail addressed to you |
 | `N` | `NMAILSCAN` | Count your new mail and offer to read it now, as the login step does |
 | `R` | `READPRIVMAIL` | Read the mail addressed to you. In the reader, `R` replies to the mail on screen |
-| `S` | `SENDPRIVMAIL` | Send mail to a user by handle, or to a [group](#mail-to-a-group) by `@name`; checks the recipient, asks for a subject and opens the full-screen editor |
+| `S` | `SENDPRIVMAIL` | Send mail to a user by handle, or to a [group](#mail-to-a-group) by `@name`, or, for co-SysOps and up, to [`@everyone`](#mail-to-everyone); checks the recipient, asks for a subject and opens the full-screen editor |
 | `V` | `SENTPRIVMAIL` | View the mail you sent (ViSiON/2's View Outgoing Mail) in the message reader; `L` lists it. Reading it there doesn't mark your own unread mail as read |
 | `Q` | `GOTO:MAIN` | Back to the main menu |
 
@@ -117,6 +117,23 @@ and when copying or forwarding mail.
 - Who may send is checked again when the letter is saved, against the group
   as `roles.json` has it then, so a `mail_acs` tightened while someone is
   writing stops their letter.
+
+### Mail to everyone
+
+SysOps and co-SysOps can address mail to `@everyone` to send it to every
+account on the board, for an announcement that should wait in each mailbox.
+It works wherever a group address does and behaves like
+[mail to a group](#mail-to-a-group): one copy each, listed once in sent mail,
+where `D` unsends the copies nobody has read. There are two differences:
+
+- It has no limit on the number of recipients.
+- Replies go to the sender. Only someone who may mail everyone is asked
+  whether to reply to all.
+
+If `roles.json` has a group named `everyone`, `@everyone` is that group, with
+its members and its `mail_acs`.
+
+### Group addresses and handles
 
 A recipient that is exactly someone's handle is that user, so an old
 account whose handle starts with `@` still gets its mail. New handles can't

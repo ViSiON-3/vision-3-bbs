@@ -429,9 +429,9 @@ func TestDataUpdateReturnsStoredValue(t *testing.T) {
 	h.mustRun(`v3.data.set("k", {n: 1, tags: ["a"]})`)
 	got := h.eval(`
 		var got = v3.data.update("k", function (v) { v.n = 2; v.tags.push("b"); });
-		JSON.stringify([got, v3.data.get("k")])
+		[got, v3.data.get("k")].map(function (v) { return v.n + ":" + v.tags; }).join(" ")
 	`).String()
-	if want := `[{"n":1,"tags":["a"]},{"n":1,"tags":["a"]}]`; got != want {
+	if want := "1:a 1:a"; got != want {
 		t.Errorf("update and get returned %s, want %s", got, want)
 	}
 }

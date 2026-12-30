@@ -27,8 +27,38 @@ import (
 // member's handle, the sender's sent mail shows the letter once, and
 // unsending reaches every unread copy. The member list is never shown.
 
-// maxGroupMailRecipients bounds how many copies one letter may make.
+// "@everyone" is a built-in group of every account, which co-sysops and up may
+// mail: ViSiON/2's mail to all users. A group roles.json names "everyone"
+// takes its place.
+
+// maxGroupMailRecipients bounds how many copies one letter may make, except to
+// @everyone.
 const maxGroupMailRecipients = 500
+
+// everyoneGroup is the built-in group's name.
+const everyoneGroup = "everyone"
+
+// findMailGroup looks up a group mail can be addressed to, by name without
+// the '@': one roles.json defines, or the built-in everyone.
+func findMailGroup(name string) (perm.Group, bool) {
+	if g, ok := perm.Current().Group(name); ok {
+		return g, true
+	}
+	if strings.EqualFold(strings.TrimSpace(name), everyoneGroup) {
+		return perm.Group{Name: everyoneGroup}, true
+	}
+	return perm.Group{}, false
+}
+
+// isEveryone reports whether g is the built-in everyone, not a group
+// roles.json gives that name.
+func isEveryone(g perm.Group) bool {
+	if g.Name != everyoneGroup {
+		return false
+	}
+	_, defined := perm.Current().Group(everyoneGroup)
+	return !defined
+}
 
 // Why group mail can't be sent.
 var (
@@ -39,7 +69,7 @@ var (
 )
 
 // mailGroupFor reports whether to addresses a user group: it starts with '@'
-// and names a group configs/roles.json defines. A recipient that is exactly
+// and names a group findMailGroup knows. A recipient that is exactly
 // an existing handle is that user first, so an account made before handles
 // were refused a leading '@' keeps its mail.
 func mailGroupFor(um *user.UserMgr, to string) (perm.Group, bool) {
@@ -50,7 +80,7 @@ func mailGroupFor(um *user.UserMgr, to string) (perm.Group, bool) {
 	if um != nil && um.HandleExists(to) {
 		return perm.Group{}, false
 	}
-	return perm.Current().Group(strings.TrimPrefix(to, "@"))
+	return findMailGroup(strings.TrimPrefix(to, "@"))
 }
 
 // mayMailGroup reports whether sender may send mail to g: g's mail_acs when
@@ -73,6 +103,7 @@ func groupMailMembers(um *user.UserMgr, g perm.Group, sender *user.User) ([]*use
 	if um == nil {
 		return nil, errGroupMailNoRecipients
 	}
+	everyone := isEveryone(g)
 	var out []*user.User
 	for _, u := range um.GetAllUsers() {
 		if u == nil || u.DeletedUser || (u.AccessLevel == 0 && !u.Validated) {
@@ -81,14 +112,14 @@ func groupMailMembers(um *user.UserMgr, g perm.Group, sender *user.User) ([]*use
 		if sender != nil && u.ID == sender.ID {
 			continue
 		}
-		if perm.InGroup(u, g.Name, nil) {
+		if everyone || perm.InGroup(u, g.Name, nil) {
 			out = append(out, u)
 		}
 	}
 	if len(out) == 0 {
 		return nil, errGroupMailNoRecipients
 	}
-	if len(out) > maxGroupMailRecipients {
+	if len(out) > maxGroupMailRecipients && !everyone {
 		return nil, errGroupMailTooMany
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
@@ -130,7 +161,7 @@ func groupMailRefusal(g perm.Group, err error) string {
 // many copies were written; err reports why it stopped short, with sent > 0
 // when some members already have their copy.
 func (e *MenuExecutor) sendGroupMail(um *user.UserMgr, sender *user.User, g perm.Group, areaID int, fromName, subject, body string, s ssh.Session, start time.Time) (sent int, err error) {
-	g, ok := perm.Current().Group(g.Name)
+	g, ok := findMailGroup(g.Name)
 	if !ok {
 		return 0, errGroupMailGone
 	}

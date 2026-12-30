@@ -97,6 +97,9 @@ func executeV3ScriptDoor(ctx *DoorCtx) error {
 		CanDownload: v3ScriptCanDownload(ctx),
 		// The same check as the file area menus (ACSList).
 		CanList: v3ScriptCanList(ctx),
+		// The same checks as the message menus (ACSRead, ACSWrite).
+		CanRead: v3ScriptCanRead(ctx),
+		CanPost: v3ScriptCanPost(ctx),
 	}
 
 	eng := scripting.NewEngine(engineCtx, session, cfg, providers)

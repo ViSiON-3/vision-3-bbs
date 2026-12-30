@@ -46,9 +46,11 @@ Run `./config`, press **7** for Door Programs and **1** for Doors, then **I** to
 
 Press **Esc**, then **Q** and **Y** to save. The record the editor writes is shown under [Manual Configuration](#manual-configuration).
 
-## 4. Add it to a menu
+## 4. Find it on the Doors menu
 
-Run `./menuedit`, open `DOORSM`, press **F5**, and set **Keys** to `M`, **Command** to `DOOR:MYDOOR`, **ACS** to `*`. Press **Esc** to save; the editor writes to the `menus.d/v3/` overlay. To show the key, copy the shipped art into the overlay and add the key there with an ANSI editor:
+Press **D** on the stock main menu and use **/** to find the door by name. The [generated menu](doors/generated-menu.md) lists visible doors automatically.
+
+If you use the hand-drawn `DOORSM` menu, run `./menuedit`, open `DOORSM`, press **F5**, and set **Keys** to `M`, **Command** to `DOOR:MYDOOR`, **ACS** to `*`. Press **Esc** to save; the editor writes to the `menus.d/v3/` overlay. To show the key, copy the shipped art into the overlay and add the key there with an ANSI editor:
 
 ```bash
 mkdir -p menus.d/v3/ansi
@@ -57,7 +59,7 @@ cp menus/v3/ansi/DOORSM.ANS menus.d/v3/ansi/
 
 ## 5. Try it
 
-Connect, open the doors menu and press **M**. If the door starts but does not know who you are, it did not find the dropfile: check the switch names against the door's documentation and whether it wants the file or its directory. If it starts but draws garbage, turn **Raw Terminal** on. If it goes straight back to the menu with no message, it started and then exited with an error status; the BBS treats that as a normal exit and logs it as a warning rather than showing the caller an error. `data/logs/vision3.log` records each launch, the dropfile it wrote, the exit status and any error starting the program.
+Connect, press **D** and select the door. If the door starts but does not know who you are, it did not find the dropfile: check the switch names against the door's documentation and whether it wants the file or its directory. If it starts but draws garbage, turn **Raw Terminal** on. If it goes straight back to the menu with no message, it started and then exited with an error status; the BBS treats that as a normal exit and logs it as a warning rather than showing the caller an error. `data/logs/vision3.log` records each launch, the dropfile it wrote, the exit status and any error starting the program.
 
 ## Variations
 

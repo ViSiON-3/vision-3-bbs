@@ -47,10 +47,13 @@
   "fileListingMode": "lightbar",
   "doorMenuMode": "lightbar",
   "doorMenuSort": "name",
-  "doorMenuColumns": 1,
+  "doorMenuColumns": 2,
   "doorMenuStatsLimit": 10,
   "doorCategories": [
-    {"code": "EXAMPLES", "name": "Example Doors", "description": "Bundled example scripts", "sort_order": 0}
+    {"code": "COMMUNITY", "name": "Community", "description": "Talk with other callers"},
+    {"code": "GAMES", "name": "Games", "description": "Door games"},
+    {"code": "INFO", "name": "Stats & Info", "description": "Callers and system statistics", "sort_order": 10},
+    {"code": "EXAMPLES", "name": "Examples", "description": "Bundled example scripts", "sort_order": 20}
   ],
   "legacySSHAlgorithms": true,
   "logging": {

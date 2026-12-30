@@ -8,6 +8,19 @@ func stripAreaAnsi(s string) string {
 	return areaLightbarAnsiRe.ReplaceAllString(s, "")
 }
 
+// scrollMargin is how many items stay in view past the highlight while there
+// are more to scroll to.
+const scrollMargin = 3
+
+// scrollTop returns the first item to show so that selected is in view in a
+// list of total items, visible at a time, that now starts at top.
+func scrollTop(top, selected, visible, total int) int {
+	margin := max(0, min(scrollMargin, (visible-1)/2))
+	top = min(top, selected-margin)
+	top = max(top, selected+margin-visible+1)
+	return max(0, min(top, total-visible))
+}
+
 // accessibleConf is a minimal conference descriptor for lightbar navigation.
 type accessibleConf struct {
 	id   int

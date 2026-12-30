@@ -49,6 +49,7 @@ go.work.sum
 /cmd/v3net-bootstrap/v3net-bootstrap
 /v3net-bootstrap
 /v3mail
+/v3bre
 /helper
 /menuedit
 /wfc

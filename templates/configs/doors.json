@@ -18,6 +18,7 @@
     },
     {
         "code": "VOTING",
+        "category": "COMMUNITY",
         "name": "Voting Booth",
         "type": "v3_script",
         "script": "voting.js",
@@ -33,6 +34,7 @@
     },
     {
         "code": "STATS",
+        "category": "INFO",
         "name": "System Stats",
         "type": "v3_script",
         "script": "stats.js",
@@ -60,6 +62,7 @@
     },
     {
         "code": "USERSTATS",
+        "category": "INFO",
         "name": "User Stats",
         "type": "v3_script",
         "script": "userstats.js",
@@ -67,6 +70,7 @@
     },
     {
         "code": "LAST10",
+        "category": "INFO",
         "name": "Last 10 Callers",
         "type": "v3_script",
         "script": "last10.js",

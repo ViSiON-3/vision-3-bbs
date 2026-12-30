@@ -3,18 +3,28 @@
 The generated door menu draws a door list straight from `doors.json`: every
 door the caller may run, grouped into the categories you define, numbered,
 paged to fit their terminal and picked with a lightbar or a typed number.
-Adding a door means adding the record, not redrawing a screen. It is opt-in:
-the stock hand-drawn `DOORSM` menu and its `DOOR:CODE` entries keep working,
-and a board with a handful of doors may never need this. A board with twenty
-does.
+Press **D** on the stock main menu to open it. New doors appear as soon as
+they are visible to the caller in `doors.json`.
 
-## Turning it on
+## Main menu binding
 
-Bind the `DOORMENU` command to a key on any menu. Run `./menuedit`, open the
-menu (`MAIN` or `DOORSM`), press **F5** to add a command, and set **Keys** to
-the letter, **Command** to `RUN:DOORMENU` and **ACS** to `*`. The editor saves
-into the `menus.d/v3/` overlay. That is all a flat menu needs: with no
-categories defined, every door the caller may see is listed in one page set.
+The stock `MAIN.CFG` binds **D** to `RUN:DOORMENU` with ACS `*`. Category and
+door access rules still apply. Without categories the picker lists doors directly.
+
+### Upgrading a customized Doors menu
+
+An existing `menus.d/v3/cfg/MAIN.CFG` always controls **D**. If you use the
+shipped v3 main menu and have a `DOORSM.CFG`, `DOORSM.MNU`, `DOORSM.ANS`
+or `DOORSM.BAR` override in the corresponding `menus.d/v3/` directory,
+**D** keeps opening your hand-drawn menu through `GOTO:DOORSM`.
+The menu editor shows the same command. No files are rewritten on upgrade.
+
+To switch to the picker, open `MAIN` in `./menuedit`, change the existing
+**D** command to `RUN:DOORMENU` and save. This creates an explicit override.
+The picker reads `doors.json`. If you still need custom `DOORSM` shortcuts,
+bind another key to `GOTO:DOORSM`.
+
+### Direct category entry
 
 `RUN:DOORMENU GAMES` opens the `GAMES` category directly instead of the
 category picker; `RUN:DOORMENU:GAMES` and `DOORMENU:GAMES` are the same
@@ -22,6 +32,26 @@ command. Direct entry checks the category's access. **Q** or **Esc** exits a
 direct category menu; when entered through the category picker, it returns to
 the category list. Returning from a door keeps that door selected and
 recalculates the page for the current terminal size.
+
+## Categories on a new board
+
+The supplied configuration uses a two-column lightbar and sorts doors by name.
+Only categories with a door the caller can see appear in the picker.
+
+| Category | Code | Bundled doors |
+| --- | --- | --- |
+| Community | `COMMUNITY` | Voting Booth |
+| Games | `GAMES` | Empty until you add a game |
+| Stats & Info | `INFO` | Last 10 Callers, System Stats, User Stats |
+| Examples | `EXAMPLES` | Hello World Example |
+
+If you install ArtVu, assign it to **Community**. For Yankee Trader, choose
+**Games**. Neither door ships with the board.
+
+Upgrades preserve your configuration. To adopt these defaults on an existing
+board, use **Door Programs → Door Categories** in `./config`, assign each
+door under **Door Programs → Doors**, then set **Door Menu Cols** to **2**
+under **System Setup → Default Settings**.
 
 ## Search
 
@@ -151,7 +181,7 @@ category's own **Door Sort** overrides the default. Categories themselves sort
 by **Sort Order**, then name and code. Category codes use the same 1–16
 character uppercase slug rules as door codes; `OTHER` is reserved.
 
-**Door Menu Cols** lays the list out in 1 to 4 columns (default 1), and a
+**Door Menu Cols** lays the list out in 1 to 4 columns (2 on new boards), and a
 category's **Columns** overrides it for that category's door list; the
 category picker uses the global setting. Entries are numbered down each
 column, and a page that is not full is split evenly across the columns. A
@@ -184,12 +214,11 @@ file resolves through the usual menu-set overlay before shipped files.
   `menuedit` lists it with the other menus and edits these fields, saving to
   the overlay. It has no `.CFG`: the entries come from `doors.json`, so
   commands added under F10 are never read.
-- `bar/DOORMENUHI.BAR` (optional, not shipped): the first record supplies
-  highlight and regular colors for this menu only; coordinates are ignored.
-  Without it, or with an
-  [inherit marker](menus/menu-system.md#per-screen-lightbar-colors) in its
-  place, the highlight is the shared `lightbarSelected` colour, as in the
-  other lightbars, and rows keep their template colors.
+- `bar/DOORMENUHI.BAR` sets the selected row to bright white on dark cyan
+  (DOS attribute 63) and other rows to light gray on black (7). Only the
+  first record's colors matter. To use the caller or theme highlight and
+  restore template row colors, put an [inherit marker](menus/menu-system.md#per-screen-lightbar-colors)
+  in `menus.d/v3/bar/DOORMENUHI.BAR`.
 - `templates/DOORMENU.TOP`, `.MID`, `.BOT`: door header, repeated row, footer,
   used for any list without its own per-category art, including **Other** and
   a flat menu.
@@ -225,9 +254,16 @@ filling the final terminal column to prevent terminal-dependent autowrap.
 Header/footer and expanded row heights determine how many entries fit. Very
 small screens or art taller than the screen still show at least one entry.
 
-The shipped menu set includes generic art and an `EXAMPLES` category header.
-The default configuration puts the Hello World door in that category. The
-stock hand-drawn Doors menu is unchanged; bind `RUN:DOORMENU` to use the picker.
+The stock six-line header spans 79 columns. It shows `Main > ^CN` in green
+with a bright cyan separator. The category picker uses the menu title for
+`^CN`. Inside a category it shows the category name. The Back hint begins
+at column 63, leaving 28 columns for the name with a space before the hint.
+Keep longer labels in mind when customizing the art.
+
+The stock footers show paging controls only on multi-page lists. If you
+override a header, include `[Q/ESC] Back` in your art or add it to the
+corresponding footer. Check existing footer overrides for duplicate hints.
+The shipped `EXAMPLES` header uses the same design as the generic header.
 
 Per-door custom hotkeys, dimmed locked entries and favourites are not part of this version.
 
@@ -241,19 +277,13 @@ The menu's global settings and the category list live in `config.json`:
 {
   "doorMenuMode": "lightbar",
   "doorMenuSort": "name",
-  "doorMenuColumns": 1,
+  "doorMenuColumns": 2,
   "doorMenuStatsLimit": 10,
   "doorCategories": [
-    {
-      "code": "GAMES",
-      "name": "Games",
-      "description": "Games for callers",
-      "min_access_level": 10,
-      "acs": "",
-      "sort_order": 0,
-      "sort": "name",
-      "columns": 2
-    }
+    {"code": "COMMUNITY", "name": "Community", "description": "Talk with other callers"},
+    {"code": "GAMES", "name": "Games", "description": "Door games"},
+    {"code": "INFO", "name": "Stats & Info", "description": "Callers and system statistics", "sort_order": 10},
+    {"code": "EXAMPLES", "name": "Examples", "description": "Bundled example scripts", "sort_order": 20}
   ]
 }
 ```
@@ -262,9 +292,9 @@ The menu's global settings and the category list live in `config.json`:
 | --- | --- | --- | --- |
 | `doorMenuMode` | string | `lightbar` | `lightbar` or `list` |
 | `doorMenuSort` | string | `name` | Default door ordering: `name`, `code`, `config` (order in `doors.json`) or `manual` (ascending `sort_order`, then code) |
-| `doorMenuColumns` | int | `1` | Columns in a door list and the category picker, 1 to 4 |
+| `doorMenuColumns` | int | `2` on new boards, `1` if omitted | Columns in a door list and the category picker, 1 to 4 |
 | `doorMenuStatsLimit` | int | `10` | Doors listed by a [statistics menu](#most-played-recent-and-longest), 1 to 100 |
-| `doorCategories` | array | none | The categories, in the shape below. With none defined the menu is flat |
+| `doorCategories` | array | Four on new boards, none if omitted | The categories, in the shape below. With none defined the menu is flat |
 
 Each entry of `doorCategories`:
 

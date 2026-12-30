@@ -81,7 +81,7 @@ See [Login sequence steps](#login-sequence-steps) at the end of this page, and [
 | Command | Data | What it does | Access |
 | --- | --- | --- | --- |
 | `LISTMSGAR` | none | Lists the message areas in the current conference from the `MSGAREA` templates, then pauses. | Works logged out (shows all conferences) |
-| `SELECTMSGAREA` | none | Lightbar area picker. Left and right switch conference, Enter joins. Falls back to a text prompt if the `MSGAREA` templates are missing. | Conference and area ACS |
+| `SELECTMSGAREA` | `CURRENT` to start in the caller's current conference | Lightbar area picker. The caller picks a conference, then an area in it; with one conference the areas come straight up. Left and right switch conference, Enter joins, Esc goes back. Falls back to a text prompt if the `MSGAREA` templates are missing. | Conference and area ACS |
 | `CHANGEMSGCONF` | none | Lightbar conference picker from the `MSGCONF` templates. Joining also selects the first area in it. | Conference ACS |
 | `NEXTMSGAREA` | none | Next readable area in the current conference, wrapping. | |
 | `PREVMSGAREA` | none | Previous readable area in the current conference, wrapping. | |
@@ -92,7 +92,7 @@ See [Login sequence steps](#login-sequence-steps) at the end of this page, and [
 | `COMPOSEMSG` | Area tag, optional. Blank posts to the current area. | Posts a new message. Prompts for title and recipient, then opens the editor. In `PRIVMAIL` the recipient must be an existing user and the message is private; in netmail areas it needs an FTN address. An unknown tag prints an error and returns. | Area write ACS |
 | `PROMPTANDCOMPOSEMESSAGE` | none | Lists areas, asks for an area tag or number, then posts as `COMPOSEMSG` would. Not used in the stock menus. | Area write ACS |
 | `NEWSCAN` | `CURRENT` to preset the scope to the current area, `NOW` to skip the setup screen, in either order (`CURRENT NOW`). Without `CURRENT` the scope is the tagged areas. | Newscan setup screen (`NSCANHDR.ANS`), then reads new messages. The user can still change the scope on the setup screen. With `NOW` there is no setup screen: the scan starts at once with its defaults (new messages, pointers updated), as if Enter had been pressed there, which lets a [command chain](menus/menu-system.md#chaining-commands) end in a scan. | Area read ACS |
-| `NEWSCANCONFIG` | none | Tag and untag areas for the personal newscan. The same tag set drives QWK downloads. | |
+| `NEWSCANCONFIG` | none | Tag and untag areas for the personal newscan, by conference when they don't all fit on the screen. The same tag set drives QWK downloads. | |
 | `UPDATENEWSCAN` | none | Moves last-read pointers. Prompts for a date, `A` for everything new or `N` for everything read, then asks for all conferences or the current one. | Area read ACS |
 | `SEARCHMSGS` | Scope: blank or `G` searches the current conference, `C` the current area, `A` every conference. | Asks for a search, then lists the messages whose subject or body matches, a page at a time. Words, "quoted phrases", `AND`, `OR`, `NOT` and parentheses; see [Searching Messages](messages/message-areas.md#searching-messages). Typing a result's number opens it in the reader. Doesn't move last-read pointers. | Conference and area read ACS; private mail and twit rules |
 | `GETHEADERTYPE` | none | Lightbar picker for the message header style, from `MSGHDR.BAR` and the files in `templates/message_headers/`. | Silent when logged out |
@@ -101,7 +101,7 @@ See [Login sequence steps](#login-sequence-steps) at the end of this page, and [
 
 | Command | Data | What it does | Access |
 | --- | --- | --- | --- |
-| `SENDPRIVMAIL` | none | Asks for a recipient handle and subject, then opens the editor. Posts to the `PRIVMAIL` area as a private message. | Needs a `PRIVMAIL` area |
+| `SENDPRIVMAIL` | none | Asks for a recipient (a handle, an `@group`, or `@everyone` for co-SysOps and up) and subject, then opens the editor. Posts to the `PRIVMAIL` area as a private message. | Needs a `PRIVMAIL` area |
 | `READPRIVMAIL` | none | Reads mail addressed to the caller in the `PRIVMAIL` area. | Needs a `PRIVMAIL` area |
 | `LISTPRIVMAIL` | none | Header list of the caller's private mail. | Needs a `PRIVMAIL` area |
 | `DELETEPRIVMAIL` | none | Deletes the caller's current mail (the last of their mail the reader showed this call) after a Y/N; with none, asks which by the number `LISTPRIVMAIL` shows (`?` lists). Only mail addressed to the caller. `D` on the stock `EMAILM`. | Needs a `PRIVMAIL` area |
@@ -164,7 +164,7 @@ All of these apply to the logged-in user. The stock main menu binds `K` to `USER
 | Command | Data | What it does | Access |
 | --- | --- | --- | --- |
 | `DOOR:` | Door code, written as `DOOR:CODE` rather than `RUN:` | Launches a configured door. See [Door Programs](doors/doors.md). | Per-door minimum level, single-instance lock |
-| `DOORMENU` | optional category code, `@SEARCH`, or `@MOSTPLAYED`, `@RECENT`, `@MYRECENT` or `@LONGEST` and an optional number of doors | Opt-in generated door picker with categories, terminal-sized pages, and lightbar or numbered input. Also accepts `RUN:DOORMENU:CODE` or `DOORMENU:CODE`. See [Generated door menus](doors/generated-menu.md). | |
+| `DOORMENU` | optional category code, `@SEARCH`, or `@MOSTPLAYED`, `@RECENT`, `@MYRECENT` or `@LONGEST` and an optional number of doors | Default **D** command on the stock main menu. Generated door picker with categories, terminal-sized pages, and lightbar or numbered input. Also accepts `RUN:DOORMENU:CODE` or `DOORMENU:CODE`. See [Generated door menus](doors/generated-menu.md). | |
 | `LISTDOORS` | none | Sorted door list from the `DOORLIST` templates. Doors above the caller's level are hidden. Not bound in the stock menus. | |
 | `OPENDOOR` | none | Asks for a door code, `?` to list, `Q` to quit, then launches it. Not bound in the stock menus. | Per-door minimum level |
 | `DOORINFO` | none | Asks for a door code and prints its configuration. Not bound in the stock menus. | |

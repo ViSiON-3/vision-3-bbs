@@ -37,16 +37,17 @@ type allConfigs struct {
 	msgAreasBaseKnown bool
 	// bases holds the other shared files as last loaded or saved, for the
 	// same merge (saveMergedFile). Zero for configs not loaded from disk.
-	bases     configBases
-	FileAreas []file.FileArea
-	Doors     map[string]config.DoorConfig
-	Events    config.EventsConfig
-	FTN       config.FTNConfig
-	V3Net     config.V3NetConfig
-	QWKNet    config.QWKNetConfig
-	Protocols []transfer.ProtocolConfig
-	Archivers archiver.Config
-	LoginSeq  []config.LoginItem
+	bases                       configBases
+	FileAreas                   []file.FileArea
+	doorSnapshot, eventSnapshot []byte
+	Doors                       map[string]config.DoorConfig
+	Events                      config.EventsConfig
+	FTN                         config.FTNConfig
+	V3Net                       config.V3NetConfig
+	QWKNet                      config.QWKNetConfig
+	Protocols                   []transfer.ProtocolConfig
+	Archivers                   archiver.Config
+	LoginSeq                    []config.LoginItem
 	// ZipLab is ziplab.json alone. Its ArchiveTypes is left at the default:
 	// ZipLab takes archive formats from archivers.json when the BBS loads it.
 	ZipLab ziplab.Config
@@ -164,12 +165,14 @@ func loadAllConfigs(configPath string) (allConfigs, error) {
 	// Doors (LoadDoors returns an empty map, not an error, for a missing file).
 	// A real load error must propagate: silently editing an empty list would
 	// overwrite the existing doors.json on save.
+	ac.doorSnapshot, _ = os.ReadFile(filepath.Join(configPath, "doors.json"))
 	ac.Doors, err = config.LoadDoors(filepath.Join(configPath, "doors.json"))
 	if err != nil {
 		return ac, fmt.Errorf("loading doors: %w", err)
 	}
 
 	// Events
+	ac.eventSnapshot, _ = os.ReadFile(filepath.Join(configPath, "events.json"))
 	ac.Events, err = config.LoadEventsConfig(configPath)
 	if err != nil {
 		return ac, fmt.Errorf("loading events: %w", err)
@@ -437,6 +440,10 @@ func saveJSONSlice[T any](configPath, filename string, data []T) error {
 
 // saveDoors writes doors config back to disk as a JSON array (matching LoadDoors format).
 func saveDoors(configPath string, doors map[string]config.DoorConfig) error {
+	return saveDoorSnapshot(configPath, doors, nil)
+}
+
+func saveDoorSnapshot(configPath string, doors map[string]config.DoorConfig, snapshot *[]byte) error {
 	// LoadDoors reads a JSON array keyed by Code; preserve its original order.
 	doorSlice := make([]config.DoorConfig, 0, len(doors))
 	for _, d := range doors {
@@ -448,18 +455,35 @@ func saveDoors(configPath string, doors map[string]config.DoorConfig) error {
 		}
 		return doorSlice[i].Code < doorSlice[j].Code
 	})
-	return saveJSONSlice(configPath, "doors.json", doorSlice)
+	return saveRegistration(filepath.Join(configPath, "doors.json"), doorSlice, snapshot)
 }
 
-// saveEventsConfig writes events config back to disk.
-func saveEventsConfig(configPath string, cfg config.EventsConfig) error {
-	filePath := filepath.Join(configPath, "events.json")
-	data, err := json.MarshalIndent(cfg, "", "  ")
+// Check the editor's original snapshot under the same lock as BRE setup.
+// Otherwise a later save in another editor can remove a new registration.
+func saveRegistration(path string, value any, snapshot *[]byte) error {
+	data, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
-		return fmt.Errorf("marshaling events: %w", err)
+		return err
 	}
-	if err := os.WriteFile(filePath, data, 0644); err != nil {
-		return fmt.Errorf("writing %s: %w", filePath, err)
+	lock, err := configmerge.Lock(path)
+	if err != nil {
+		return err
+	}
+	defer lock.Release()
+	if snapshot != nil {
+		current, e := os.ReadFile(path)
+		if e != nil && !os.IsNotExist(e) {
+			return e
+		}
+		if !bytes.Equal(current, *snapshot) {
+			return fmt.Errorf("%s changed on disk, reload before saving", path)
+		}
+	}
+	if err = atomicfile.WriteFile(path, data, configmerge.FileMode(path, 0644)); err != nil {
+		return err
+	}
+	if snapshot != nil {
+		*snapshot = data
 	}
 	return nil
 }

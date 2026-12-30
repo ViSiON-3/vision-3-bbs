@@ -126,6 +126,59 @@ func TestNewscanConfigTogglesAndPersists(t *testing.T) {
 	}
 }
 
+// Areas that don't fit one screen are listed by conference: Enter opens one,
+// Esc goes back, and Space, A and N act on what is on the screen.
+func TestNewscanConfigByConference(t *testing.T) {
+	const down, net = "\x1b[B", 30
+	env := newMsgEnv(t)
+	var far []string
+	for i := range net {
+		far = append(far, fmt.Sprintf("FAR%02d", i))
+		addScanArea(env, far[i], 2, 0)
+	}
+	all := append(slices.Clone(far), "GENERAL", "PRIVMAIL")
+	for name, tc := range map[string]struct {
+		start []string
+		keys  string
+		want  []string
+	}{
+		"open the first conference":      {nil, "\r \x1b\x1b", []string{"GENERAL"}},
+		"open the second":                {nil, down + "\r" + down + " \x1b\x1b", []string{"FAR01"}},
+		"Esc returns to where you were":  {nil, down + "\r \x1b\r" + down + " \x1bq", []string{"FAR00", "FAR01"}},
+		"Q saves from inside":            {nil, down + "\r q", []string{"FAR00"}},
+		"Space turns a whole one on":     {[]string{"FAR03", "GENERAL"}, down + " \x1b", append(slices.Clone(far), "GENERAL")},
+		"and off when all of it is on":   {all, down + " \x1b", []string{"GENERAL", "PRIVMAIL"}},
+		"A inside is that conference":    {[]string{"GENERAL"}, down + "\ra\x1b\x1b", append(slices.Clone(far), "GENERAL")},
+		"N inside is that conference":    {all, down + "\rn\x1b\x1b", []string{"GENERAL", "PRIVMAIL"}},
+		"A on the conferences is all":    {nil, "a\x1b", all},
+		"N on the conferences is all":    {all, "n\x1b", nil},
+		"paging inside reaches the last": {nil, down + "\r\x1b[6~\x1b[6~ q", []string{"FAR29"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := env.sub(t)
+			env.caller.TaggedMessageAreaTags = tc.start
+			if err := env.um.UpdateUser(env.caller); err != nil {
+				t.Fatal(err)
+			}
+			r := env.runCmd("NEWSCANCONFIG", env.caller, "", tc.keys)
+			if r.err != nil {
+				t.Fatal(r.err)
+			}
+			got := slices.Clone(env.mustDiskUser(2).TaggedMessageAreaTags)
+			slices.Sort(got)
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("saved %v, want %v\n%s", got, tc.want, r.text())
+			}
+		})
+	}
+	// The conference list says how many are on.
+	env.caller.TaggedMessageAreaTags = []string{"FAR01", "FAR02"}
+	r := env.runCmd("NEWSCANCONFIG", env.caller, "", "q")
+	if !r.has("Local Areas", "[0/2]", "FelonyNet", "[2/30]") || r.has("FAR01 Area") {
+		t.Errorf("the conferences with their counts should be listed alone:\n%s", r.text())
+	}
+}
+
 // TestNewscanConfigListsOnlyReadableAreas checks areas the caller cannot
 // read are not offered, and conference names head their areas.
 func TestNewscanConfigListsOnlyReadableAreas(t *testing.T) {

@@ -3,6 +3,8 @@ package menu
 import (
 	"strings"
 	"testing"
+
+	"github.com/ViSiON-3/vision-3-bbs/internal/user"
 )
 
 // TestListMessageAreasHidesUnreadableAreas pins LISTMSGAR's ACS filter: in the
@@ -266,5 +268,47 @@ func TestNextPrevMsgConfJoinsBothMenus(t *testing.T) {
 	if saved.CurrentMsgConferenceID != 1 || saved.CurrentMessageAreaTag != "GENERAL" || saved.CurrentFileAreaTag != "GENERAL" {
 		t.Errorf("saved after PREV = conf %d, msg %q, file %q; want 1/GENERAL/GENERAL",
 			saved.CurrentMsgConferenceID, saved.CurrentMessageAreaTag, saved.CurrentFileAreaTag)
+	}
+}
+
+// With areas in more than one conference, the caller picks the conference and
+// then the area. Esc goes back to the conferences and Q leaves from either.
+func TestSelectMessageAreaLightbarConferenceFirst(t *testing.T) {
+	env := newMsgEnv(t)
+	addScanArea(env, "FAR", 2, 0)
+	const down = "\x1b[B"
+	for name, tc := range map[string]struct {
+		args, keys, area string
+		confs            bool // the conference list was shown
+	}{
+		"current conference first":      {"", "\r" + down + "\r", "PRIVMAIL", true},
+		"another conference":            {"", down + "\r\r", "FAR", true},
+		"Esc goes back to conferences":  {"", "\r\x1b" + down + "\r\r", "FAR", true},
+		"back to the one just left":     {"", down + "\r\x1b\r\r", "FAR", true},
+		"Q leaves from the areas":       {"", down + "\rq", "GENERAL", true},
+		"Esc leaves from conferences":   {"", down + "\x1b", "GENERAL", true},
+		"left and right still switch":   {"", "\r\x1b[C\r", "FAR", true},
+		"CURRENT skips the conferences": {"current", down + "\r", "PRIVMAIL", false},
+		"and Esc leaves from there":     {"CURRENT", "\x1b" + down + "\r", "GENERAL", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := env.sub(t)
+			env.writeUsers(func() []*user.User {
+				us := defaultTestUsers()
+				us[1].AccessLevel, us[1].CurrentMsgConferenceID = 30, 1
+				us[1].CurrentMessageAreaID, us[1].CurrentMessageAreaTag = generalAreaID, "GENERAL"
+				return us
+			}()...)
+			r := env.runCmd("SELECTMSGAREA", env.caller, tc.args, tc.keys)
+			if r.err != nil {
+				t.Fatal(r.err)
+			}
+			if env.caller.CurrentMessageAreaTag != tc.area {
+				t.Errorf("area = %q, want %q\n%s", env.caller.CurrentMessageAreaTag, tc.area, r.text())
+			}
+			if got := r.has("FelonyNet message network areas"); got != tc.confs {
+				t.Errorf("conference list shown: %v, want %v", got, tc.confs)
+			}
+		})
 	}
 }

@@ -4,6 +4,8 @@ Doors are external programs launched from the BBS: games, utilities, anything th
 
 This page explains every door setting and how doors behave while they run. **Setting up your first door?** Start with [Setting Up Doors](how-to-guides/doors.md), which walks through a DOS door, a native door, a Synchronet JS door and a VPL script step by step. The hand-edited `configs/doors.json` file, the dropfile formats, placeholders and environment variables are in the [Technical Reference](#technical-reference) at the bottom.
 
+For a private Barren Realms Elite league, see [BRE League Setup](v3net/bre.md).
+
 Doors that live on another machine are set up differently: see [Door Servers](doors/door-servers.md) for connecting out to a shared door server over RLogin or Telnet.
 
 ## Door Types
@@ -179,7 +181,7 @@ Doors are launched via menu commands:
 - `OPENDOOR` — Prompt the user to enter a door code (supports `?` to list)
 - `DOORINFO` — Show configuration details for a specific door
 
-The stock doors menu (`DOORSM`) is hand-drawn ANSI art with one `DOOR:CODE` entry per key, and that still works. The generated menu is the alternative for a board with many doors: it draws itself from `doors.json`, so adding a door needs no art edit. See [Menus & ACS](menus/menu-system.md) for the menu editor and [Menu Commands Reference](reference/menu-commands.md) for the commands.
+The stock main menu opens the [generated door menu](doors/generated-menu.md) with **D**. It lists visible doors from `doors.json`. For hand-drawn art and individual `DOOR:CODE` keys, bind **D** to `GOTO:DOORSM`. See [Menus & ACS](menus/menu-system.md) for the menu editor and [Menu Commands Reference](reference/menu-commands.md) for the commands.
 
 ## Running Synchronet JavaScript Doors
 
@@ -387,7 +389,7 @@ Set `is_dos: true` to run a 16-bit DOS door game via dosemu2.
 
 #### Script Door Fields
 
-Used when `type` is `synchronet_js` or `v3_script`. Only `script`, `args` and `max_run_minutes` apply to a VPL script; see [Synchronet JS Doors](doors/synchronet-js-doors.md) and [VPL Scripting](scripting/vpl-scripting.md).
+Used when `type` is `synchronet_js` or `v3_script`. Only `script`, `args`, `max_run_minutes` and `all_message_areas` apply to a VPL script; see [Synchronet JS Doors](doors/synchronet-js-doors.md) and [VPL Scripting](scripting/vpl-scripting.md).
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -396,6 +398,7 @@ Used when `type` is `synchronet_js` or `v3_script`. Only `script`, `args` and `m
 | `exec_dir` | string | required (JS) | Synchronet's `exec/` directory (`system.exec_dir`) |
 | `library_paths` | []string | required (JS) | Search paths for `load()` and `require()` |
 | `max_run_minutes` | int | `0` (30 minutes) | VPL only. Wall-clock limit on one run; `-1` for none. See [Run Time Limit](scripting/vpl-scripting.md#run-time-limit) |
+| `all_message_areas` | bool | `false` | VPL only. `true` lets the script use every message area, not only the caller's. See [Message Area Access](scripting/vpl-scripting.md#message-area-access) |
 
 #### Remote Door Fields
 

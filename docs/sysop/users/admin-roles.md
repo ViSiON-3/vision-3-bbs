@@ -189,6 +189,10 @@ and up may:
 
 Doctor checks `mail_acs` like every other ACS string.
 
+`@everyone` reaches every account without a group being defined: see
+[Mail to everyone](messages/private-mail.md#mail-to-everyone). Defining a
+group named `everyone` replaces it.
+
 ## Named flags
 
 A **named flag** marks a user for ACS strings, like the one-letter flags

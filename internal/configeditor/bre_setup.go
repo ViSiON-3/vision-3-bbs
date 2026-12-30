@@ -1,0 +1,297 @@
+package configeditor
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/leaf"
+	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/protocol"
+	"github.com/charmbracelet/bubbles/textinput"
+	tea "github.com/charmbracelet/bubbletea"
+)
+
+type breSetup struct {
+	step                                string
+	network, cursor                     int
+	root, node, hubFile, problem, sysop string
+	config                              protocol.BREConfig
+	nodes                               []protocol.NodeInfo
+	input                               textinput.Model
+	installed                           bool
+	files                               []breFile
+}
+type breLoaded struct {
+	owner  *breSetup
+	nodes  []protocol.NodeInfo
+	roster *protocol.BRELeague
+	err    error
+}
+
+func (m Model) enterBRE() (Model, tea.Cmd) {
+	root, err := filepath.Abs(filepath.Dir(filepath.Clean(m.configPath)))
+	if err != nil {
+		m.message = err.Error()
+		return m, nil
+	}
+	m.mode = modeBRE
+	m.bre = &breSetup{root: root, step: "network"}
+	return m, nil
+}
+
+func (m Model) beginBRE(host bool) (Model, tea.Cmd) {
+	w := &breSetup{root: m.bre.root, network: m.bre.network, step: "network"}
+	m.bre = w
+	v := m.configs.V3Net
+	if !v.Enabled || len(v.Leaves) == 0 {
+		w.problem = "Set up a V3Net subscription first."
+		return m, nil
+	}
+	sub := v.Leaves[w.network]
+	if sub.PendingHubPubKey != "" || sub.HubPubKey == "" {
+		w.problem = "Verify the hub key in V3Net first."
+		return m, nil
+	}
+	if err := protocol.ValidateBREHub(sub.HubURL); err != nil {
+		w.problem = err.Error()
+		return m, nil
+	}
+	path := brePath(w.root, v.KeystorePath)
+	ks, err := loadAdminKeystore(path)
+	if err != nil {
+		w.problem = err.Error()
+		return m, nil
+	}
+	w.node = ks.NodeID()
+	w.sysop = m.configs.Server.SysOpName
+	g := protocol.BRELeague{Network: sub.Network, League: 777, Season: 1, Boards: map[int]string{1: w.node}}
+	if g.Board(w.node) != 1 {
+		w.problem = "Invalid network name"
+		return m, nil
+	}
+	w.config = protocol.BREConfig{BRELeague: g, Hub: sub.HubURL, Pin: sub.HubPubKey, Key: path}
+	if host {
+		hosted := false
+		for _, net := range v.Hub.Networks {
+			if net.Name == sub.Network {
+				hosted = true
+			}
+		}
+		if !v.Hub.Enabled || !hosted || v.Hub.DataDir == "" || sub.HubPubKey != ks.PubKeyBase64() {
+			w.problem = "Only the subscribed local hub can create a league."
+			return m, nil
+		}
+		w.hubFile = filepath.Join(brePath(w.root, v.Hub.DataDir), "bre.json")
+	}
+	w.step = "loading"
+	return m, func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		l := leaf.New(leaf.Config{HubURL: sub.HubURL, Network: sub.Network, HubPubKeyB64: sub.HubPubKey, Keystore: ks})
+		result := breLoaded{owner: w}
+		if host {
+			result.nodes, result.err = l.BREParticipants(ctx)
+		} else {
+			reply, e := l.ExchangeBRE(ctx, protocol.BRERequest{Action: "roster"})
+			result.err = e
+			result.roster = reply.Roster
+			if e == nil && reply.Roster == nil {
+				result.err = errors.New("hub does not support BRE discovery")
+			}
+		}
+		return result
+	}
+}
+
+func (w *breSetup) field(step, value string) {
+	w.step = step
+	w.input = textinput.New()
+	w.input.Width = 52
+	w.input.CharLimit = 240
+	w.input.SetValue(value)
+	w.input.CursorEnd()
+	w.input.Focus()
+}
+
+func (m Model) finishBRE(msg breLoaded) (tea.Model, tea.Cmd) {
+	w := m.bre
+	if m.mode != modeBRE || msg.owner != w || w.step != "loading" {
+		return m, nil
+	}
+	w.step = "network"
+	if msg.err != nil {
+		w.problem = msg.err.Error()
+		return m, nil
+	}
+	if msg.roster != nil {
+		if msg.roster.Network != w.config.Network || msg.roster.Board(w.node) == 0 {
+			w.problem = "No valid assignment for this node."
+			return m, nil
+		}
+		w.config.BRELeague = *msg.roster
+		w.field("directory", "doors/bre")
+		return m, nil
+	}
+	for _, n := range msg.nodes {
+		if n.Status == "active" && n.NodeID != w.node {
+			w.nodes = append(w.nodes, n)
+		}
+	}
+	if len(w.nodes) == 0 {
+		w.problem = "Approve at least one other subscriber first."
+		return m, nil
+	}
+	w.field("league", "777")
+	return m, nil
+}
+
+func (w *breSetup) preview() error {
+	var err error
+	if w.step == "members" {
+		if len(w.config.Boards) < 2 {
+			return errors.New("select a member with Space first")
+		}
+		if w.config.Board(w.node) != 1 {
+			return errors.New("invalid roster")
+		}
+		f, e := breJSON(w.hubFile, w.config.BRELeague)
+		if e != nil {
+			return e
+		}
+		w.files = []breFile{f}
+	} else {
+		dir := strings.TrimSpace(w.input.Value())
+		if dir == "" {
+			return errors.New("enter a BRE directory")
+		}
+		w.files, err = breJoinFiles(brePath(w.root, dir), w.config, w.node, w.sysop)
+		if err != nil {
+			return err
+		}
+	}
+	if _, err = breMissing(w.files); err != nil {
+		return err
+	}
+	w.step = "review"
+	return nil
+}
+
+func (w *breSetup) member(id string) int {
+	for i, n := range w.config.Boards {
+		if n == id {
+			return i
+		}
+	}
+	return 0
+}
+func (w *breSetup) toggle() {
+	id := w.nodes[w.cursor].NodeID
+	boards := w.config.Boards
+	if pos := w.member(id); pos != 0 {
+		for i := pos; i < len(boards); i++ {
+			boards[i] = boards[i+1]
+		}
+		delete(boards, len(boards))
+	} else if len(boards) < 255 {
+		boards[len(boards)+1] = id
+	}
+}
+
+func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+	w := m.bre
+	w.problem = ""
+	key := k.String()
+	if key == "esc" || w.step == "done" && key == "enter" {
+		switch w.step {
+		case "network", "done":
+			m.mode = modeCategoryMenu
+			m.bre = nil
+		case "review":
+			if w.hubFile != "" {
+				w.step = "members"
+			} else {
+				w.step = "directory"
+			}
+		case "members":
+			w.field("season", fmt.Sprint(w.config.Season))
+		case "season":
+			w.field("league", fmt.Sprint(w.config.League))
+		default:
+			idx := w.network
+			m.bre = &breSetup{step: "network", root: w.root, network: idx}
+		}
+		return m, nil
+	}
+	switch w.step {
+	case "network":
+		switch key {
+		case "up":
+			w.network = max(0, w.network-1)
+		case "down":
+			if w.network+1 < len(m.configs.V3Net.Leaves) {
+				w.network++
+			}
+		case "c", "C":
+			return m.beginBRE(true)
+		case "enter", "j", "J":
+			return m.beginBRE(false)
+		}
+	case "members":
+		switch key {
+		case "up":
+			w.cursor = max(0, w.cursor-1)
+		case "down":
+			w.cursor = min(len(w.nodes)-1, w.cursor+1)
+		case " ":
+			w.toggle()
+		case "enter":
+			if err := w.preview(); err != nil {
+				w.problem = err.Error()
+			}
+		}
+	case "league", "season", "directory":
+		if key != "enter" {
+			var cmd tea.Cmd
+			w.input, cmd = w.input.Update(k)
+			return m, cmd
+		}
+		if w.step == "directory" {
+			if err := w.preview(); err != nil {
+				w.problem = err.Error()
+			}
+			break
+		}
+		n, err := strconv.ParseInt(w.input.Value(), 10, 32)
+		if err != nil || n < 1 || w.step == "league" && n > 999 {
+			w.problem = "Enter a valid positive number."
+			break
+		}
+		if w.step == "league" {
+			w.config.League = int(n)
+			w.field("season", fmt.Sprint(w.config.Season))
+		} else {
+			w.config.Season = int(n)
+			w.step = "members"
+		}
+	case "review":
+		if (key == "a" || key == "A") && w.hubFile == "" {
+			if err := m.installBRE(); err != nil {
+				w.problem = err.Error()
+			} else {
+				w.installed = true
+				w.step = "done"
+			}
+		} else if key == "s" || key == "S" {
+			if err := saveBRE(w.files); err != nil {
+				w.problem = err.Error()
+			} else {
+				w.step = "done"
+			}
+		}
+	}
+	return m, nil
+}
