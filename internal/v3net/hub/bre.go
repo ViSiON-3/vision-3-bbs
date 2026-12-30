@@ -20,12 +20,27 @@ const breSchema = `CREATE TABLE IF NOT EXISTS bre_queue (
  CREATE INDEX IF NOT EXISTS bre_pending ON bre_queue(network,league,season,dst,seq) WHERE data IS NOT NULL;`
 
 func (h *Hub) handleBRE(w http.ResponseWriter, r *http.Request, network string) {
-	raw, err := os.ReadFile(filepath.Join(h.cfg.DataDir, "bre.json"))
+	lord := r.URL.Path == "/v3net/v1/"+network+"/interlord"
+	file := "bre.json"
+	if lord {
+		file = "interlord.json"
+	}
+	raw, err := os.ReadFile(filepath.Join(h.cfg.DataDir, file))
 	var g protocol.BRELeague
 	node := r.Header.Get(headerNodeID)
-	if err != nil || json.Unmarshal(raw, &g) != nil || g.Network != network || g.Board(node) == 0 {
+	if err != nil || json.Unmarshal(raw, &g) != nil || g.Network != network || g.Board(node) == 0 || lord != (g.InterLORD != nil) {
 		jsonError(w, "BRE disabled or not a league member", 403)
 		return
+	}
+	// BRE league numbers are strictly positive. Reserve negative keys for
+	// Inter-LORD so both games can use the same network and season.
+	queue := g.League
+	if lord {
+		if g.InterLORD.Validate() != nil || len(g.Boards) != len(g.InterLORD.Addresses) || g.InterLORD.Addresses[g.Board(node)] == "" {
+			jsonError(w, "invalid Inter-LORD roster", 403)
+			return
+		}
+		queue = -queue
 	}
 	var q protocol.BRERequest
 	if json.NewDecoder(r.Body).Decode(&q) != nil {
@@ -66,9 +81,9 @@ func (h *Hub) handleBRE(w http.ResponseWriter, r *http.Request, network string) 
  SELECT ?1,?2,?3,?4,?5,?6,?7,?8 WHERE
  (SELECT count(*) FROM bre_queue WHERE network=?1 AND league=?2 AND season=?3 AND src=?4)<100000
  AND (SELECT count(*) FROM bre_queue WHERE network=?1 AND league=?2 AND season=?3 AND src=?4 AND data IS NOT NULL)<512
- ON CONFLICT DO NOTHING RETURNING id`, network, g.League, g.Season, node, dst, res.ID, p.Name, p.Data).Scan(&id)
+ ON CONFLICT DO NOTHING RETURNING id`, network, queue, g.Season, node, dst, res.ID, p.Name, p.Data).Scan(&id)
 		if errors.Is(err, sql.ErrNoRows) {
-			err = h.db.QueryRowContext(ctx, `SELECT id FROM bre_queue WHERE network=? AND league=? AND season=? AND src=? AND dst=? AND id=?`, network, g.League, g.Season, node, dst, res.ID).Scan(&id)
+			err = h.db.QueryRowContext(ctx, `SELECT id FROM bre_queue WHERE network=? AND league=? AND season=? AND src=? AND dst=? AND id=?`, network, queue, g.Season, node, dst, res.ID).Scan(&id)
 			if errors.Is(err, sql.ErrNoRows) {
 				jsonError(w, "BRE queue full", 429)
 				return
@@ -77,7 +92,7 @@ func (h *Hub) handleBRE(w http.ResponseWriter, r *http.Request, network string) 
 	case "poll":
 		var p protocol.BREPacket
 		var src string
-		err = h.db.QueryRowContext(ctx, `SELECT src,id,name,data FROM bre_queue WHERE network=? AND league=? AND season=? AND dst=? AND data IS NOT NULL ORDER BY seq LIMIT 1`, network, g.League, g.Season, node).Scan(&src, &res.ID, &p.Name, &p.Data)
+		err = h.db.QueryRowContext(ctx, `SELECT src,id,name,data FROM bre_queue WHERE network=? AND league=? AND season=? AND dst=? AND data IS NOT NULL ORDER BY seq LIMIT 1`, network, queue, g.Season, node).Scan(&src, &res.ID, &p.Name, &p.Data)
 		if errors.Is(err, sql.ErrNoRows) {
 			err = nil
 		} else if err == nil {
@@ -89,7 +104,7 @@ func (h *Hub) handleBRE(w http.ResponseWriter, r *http.Request, network string) 
 			res.Packet = &p
 		}
 	case "ack":
-		err = h.db.QueryRowContext(ctx, `UPDATE bre_queue SET data=NULL WHERE network=? AND league=? AND season=? AND dst=? AND id=? RETURNING id`, network, g.League, g.Season, node, q.Receipt).Scan(&res.ID)
+		err = h.db.QueryRowContext(ctx, `UPDATE bre_queue SET data=NULL WHERE network=? AND league=? AND season=? AND dst=? AND id=? RETURNING id`, network, queue, g.Season, node, q.Receipt).Scan(&res.ID)
 		if errors.Is(err, sql.ErrNoRows) {
 			jsonError(w, "unknown BRE receipt", 404)
 			return

@@ -1,4 +1,4 @@
-// Command v3bre exchanges completed BRE files with a V3Net hub between games.
+// Command v3bre exchanges BRE and Inter-LORD files with a V3Net hub between games.
 package main
 
 import (
@@ -23,14 +23,17 @@ type config = protocol.BREConfig
 
 func main() {
 	if len(os.Args) != 2 {
-		slog.Error("usage: v3bre board.json | play | cycle")
+		slog.Error("usage: v3bre board.json | play | cycle | lord-play | lord-cycle | lord-sync")
 		os.Exit(2)
 	}
 	if err := dispatch(os.Args[1]); err != nil {
-		if os.Args[1] == "play" {
+		switch os.Args[1] {
+		case "lord-play":
+			fmt.Print("\r\nLORD unavailable. Please try again later.\r\n")
+		case "play":
 			fmt.Print("\r\nBRE unavailable. The game may be busy. Please try again later.\r\n")
-		} else {
-			slog.Error("BRE operation failed", "error", err)
+		default:
+			slog.Error("door operation failed", "error", err)
 		}
 		os.Exit(1)
 	}
@@ -50,6 +53,9 @@ func exchange(ctx context.Context, path string) error {
 	var cfg config
 	if err = json.Unmarshal(data, &cfg); err != nil {
 		return err
+	}
+	if cfg.InterLORD != nil {
+		return errors.New("use lord-sync for Inter-LORD")
 	}
 	if f := cfg.FTN; f != nil {
 		if cfg.Hub != "" || !filepath.IsAbs(cfg.Game) || !filepath.IsAbs(cfg.Spool) || !filepath.IsAbs(f.Inbound) || !filepath.IsAbs(f.Outbound) || cfg.Boards[f.Board] == "" || cfg.League < 1 || cfg.League > 999 {
@@ -90,6 +96,9 @@ type syncer struct {
 func (s syncer) call(ctx context.Context, q protocol.BRERequest) (protocol.BREResponse, error) {
 	q.League = s.cfg.League
 	q.Season = s.cfg.Season
+	if s.cfg.InterLORD != nil {
+		return s.client.ExchangeInterLORD(ctx, q)
+	}
 	return s.client.ExchangeBRE(ctx, q)
 }
 
@@ -229,6 +238,9 @@ func (s syncer) deliver(r protocol.BREResponse) error {
 		return err
 	}
 	target := filepath.Join(s.cfg.Game, "IN", p.Name)
+	if s.cfg.InterLORD != nil {
+		target = filepath.Join(s.cfg.Game, "FD", "INBOUND", p.Name)
+	}
 	// A crash between publication and marking receipt is ambiguous if BRE
 	// has run since. Leave the staged copy for operator review on restart.
 	stage := filepath.Join(s.dir, "pending-"+r.ID)
@@ -268,6 +280,6 @@ func (s syncer) deliver(r protocol.BREResponse) error {
 	if err = atomicfile.SyncDir(s.dir); err != nil {
 		return err
 	}
-	slog.Info("BRE staged for import", "file", p.Name, "bytes", len(p.Data), "id", r.ID)
+	slog.Info("game packet staged for import", "file", p.Name, "bytes", len(p.Data), "id", r.ID)
 	return nil
 }

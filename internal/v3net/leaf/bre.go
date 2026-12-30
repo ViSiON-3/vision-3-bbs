@@ -15,6 +15,15 @@ var ErrBREQueueFull = errors.New("hub: BRE queue full")
 
 // ExchangeBRE sends one signed queue operation and requires a pinned hub.
 func (l *Leaf) ExchangeBRE(ctx context.Context, req protocol.BRERequest) (protocol.BREResponse, error) {
+	return l.exchangeGame(ctx, req, "bre")
+}
+
+// ExchangeInterLORD uses the pinned hub's separate Inter-LORD queue.
+func (l *Leaf) ExchangeInterLORD(ctx context.Context, req protocol.BRERequest) (protocol.BREResponse, error) {
+	return l.exchangeGame(ctx, req, "interlord")
+}
+
+func (l *Leaf) exchangeGame(ctx context.Context, req protocol.BRERequest, game string) (protocol.BREResponse, error) {
 	var reply protocol.BREResponse
 	if _, ok := l.pinnedHubPubKey(); !ok {
 		return reply, fmt.Errorf("BRE requires a valid pinned hub key")
@@ -23,7 +32,7 @@ func (l *Leaf) ExchangeBRE(ctx context.Context, req protocol.BRERequest) (protoc
 	if err != nil {
 		return reply, err
 	}
-	body, err := l.signedCall(ctx, http.MethodPost, "/v3net/v1/"+l.cfg.Network+"/bre", data)
+	body, err := l.signedCall(ctx, http.MethodPost, "/v3net/v1/"+l.cfg.Network+"/"+game, data)
 	if err != nil {
 		return reply, err
 	}

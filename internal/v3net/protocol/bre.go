@@ -11,12 +11,13 @@ import (
 	"github.com/ViSiON-3/vision-3-bbs/internal/breftn"
 )
 
-// BRELeague maps decimal board numbers to V3Net subscriber IDs or local FTN addresses.
+// BRELeague maps door links to subscribers or FTN addresses. InterLORD selects the ZIP-based routing rules.
 type BRELeague struct {
-	Network string         `json:"network"`
-	League  int            `json:"league"`
-	Season  int            `json:"season"`
-	Boards  map[int]string `json:"boards"`
+	InterLORD *InterLORD     `json:"interlord,omitempty"`
+	Network   string         `json:"network"`
+	League    int            `json:"league"`
+	Season    int            `json:"season"`
+	Boards    map[int]string `json:"boards"`
 }
 
 var breNetwork = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
@@ -49,6 +50,9 @@ type BREPacket struct {
 func (p BREPacket) Route(g BRELeague) (int, int, error) {
 	if len(p.Data) == 0 || len(p.Data) > 47*1024 {
 		return 0, 0, fmt.Errorf("invalid BRE packet name, league or size: %q", p.Name)
+	}
+	if g.InterLORD != nil {
+		return g.InterLORD.Route(p)
 	}
 	return BREPacketRoute(p.Name, g)
 }
