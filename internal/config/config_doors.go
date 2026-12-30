@@ -45,6 +45,9 @@ type DoorConfig struct {
 	// MaxRunMinutes is the wall-clock limit on one run of a v3_script door:
 	// 0 for the default of 30 minutes, -1 for no limit. See ScriptRunLimit.
 	MaxRunMinutes int `json:"max_run_minutes,omitempty"`
+	// AllMessageAreas lets a v3_script door read and post in every message
+	// area, whoever the caller is. Off, it has the caller's own access.
+	AllMessageAreas bool `json:"all_message_areas,omitempty"`
 	// DOS door fields
 	IsDOS        bool   `json:"is_dos,omitempty"`        // true = DOS door launched via a DOS emulator
 	DriveCPath   string `json:"drive_c_path,omitempty"`  // Path to drive_c directory (default: ~/.dosemu/drive_c)

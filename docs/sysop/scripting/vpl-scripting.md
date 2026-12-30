@@ -103,6 +103,21 @@ Or use the **Configuration Editor** (`./config`, section 7 — Door Programs →
 | `min_access_level` | No | Minimum user access level required (0 = no restriction) |
 | `acs` | No | ACS string the caller must also pass. See [Access Control](doors/doors.md#access-control) |
 | `max_run_minutes` | No | Wall-clock limit on one run, in minutes. `0` (default) is 30 minutes; `-1` is no limit. See [Run Time Limit](#run-time-limit) |
+| `all_message_areas` | No | If `true`, the script reads and posts in every message area. Off, it has the caller's own access. See [Message Area Access](#message-area-access) |
+
+#### Message Area Access
+
+A script acts for the caller who runs it, so `v3.message` gives it the message
+areas that caller may use in the menus: it reads where they pass the area's
+**ACS Read** and posts where they pass its **ACS Write**. Private mail in
+`PRIVMAIL` needs neither, as on the Email Menu.
+
+Some scripts work for the board instead, such as a game that posts its scores
+in an announcements area callers can only read. Give such a door
+`"all_message_areas": true` (**All Msg Areas** in the Configuration Editor).
+It then uses every area, whoever the caller is, so don't let it show callers
+messages from areas they can't read. Other callers' private mail stays hidden
+from it all the same.
 
 #### Run Time Limit
 
@@ -679,14 +694,21 @@ Message area access — read, post, and search messages.
 
 | Function | Returns | Description |
 |----------|---------|-------------|
-| `areas()` | array | List all message areas |
+| `areas()` | array | List the message areas the caller may read |
 | `area(tag)` | object \| `null` | Get a message area by tag |
 | `count(areaID)` | number | Message count in an area |
 | `get(areaID, msgNum)` | object \| `null` | Get a specific message. Private mail the caller neither sent nor received comes back as `null`, as in the message reader |
 | `newCount(areaID)` | number | Unread message count for the current user |
 | `post(areaID, opts)` | number | Post a message, returns message number. Throws on error. Signed with the caller's handle, or their real name in a real-name-only area, exactly as the message editor signs a post |
 | `postPrivate(areaID, opts)` | number | Post a private message, returns message number. Throws on error, including an unknown recipient (see below) |
-| `totalCount()` | number | Total messages across all areas |
+| `totalCount()` | number | Total messages across the areas the caller may read |
+
+An area the caller may not read is left out of `areas()` and `totalCount()`;
+`area()` and `get()` return `null` for it, and `count()` and `newCount()` 0,
+the same as for an area that doesn't exist. `post()` and `postPrivate()` throw
+in an area the caller may not post in. See
+[Message Area Access](#message-area-access), also for a script that needs more
+than its caller.
 
 **Message area object fields** (returned by `areas`, `area`):
 
