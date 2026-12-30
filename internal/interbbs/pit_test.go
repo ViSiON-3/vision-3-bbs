@@ -88,25 +88,51 @@ func TestPitSerialHelper(t *testing.T) {
 }
 
 func TestPitReconnectPreservesNodeAndRejectsConcurrentTakeover(t *testing.T) {
+	t.Run("DOSBox", func(t *testing.T) { testPitReconnect(t, false) })
+	if runtime.GOOS == "darwin" || runtime.GOOS == "linux" {
+		t.Run("native", func(t *testing.T) { testPitReconnect(t, true) })
+	}
+}
+
+func testPitReconnect(t *testing.T, native bool) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell fixture")
 	}
 	dir := t.TempDir()
 	t.Chdir(dir)
-	exe, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PIT_TEST_BINARY", exe)
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	if err = os.WriteFile("dosbox-x", []byte("#!/bin/sh\nexport PIT_TEST_CONF=\"$3\"\nexec \"$PIT_TEST_BINARY\" -test.run=^TestPitSerialHelper$\n"), 0700); err != nil {
-		t.Fatal(err)
+	if native {
+		if err := os.Symlink(t.TempDir(), "native"); err != nil {
+			t.Fatal(err)
+		}
+		const fake = `#!/bin/sh
+set -eu
+drop="${2#/PATH=}/DOOR.SYS"
+test "${#drop}" -lt 60
+test "$(sed -n '1p' "$drop" | tr -d '\r')" = COM0:SOCKET3
+test "$(sed -n '4p' "$drop" | tr -d '\r')" = "${1#/NODE=}"
+name=$(sed -n '10p' "$drop" | tr -d '\r')
+printf '%s Multiline Chat/Arena' "$name" >&3
+exec cat <&3 >&3
+`
+		if err := os.WriteFile("native/pit", []byte(fake), 0700); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		exe, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PIT_TEST_BINARY", exe)
+		t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+		if err = os.WriteFile("dosbox-x", []byte("#!/bin/sh\nexport PIT_TEST_CONF=\"$3\"\nexec \"$PIT_TEST_BINARY\" -test.run=^TestPitSerialHelper$\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := PitFiles(ln.Addr().String(), nil)
+	files, err := pitFiles(ln.Addr().String(), nil, native)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,5 +262,47 @@ func TestPitStreamsPreserveANSIAndTranscodeOnlyUTF8(t *testing.T) {
 				t.Fatalf("%s got %q, %v want %q", charset, b, err, want)
 			}
 		}
+	}
+}
+
+func TestNativePitMatchesDOSNamesAndRejectsAmbiguousConfig(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("native host")
+	}
+	root := t.TempDir()
+	dir := filepath.Join(root, "native")
+	configs := filepath.Join(dir, "Config")
+	if err := os.MkdirAll(configs, 0700); err != nil {
+		t.Fatal(err)
+	}
+	write := func(path string, data []byte) {
+		t.Helper()
+		if err := os.WriteFile(path, data, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(dir, "pit"), nil)
+	nodes := make([]byte, 7025)
+	copy(nodes, "PITNOD\x90\x01\x01\x03")
+	for i := 1; i <= 3; i++ {
+		copy(nodes[11+i*14:], "\x01DEFAULT.CFG")
+	}
+	write(filepath.Join(dir, "pitnode.lst"), nodes)
+	cfg := make([]byte, 341)
+	copy(cfg, "PITCFG\x9f\x01")
+	write(filepath.Join(configs, "default.cfg"), cfg)
+	if err := checkNativePit(root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(configs, "DEFAULT.CFG")); !os.IsNotExist(err) {
+		return
+	}
+	write(filepath.Join(configs, "Default.cfg"), cfg)
+	if err := checkNativePit(root); err == nil || !strings.Contains(err.Error(), "ambiguous") {
+		t.Fatalf("expected ambiguous config, got %v", err)
+	}
+	write(filepath.Join(configs, "DEFAULT.CFG"), cfg)
+	if err := checkNativePit(root); err != nil {
+		t.Fatal(err)
 	}
 }

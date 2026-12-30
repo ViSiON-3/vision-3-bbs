@@ -293,12 +293,14 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case "pit":
 		switch key {
+		case "n", "N":
+			w.field("pitNative", "127.0.0.1:35790")
 		case "h", "H":
 			w.field("pitHost", "127.0.0.1:35790")
 		case "j", "J":
 			w.field("pitJoin", "")
 		}
-	case "pitHost", "pitJoin":
+	case "pitNative", "pitHost", "pitJoin":
 		if key != "enter" {
 			var cmd tea.Cmd
 			w.input, cmd = w.input.Update(k)
@@ -307,7 +309,7 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if err := m.installPit(); err != nil {
 			w.problem = err.Error()
 		} else {
-			w.installed = w.step == "pitHost"
+			w.installed = w.step != "pitJoin"
 			w.step = "pitReady"
 		}
 	case "pitReady":
