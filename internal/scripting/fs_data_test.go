@@ -429,16 +429,10 @@ func TestDataUpdateReturnsStoredValue(t *testing.T) {
 	h.mustRun(`v3.data.set("k", {n: 1, tags: ["a"]})`)
 	got := h.eval(`
 		var got = v3.data.update("k", function (v) { v.n = 2; v.tags.push("b"); });
-		JSON.stringify([got, v3.data.get("k")])
+		[got, v3.data.get("k")].map(function (v) { return v.n + ":" + v.tags; }).join(" ")
 	`).String()
-	// Object key order can differ when Go maps are converted to JS.
-	var values []map[string]any
-	if err := json.Unmarshal([]byte(got), &values); err != nil {
-		t.Fatal(err)
-	}
-	want := map[string]any{"n": float64(1), "tags": []any{"a"}}
-	if !reflect.DeepEqual(values, []map[string]any{want, want}) {
-		t.Errorf("update and get should both return the original value, got %s", got)
+	if want := "1:a 1:a"; got != want {
+		t.Errorf("update and get returned %s, want %s", got, want)
 	}
 }
 
