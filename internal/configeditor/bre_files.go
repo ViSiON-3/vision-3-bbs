@@ -54,6 +54,14 @@ func breJoinFiles(base string, c protocol.BREConfig, node, sysop string, r breft
 	}
 	c.Game = filepath.Join(base, "drive", fmt.Sprint(board))
 	c.Spool = filepath.Join(base, "spool")
+	if c.FTN != nil {
+		in := filepath.Join(c.Game, "IN")
+		secure, _ := os.Stat(c.FTN.Inbound)
+		gameIn, _ := os.Stat(in)
+		if filepath.Clean(c.FTN.Inbound) == in || (secure != nil && gameIn != nil && os.SameFile(secure, gameIn)) {
+			return nil, errors.New("keep secure binkd inbound separate from BRE IN")
+		}
+	}
 	for _, file := range []string{"BRE.EXE", "BRE.OVR"} {
 		info, e := os.Lstat(filepath.Join(c.Game, file))
 		if e != nil || !info.Mode().IsRegular() {
@@ -74,7 +82,7 @@ func breJoinFiles(base string, c protocol.BREConfig, node, sysop string, r breft
 	}
 	cfg := fmt.Sprintf("%s\r\nBoard%d\r\n1:1/%d\r\nC:\\%d\\IN\r\nC:\\%d\\NET\r\n%d\r\nNONE\r\n", sysop, board, board, board, board, c.League)
 	if c.FTN != nil {
-		cfg = fmt.Sprintf("%s\r\n%s\r\n%s\r\nC:\\%d\\IN\r\nC:\\%d\\NET\r\n%d\r\nNONE\r\n", sysop, r.Name, r.Address, board, board, c.League)
+		cfg = fmt.Sprintf("%s\r\n%s\r\n%s\r\nC:\\%d\\IN\r\nC:\\%d\\NET\r\n%d\r\nNONE\r\n", sysop, r.Name, r.Addresses[board], board, board, c.League)
 	}
 	local, err := breJSON(filepath.Join(base, "board.json"), c)
 	if err != nil {

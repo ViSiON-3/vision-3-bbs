@@ -30,7 +30,7 @@ func TestBREJoinFTNWithoutV3NetKeepsCoordinatorAddressesAndNoPasswords(t *testin
 	for _, f := range []string{"BRE.EXE", "BRE.OVR", "ROUTE.CFG"} {
 		write(filepath.Join(game, f), "test")
 	}
-	write(filepath.Join(root, "doors/bre/BRNODES.DAT"), "1 HOST 10\nNorth\n21:400/101\nTown\nON\nCA\n\n10\nSouth\n21:400/102\nTown\nON\nCA\n\n")
+	write(filepath.Join(root, "doors/bre/BRNODES.DAT"), "1 HOST 10\nNorth\n21:400/101\nTown\nON\nCA\n\n10\nSouth\n400/102\nTown\nON\nCA\n\n")
 	m = press(t, m, "7", "3", "f", "enter", "4", "5", "6", "enter", "enter")
 	wantScreen(t, m, "Board 10", "21:400/102")
 	m = press(t, m, "enter", "s")

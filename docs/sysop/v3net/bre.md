@@ -45,7 +45,11 @@ file delivery. Check BRE itself for the game result.
 
 The importer looks only in secure inbound for league-numbered BRE files
 to this board from configured roster links. It leaves unrelated mail,
-other leagues and occupied filenames alone. The source number comes from
+other leagues and occupied filenames alone. Keep secure inbound separate
+from the game's IN directory. Use binkd's default postfix rename style.
+The importer removes numeric suffixes such as .1 when staging a packet
+and retries occupied names on later cycles. Reused outbound names wait
+in OUTBOUND until binkd clears the older attachment. The source number comes from
 the filename. A shared inbound cannot prove which peer supplied it.
 Keep the game, spool and inbound on one filesystem supporting hard links.
 Use a unique league number for each game sharing the inbound. Only game

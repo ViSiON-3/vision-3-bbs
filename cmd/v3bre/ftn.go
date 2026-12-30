@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/atomicfile"
@@ -35,6 +36,14 @@ func (s syncer) exchangeFTN(ctx context.Context, address string) error {
 	if err != nil {
 		return err
 	}
+	// Existing BBS.CFG files may use a zone-less coordinator address.
+	if !strings.Contains(address, ":") {
+		local, e := jam.ParseAddress(c.Boards[s.board])
+		if e != nil {
+			return e
+		}
+		address = fmt.Sprintf("%d:%s", local.Zone, address)
+	}
 	roster, err := breftn.Parse(raw, address)
 	if err != nil {
 		return err
@@ -56,9 +65,23 @@ func (s syncer) exchangeFTN(ctx context.Context, address string) error {
 	return s.queueFTN(ctx)
 }
 
+// binkd's postfix rename style appends .1, .2, ... on collision.
+var binkdCollision = regexp.MustCompile(`^([0-9]{3}B[0-9A-F]{4}\.[0-9]{3})\.[1-9][0-9]*$`)
+
 // Link before unlink prevents overwriting a reused DOS filename. Both
 // directories must share a volume. A retry can finish an interrupted move.
 func (s syncer) moveFTN(ctx context.Context, src, dst string, inbound bool) error {
+	a, err := os.Stat(src)
+	if err != nil {
+		return err
+	}
+	b, err := os.Stat(dst)
+	if err != nil {
+		return err
+	}
+	if os.SameFile(a, b) {
+		return fmt.Errorf("BRE source and destination must be separate directories: %s and %s", src, dst)
+	}
 	entries, err := os.ReadDir(src)
 	if err != nil {
 		return err
@@ -78,6 +101,11 @@ func (s syncer) moveFTN(ctx context.Context, src, dst string, inbound bool) erro
 		if !info.Mode().IsRegular() || info.Size() == 0 {
 			continue
 		}
+		if inbound {
+			if match := binkdCollision.FindStringSubmatch(name); match != nil {
+				name = match[1]
+			}
+		}
 		from, to, e := protocol.BREPacketRoute(name, s.cfg.BRELeague)
 		if inbound {
 			if e != nil || to != s.board || !s.cfg.FTN.Links[from] {
@@ -96,7 +124,9 @@ func (s syncer) moveFTN(ctx context.Context, src, dst string, inbound bool) erro
 				return statErr
 			}
 			if !os.SameFile(info, existing) {
-				if inbound && existing.Mode().IsRegular() {
+				if existing.Mode().IsRegular() {
+					// Leave the newer file in place. The current batch must still
+					// publish the older attachment or let BRE import it.
 					continue
 				}
 				return fmt.Errorf("occupied BRE path %s", target)

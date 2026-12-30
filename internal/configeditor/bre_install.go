@@ -15,6 +15,7 @@ import (
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/config"
 	"github.com/ViSiON-3/vision-3-bbs/internal/configmerge"
+	"github.com/ViSiON-3/vision-3-bbs/internal/menuset"
 )
 
 type breEdit struct {
@@ -94,26 +95,28 @@ func breRegistration(root, configs string, d config.DoorConfig, event config.Eve
 		return nil, err
 	}
 	// The generated picker reads doors.json and needs no static shortcut.
-	for _, layer := range []string{"menus.d", "menus"} {
-		data, e := os.ReadFile(filepath.Join(root, layer, "v3", "cfg", "MAIN.CFG"))
-		if os.IsNotExist(e) {
-			continue
-		}
+	set := menuset.FromPath(menu)
+	mainPath, layer, found, e := set.Locate("cfg", "MAIN.CFG")
+	if e != nil {
+		return nil, e
+	}
+	if found {
+		data, e := os.ReadFile(mainPath)
 		if e != nil {
 			return nil, e
 		}
-		var rows []struct{ CMD string }
+		var rows []struct{ KEYS, CMD string }
 		if e = json.Unmarshal(data, &rows); e != nil {
 			return nil, e
 		}
 		for _, row := range rows {
-			if strings.EqualFold(strings.TrimSpace(row.CMD), "RUN:DOORMENU") {
+			cmd := set.EffectiveCommand(layer, "MAIN", strings.ToUpper(strings.TrimSpace(row.KEYS)), strings.ToUpper(strings.TrimSpace(row.CMD)))
+			if cmd == "RUN:DOORMENU" {
 				return []breEdit{a, b}, nil
 			}
 		}
-		break
 	}
-	for _, file := range []string{"cfg/DOORSM.CFG", "mnu/DOORSM.MNU"} {
+	for _, file := range []string{"cfg/DOORSM.CFG", "mnu/DOORSM.MNU", "ansi/DOORSM.ANS", "bar/DOORSM.BAR"} {
 		path := filepath.Join(root, "menus.d", "v3", file)
 		if _, err := os.Lstat(path); !os.IsNotExist(err) {
 			return nil, fmt.Errorf("check menu override %s before installing BRE", path)

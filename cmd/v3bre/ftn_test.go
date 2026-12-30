@@ -53,13 +53,72 @@ func TestFTNOnlyMovesOwnLeagueAndPreservesBusyFlows(t *testing.T) {
 	want(flow, "other")
 	want(path("IN", "456B0201.001"), "old")
 	want(path("secure", "456b0201.001"), "new")
+	// A new export can reuse a DOS name before the old attachment
+	// has had a chance to acquire its own flow.
+	put(path("OUTBOUND", name), "next")
 	must(os.Remove(flow))
 	must(os.Remove(path("IN", "456B0201.001")))
 	sync()
 	want(path("IN", "456B0201.001"), "new")
 	want(path("spool", name), "message")
 	want(flow, "^"+path("spool", name)+"\n")
+	want(path("OUTBOUND", name), "next")
+	must(os.Remove(flow))
+	must(os.Remove(path("spool", name)))
+	sync()
+	want(path("spool", name), "next")
+	want(flow, "^"+path("spool", name)+"\n")
 	for _, n := range []string{"test.pkt", "456B0203.001", "777B0201.001", "456B0301.001"} {
 		want(path("secure", n), "leave")
+	}
+}
+
+func TestFTNInboundRetriesBinkdSuffixAndRejectsSameDirectory(t *testing.T) {
+	src, dst := t.TempDir(), t.TempDir()
+	s := syncer{board: 1, cfg: config{FTN: &breftn.Config{Links: map[int]bool{2: true}}, BRELeague: protocol.BRELeague{League: 456, Boards: map[int]string{1: "21:400/101", 2: "21:400/102"}}}}
+	const name = "456B0201.001"
+	for _, suffix := range []string{"", ".1", ".tmp"} {
+		if err := os.WriteFile(filepath.Join(src, name+suffix), []byte("packet"+suffix), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.moveFTN(t.Context(), src, src, true); err == nil {
+		t.Error("accepted identical directories")
+	}
+	for _, suffix := range []string{"", ".1"} {
+		if err := s.moveFTN(t.Context(), src, dst, true); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dst, name)
+		if b, err := os.ReadFile(path); err != nil || string(b) != "packet"+suffix {
+			t.Fatalf("packet %q: %s %v", suffix, b, err)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(src, name+".tmp")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFTNZoneLessLocalAddressUsesConfiguredZone(t *testing.T) {
+	root := t.TempDir()
+	for _, dir := range []string{"IN", "OUTBOUND", "secure", "spool"} {
+		if err := os.Mkdir(filepath.Join(root, dir), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	roster := "1\nA\n400/101\nCity\nON\nCA\n\n2\nB\n400/102\nCity\nON\nCA\n\n"
+	if err := os.WriteFile(filepath.Join(root, "BRNODES.DAT"), []byte(roster), 0600); err != nil {
+		t.Fatal(err)
+	}
+	f := &breftn.Config{Board: 1, Inbound: filepath.Join(root, "secure"), Links: map[int]bool{2: true}}
+	s := syncer{cfg: config{Game: root, FTN: f, BRELeague: protocol.BRELeague{League: 456, Boards: map[int]string{1: "21:400/101", 2: "21:400/102"}}}, board: 1, dir: filepath.Join(root, "spool")}
+	if err := s.exchangeFTN(t.Context(), "400/101"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.exchangeFTN(t.Context(), "400/102"); err == nil {
+		t.Fatal("accepted a changed local board")
 	}
 }
