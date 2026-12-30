@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ViSiON-3/vision-3-bbs/internal/breftn"
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/leaf"
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/protocol"
 	"github.com/charmbracelet/bubbles/textinput"
@@ -16,6 +17,9 @@ import (
 )
 
 type breSetup struct {
+	rosterPath                          string
+	domains                             []string
+	roster                              breftn.Roster
 	step                                string
 	network, cursor                     int
 	root, node, hubFile, problem, sysop string
@@ -168,7 +172,7 @@ func (w *breSetup) preview() error {
 		if dir == "" {
 			return errors.New("enter a BRE directory")
 		}
-		w.files, err = breJoinFiles(brePath(w.root, dir), w.config, w.node, w.sysop)
+		w.files, err = breJoinFiles(brePath(w.root, dir), w.config, w.node, w.sysop, w.roster)
 		if err != nil {
 			return err
 		}
@@ -216,6 +220,16 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			} else {
 				w.step = "directory"
 			}
+		case "ftnLeague":
+			w.step = "ftn"
+		case "roster":
+			w.field("ftnLeague", fmt.Sprint(w.config.League))
+		case "directory":
+			if w.config.FTN != nil {
+				w.field("roster", w.rosterPath)
+			} else {
+				m.bre = &breSetup{step: "network", root: w.root, network: w.network}
+			}
 		case "members":
 			w.field("season", fmt.Sprint(w.config.Season))
 		case "season":
@@ -235,10 +249,21 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if w.network+1 < len(m.configs.V3Net.Leaves) {
 				w.network++
 			}
+		case "f", "F":
+			m.beginBREFTN()
 		case "c", "C":
 			return m.beginBRE(true)
 		case "enter", "j", "J":
 			return m.beginBRE(false)
+		}
+	case "ftn":
+		switch key {
+		case "up":
+			w.cursor = max(0, w.cursor-1)
+		case "down":
+			w.cursor = min(len(w.domains)-1, w.cursor+1)
+		case "enter":
+			w.field("ftnLeague", "")
 		}
 	case "members":
 		switch key {
@@ -253,11 +278,17 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 				w.problem = err.Error()
 			}
 		}
-	case "league", "season", "directory":
+	case "league", "season", "directory", "ftnLeague", "roster":
 		if key != "enter" {
 			var cmd tea.Cmd
 			w.input, cmd = w.input.Update(k)
 			return m, cmd
+		}
+		if w.step == "roster" {
+			if e := m.loadBREFTN(); e != nil {
+				w.problem = e.Error()
+			}
+			break
 		}
 		if w.step == "directory" {
 			if err := w.preview(); err != nil {
@@ -266,14 +297,18 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			break
 		}
 		n, err := strconv.ParseInt(w.input.Value(), 10, 32)
-		if err != nil || n < 1 || w.step == "league" && n > 999 {
+		if err != nil || n < 1 || (w.step == "league" || w.step == "ftnLeague") && n > 999 {
 			w.problem = "Enter a valid positive number."
 			break
 		}
-		if w.step == "league" {
+		switch w.step {
+		case "ftnLeague":
+			w.config.League = int(n)
+			w.field("roster", "doors/bre/BRNODES.DAT")
+		case "league":
 			w.config.League = int(n)
 			w.field("season", fmt.Sprint(w.config.Season))
-		} else {
+		default:
 			w.config.Season = int(n)
 			w.step = "members"
 		}

@@ -151,3 +151,30 @@ touch BRREG.DAT
 		t.Fatal("left staging tree")
 	}
 }
+
+func TestBREGeneratedPickerDoesNotEditLegacyShortcut(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "menus/v3/cfg"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{"menus/v3/cfg/MAIN.CFG": `[{"KEYS":"D","CMD":"RUN:DOORMENU"}]`, "doors.json": "[]", "events.json": `{"events":[]}`} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	edits, err := breRegistration(root, root, config.DoorConfig{Code: "BRE1"}, config.EventConfig{ID: "bre_exchange"})
+	if err != nil || len(edits) != 2 {
+		t.Fatalf("expected only door and event, got %d changes and %v", len(edits), err)
+	}
+
+	override := filepath.Join(root, "menus.d/v3/ansi/DOORSM.ANS")
+	if err := os.MkdirAll(filepath.Dir(override), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(override, []byte("custom"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := breRegistration(root, root, config.DoorConfig{Code: "BRE1"}, config.EventConfig{ID: "bre_exchange"}); err == nil {
+		t.Fatal("ignored effective DOORSM override")
+	}
+}
