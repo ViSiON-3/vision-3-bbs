@@ -81,7 +81,7 @@ func (r *FileRoller) rollDaily(path string) error {
 	now := r.now()
 	pruneDated(dir, stem, ext, r.cfg.MaxFiles, now)
 
-	if _, isCurrent, err := dayDue(path, now); err != nil || isCurrent {
+	if _, isCurrent, err := r.dayDue(path, now); err != nil || isCurrent {
 		return err
 	}
 	// The BBS and v3mail poll can both be here. The second one looks again
@@ -91,7 +91,7 @@ func (r *FileRoller) rollDaily(path string) error {
 		return fmt.Errorf("rolling %s: %w", path, err)
 	}
 	defer lock.Release()
-	day, isCurrent, err := dayDue(path, now)
+	day, isCurrent, err := r.dayDue(path, now)
 	if err != nil || isCurrent {
 		return err
 	}
@@ -109,7 +109,7 @@ func (r *FileRoller) rollDaily(path string) error {
 
 // dayDue returns the day to file the log under, "" if it holds nothing from
 // before today. isCurrent means there is nothing to move and nothing to note.
-func dayDue(path string, now time.Time) (day string, isCurrent bool, err error) {
+func (r *FileRoller) dayDue(path string, now time.Time) (day string, isCurrent bool, err error) {
 	fi, err := plainFile(path)
 	if err != nil {
 		return "", false, err
@@ -128,6 +128,10 @@ func dayDue(path string, now time.Time) (day string, isCurrent bool, err error) 
 	}
 	// Written to today, but it goes back to the noted day. It is filed under
 	// yesterday rather than that day, which may be old enough to be deleted.
+	// With only one day kept yesterday is too, and today's lines with it.
+	if r.cfg.MaxFiles == 1 {
+		return today, false, nil
+	}
 	return now.AddDate(0, 0, -1).Format(dateLayout), false, nil
 }
 

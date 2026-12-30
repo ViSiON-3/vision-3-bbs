@@ -175,6 +175,43 @@ func TestFileRoller_DailyAcrossRuns(t *testing.T) {
 	}
 }
 
+// With one day kept, yesterday's file would be deleted at once, so a log that
+// also holds today's lines must not be filed there.
+func TestFileRoller_DailyKeepsTodayWithOneDayKept(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "binkd.log")
+	clk := &fakeClock{t: time.Date(2026, 3, 2, 9, 0, 0, 0, time.Local)}
+	cfg := config.LoggingConfig{Type: config.LogTypeDaily, MaxFiles: 1}
+	appendAt(t, path, "monday\n", clk.t)
+	mustRoll(t, newRoller(cfg, clk), path)
+
+	clk.advance(24 * time.Hour)
+	appendAt(t, path, "tuesday\n", clk.t)
+	mustRoll(t, newRoller(cfg, clk), path)
+	tuesday := filepath.Join(dir, "binkd.2026-03-03.log")
+	if got := mustRead(t, tuesday); !strings.Contains(got, "tuesday\n") {
+		t.Fatalf("tuesday's lines are not kept: %q", got)
+	}
+	// The rest of the day goes on in a new log, and both are still there
+	// after another poll.
+	appendAt(t, path, "tuesday evening\n", clk.t.Add(time.Hour))
+	mustRoll(t, newRoller(cfg, clk), path)
+	if got := logNames(t, dir); got != "binkd.2026-03-03.log binkd.log" {
+		t.Errorf("files on tuesday = %s", got)
+	}
+
+	// Wednesday: tuesday is past the one day kept, and wednesday is not.
+	clk.advance(24 * time.Hour)
+	appendAt(t, path, "wednesday\n", clk.t)
+	mustRoll(t, newRoller(cfg, clk), path)
+	if got := logNames(t, dir); got != "binkd.2026-03-04.log" {
+		t.Errorf("files on wednesday = %s", got)
+	}
+	if got := mustRead(t, filepath.Join(dir, "binkd.2026-03-04.log")); got != "tuesday evening\nwednesday\n" {
+		t.Errorf("wednesday's file = %q", got)
+	}
+}
+
 // A day nobody called leaves no log. The next day's log is that day's own.
 func TestFileRoller_DailyQuietDay(t *testing.T) {
 	dir := t.TempDir()
