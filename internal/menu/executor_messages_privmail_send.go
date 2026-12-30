@@ -50,7 +50,11 @@ func runSendPrivateMail(c *cmdCtx, args string) (*user.User, string, error) {
 	// Prompt for recipient username
 	terminalio.WriteProcessedBytes(terminal, []byte("\r\n"), outputMode)
 	// The hint is the only place a caller learns groups take mail (#325).
-	recipientPrompt := "|07Send private mail to |08(|07handle or @group|08)|07: |15"
+	hint := "handle or @group"
+	if e.isCoSysOpOrAbove(currentUser) {
+		hint = "handle, @group or @everyone"
+	}
+	recipientPrompt := "|07Send private mail to |08(|07" + hint + "|08)|07: |15"
 	var recipient string
 	for {
 		wErr := terminalio.WriteProcessedBytes(terminal, ansi.ReplacePipeCodes([]byte(recipientPrompt)), outputMode)
