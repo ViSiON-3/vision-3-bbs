@@ -431,6 +431,7 @@ hot key:
 | `D` | Del | Delete the message (shown in red): any message for a sysop or co-sysop, any message in their own area for the area's [sponsor](users/sponsor-menus.md#moderating-messages), any message where an [admin role](users/admin-roles.md) grants `messages.moderate`, and a caller's own private mail ([Private mail](messages/private-mail.md#user-access)); greyed where the caller can't. On the bar for co-sysops, for a sponsor in their area, for a role's moderator where it applies, and for everyone in `PRIVMAIL` |
 | `V` | Move | Move the message to another local area ([Moving a message](#moving-a-message)): a sysop or co-sysop any message, an area's [sponsor](users/sponsor-menus.md#moderating-messages), or a holder of `messages.moderate` there through an [admin role](users/admin-roles.md), one out of that area. Not on the bar; `?` lists it where it applies |
 | `E` | Edit | Edit the message's subject and text ([Editing a posted message](#editing-a-posted-message)): a caller their own, and any for a sysop or co-sysop, an area's [sponsor](users/sponsor-menus.md#moderating-messages) in their area, or a holder of `messages.moderate` there through an [admin role](users/admin-roles.md), in local areas only and never private ones. Not on the bar; `?` lists it on a message the caller may edit |
+| `W` | Write | Send the message to the caller as a text file ([Saving a message to a file](#saving-a-message-to-a-file)). Not on the bar; `?` lists it |
 | `K` | Kludges | Show the message's control information (sysop and co-sysop only; not on the bar) |
 | `?` | Help | List the commands |
 | `Q` | Quit | Leave the reader |
@@ -475,6 +476,16 @@ opened from. No second reader is opened underneath, however many times the
 caller goes back and forth. A reader opened from the menu's list
 (`LISTMSGS`) returns to that list on `L` or `Q`, in the mode it was in,
 with the cursor on the message that was being read.
+
+### Saving a Message to a File
+
+`W` in the reader sends the message shown to the caller's computer as a text
+file, over the transfer protocol they pick. Any message a caller can read can
+be saved. The file is named for the area and the message number, such as
+`GENERAL-12.txt`. It starts with the board, area, date, sender, recipient and
+subject, then has the text without its colours. ANSI art is saved as the rows
+it draws. The file is in the character set of the caller's terminal, UTF-8 or
+CP437.
 
 ### Moving a Message
 
