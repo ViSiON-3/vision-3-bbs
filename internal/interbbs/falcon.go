@@ -1,0 +1,94 @@
+package interbbs
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"time"
+)
+
+// FE can discard different senders' packets generated in the same second.
+// Schedule before taking the door lock. Spread larger rosters over minutes.
+func falconSlot(ctx context.Context) (bool, error) {
+	raw, err := os.ReadFile("board.json")
+	if err != nil {
+		return false, err
+	}
+	var c config
+	if err = json.Unmarshal(raw, &c); err != nil {
+		return false, err
+	}
+	n, err := strconv.Atoi(filepath.Base(c.Game))
+	if err != nil || !c.FalconsEye || n < 1 || n > 255 || c.Boards[n] == "" {
+		return false, fmt.Errorf("invalid Falcon's Eye board")
+	}
+	now := time.Now()
+	at := falconTime(now, n, c.Boards)
+	if at.IsZero() {
+		return false, nil
+	}
+	select {
+	case <-ctx.Done():
+		return false, ctx.Err()
+	case <-time.After(time.Until(at)):
+		return true, nil
+	}
+}
+
+func falconTime(now time.Time, n int, boards map[int]string) time.Time {
+	rank := 0
+	for id := range boards {
+		if id < n {
+			rank++
+		}
+	}
+	if now.Unix()/60%int64((len(boards)+7)/8) != int64(rank/8) {
+		return time.Time{}
+	}
+	// Measure from invocation so a late scheduler tick or a simultaneous
+	// manual cycle cannot collapse all overdue slots into one export.
+	return now.Add(time.Duration(4*(rank%8)+2) * time.Second)
+}
+
+// Archive before DOS consumes IN. Identical retries can proceed, but FE
+// silently drops the second distinct file sharing the same 12-byte header.
+func archiveFalcon(in, archive string) error {
+	files, err := os.ReadDir(in)
+	if err != nil {
+		return err
+	}
+	if err = os.MkdirAll(archive, 0700); err != nil {
+		return err
+	}
+	for _, f := range files {
+		if !f.Type().IsRegular() {
+			return fmt.Errorf("unexpected FE inbound entry %s", f.Name())
+		}
+		data, e := os.ReadFile(filepath.Join(in, f.Name()))
+		if e != nil {
+			return e
+		}
+		if len(data) < 12 {
+			return fmt.Errorf("short FE packet %s", f.Name())
+		}
+		path := filepath.Join(archive, fmt.Sprintf("%x", data[:12]))
+		old, e := os.ReadFile(path)
+		if os.IsNotExist(e) {
+			if e = os.WriteFile(path, data, 0600); e != nil {
+				return e
+			}
+			continue
+		}
+		if e != nil {
+			return e
+		}
+		if !bytes.Equal(old, data) {
+			return fmt.Errorf("FE header collision: preserve %s and %s, request a fresh export", path, f.Name())
+		}
+	}
+	return nil
+}

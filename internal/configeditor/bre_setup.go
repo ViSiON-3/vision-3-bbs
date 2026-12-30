@@ -18,6 +18,7 @@ import (
 )
 
 type breSetup struct {
+	fe                                  bool
 	engine                              string
 	oxNodes                             []byte
 	report                              []string
@@ -54,7 +55,7 @@ func (m Model) enterBRE() (Model, tea.Cmd) {
 }
 
 func (m Model) beginBRE(host bool) (Model, tea.Cmd) {
-	w := &breSetup{engine: m.bre.engine, ox: m.bre.ox, lord: m.bre.lord, root: m.bre.root, network: m.bre.network, step: "network"}
+	w := &breSetup{fe: m.bre.fe, engine: m.bre.engine, ox: m.bre.ox, lord: m.bre.lord, root: m.bre.root, network: m.bre.network, step: "network"}
 	m.bre = w
 	v := m.configs.V3Net
 	if !v.Enabled || len(v.Leaves) == 0 {
@@ -78,7 +79,7 @@ func (m Model) beginBRE(host bool) (Model, tea.Cmd) {
 	}
 	w.node = ks.NodeID()
 	w.sysop = m.configs.Server.SysOpName
-	g := protocol.BRELeague{IronOx: w.ox, Network: sub.Network, League: 777, Season: 1, Boards: map[int]string{1: w.node}}
+	g := protocol.BRELeague{FalconsEye: w.fe, IronOx: w.ox, Network: sub.Network, League: 777, Season: 1, Boards: map[int]string{1: w.node}}
 	if g.Board(w.node) != 1 {
 		w.problem = "Invalid network name"
 		return m, nil
@@ -96,6 +97,9 @@ func (m Model) beginBRE(host bool) (Model, tea.Cmd) {
 			return m, nil
 		}
 		file := "bre.json"
+		if w.fe {
+			file = "falconseye.json"
+		}
 		if w.ox {
 			file = "ironox.json"
 		}
@@ -114,6 +118,9 @@ func (m Model) beginBRE(host bool) (Model, tea.Cmd) {
 			result.nodes, result.err = l.BREParticipants(ctx)
 		} else {
 			exchange := l.ExchangeBRE
+			if w.fe {
+				exchange = l.ExchangeFalconsEye
+			}
 			if w.ox {
 				exchange = l.ExchangeIronOx
 			}
@@ -152,7 +159,7 @@ func (m Model) finishBRE(msg breLoaded) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if msg.roster != nil {
-		if msg.roster.IronOx != w.ox || (msg.roster.InterLORD != nil) != w.lord || msg.roster.Network != w.config.Network || msg.roster.Board(w.node) == 0 {
+		if msg.roster.FalconsEye != w.fe || msg.roster.IronOx != w.ox || (msg.roster.InterLORD != nil) != w.lord || msg.roster.Network != w.config.Network || msg.roster.Board(w.node) == 0 {
 			w.problem = "No valid assignment for this node."
 			return m, nil
 		}
@@ -164,7 +171,7 @@ func (m Model) finishBRE(msg breLoaded) (tea.Model, tea.Cmd) {
 		if w.lord {
 			w.field("directory", "doors/lord")
 		} else {
-			w.field("directory", "doors/bre")
+			w.field("directory", w.realmHome())
 		}
 		return m, nil
 	}
@@ -202,7 +209,7 @@ func (w *breSetup) preview() error {
 	} else {
 		dir := strings.TrimSpace(w.input.Value())
 		if dir == "" {
-			return errors.New("enter a BRE directory")
+			return errors.New("enter a game directory")
 		}
 		w.files, err = breJoinFiles(brePath(w.root, dir), w.config, w.node, w.sysop, w.roster)
 		if err != nil {
@@ -269,7 +276,7 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			} else if w.config.FTN != nil {
 				w.field("roster", w.rosterPath)
 			} else {
-				m.bre = &breSetup{engine: w.engine, ox: w.ox, lord: w.lord, step: "network", root: w.root, network: w.network}
+				m.bre = &breSetup{fe: w.fe, engine: w.engine, ox: w.ox, lord: w.lord, step: "network", root: w.root, network: w.network}
 			}
 		case "members":
 			w.field("season", fmt.Sprint(w.config.Season))
@@ -277,7 +284,7 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			w.field("league", fmt.Sprint(w.config.League))
 		default:
 			idx := w.network
-			m.bre = &breSetup{engine: w.engine, ox: w.ox, lord: w.lord, step: "network", root: w.root, network: idx}
+			m.bre = &breSetup{fe: w.fe, engine: w.engine, ox: w.ox, lord: w.lord, step: "network", root: w.root, network: idx}
 		}
 		return m, nil
 	}
@@ -324,7 +331,7 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 				w.network++
 			}
 		case "d", "D":
-			dir := "doors/bre"
+			dir := w.realmHome()
 			if w.ox {
 				dir = "doors/ironox"
 			}
@@ -332,10 +339,10 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 				dir = "doors/lord"
 			}
 			w.field("diagnostics", dir)
-		case "r", "R", "u", "U", "o", "O", "l", "L", "b", "B":
+		case "e", "E", "r", "R", "u", "U", "o", "O", "l", "L", "b", "B":
 			choice := strings.ToLower(key)
 			engine, ox := map[string]string{"r": "rust", "u": "dosemu2", "o": ""}[choice]
-			m.bre = &breSetup{root: w.root, network: w.network, step: "network", engine: engine, ox: ox, lord: choice == "l"}
+			m.bre = &breSetup{root: w.root, network: w.network, step: "network", fe: choice == "e", engine: engine, ox: ox, lord: choice == "l"}
 		case "f", "F":
 			m.beginBREFTN()
 		case "c", "C":
@@ -373,6 +380,9 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		if w.step == "diagnostics" {
 			name := "bre"
+			if w.fe {
+				name = "fe"
+			}
 			if w.ox {
 				name = "ironox"
 			}
@@ -415,6 +425,7 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		switch w.step {
 		case "ftnLeague":
+			w.config.FalconsEye = w.fe
 			w.config.League = int(n)
 			if w.ox {
 				w.field("roster", "doors/ironox/OXNODES.DAT")
@@ -423,12 +434,13 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if w.lord {
 				w.field("ftnSeason", "1")
 			} else {
-				w.field("roster", "doors/bre/BRNODES.DAT")
+				w.field("roster", w.realmHome()+"/"+w.config.RosterName())
 			}
 		case "ftnSeason":
 			w.config.Season = int(n)
 			w.field("directory", "doors/lord")
 		case "league":
+			w.config.FalconsEye = w.fe
 			w.config.League = int(n)
 			w.field("season", fmt.Sprint(w.config.Season))
 		default:
@@ -452,4 +464,11 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	return m, nil
+}
+
+func (w *breSetup) realmHome() string {
+	if w.fe {
+		return "doors/fe"
+	}
+	return "doors/bre"
 }

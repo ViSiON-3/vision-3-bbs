@@ -26,6 +26,8 @@ type config = protocol.BREConfig
 func Run(mode string) int {
 	if err := dispatch(mode); err != nil {
 		switch mode {
+		case "fe-play":
+			fmt.Print("\r\nFalcon's Eye unavailable. Try again later.\r\n")
 		case "ox-play":
 			fmt.Print("\r\nIron Ox unavailable. Check league initialization or try later.\r\n")
 		case "pit-play":
@@ -108,6 +110,8 @@ func (s syncer) call(ctx context.Context, q protocol.BRERequest) (protocol.BRERe
 	q.Season = s.cfg.Season
 	if s.cfg.IronOx {
 		return s.client.ExchangeIronOx(ctx, q)
+	} else if s.cfg.FalconsEye {
+		return s.client.ExchangeFalconsEye(ctx, q)
 	}
 	if s.cfg.InterLORD != nil {
 		return s.client.ExchangeInterLORD(ctx, q)

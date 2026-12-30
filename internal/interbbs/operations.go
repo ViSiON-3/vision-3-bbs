@@ -19,6 +19,7 @@ import (
 func Operation(game, action string) (string, bool) {
 	modes := map[string]map[string]string{
 		"ironox":    {"play": "ox-play", "cycle": "ox-cycle", "sync": "ox-sync", "status": "ox-status"},
+		"fe":        {"play": "fe-play", "cycle": "fe-cycle", "sync": "fe-sync", "initialize": "fe-initialize", "status": "fe-status"},
 		"pit":       {"host": "pit-host", "play": "pit-play"},
 		"bre":       {"play": "play", "cycle": "cycle", "sync": "bre-sync", "initialize": "initialize", "status": "bre-status"},
 		"interlord": {"play": "lord-play", "cycle": "lord-cycle", "sync": "lord-sync", "status": "lord-status"},
@@ -62,6 +63,8 @@ func Status(base, gameName string) ([]string, error) {
 		prefix = "lord"
 	} else if gameName == "ironox" {
 		prefix = "ironox"
+	} else if gameName == "fe" {
+		prefix = "fe"
 	} else if gameName != "bre" {
 		return nil, errors.New("unknown game")
 	}
@@ -79,6 +82,9 @@ func Status(base, gameName string) ([]string, error) {
 	var c config
 	if err = json.Unmarshal(raw, &c); err != nil {
 		return nil, err
+	}
+	if c.FalconsEye != (prefix == "fe") {
+		return nil, errors.New("wrong game configuration")
 	}
 	transport := "V3Net"
 	if c.FTN != nil {

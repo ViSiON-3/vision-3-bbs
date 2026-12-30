@@ -123,6 +123,9 @@ func breRegistration(root, configs string, d config.DoorConfig, event config.Eve
 		}
 	}
 	key, title := "B", "Barren Realms Elite"
+	if strings.HasPrefix(d.Code, "FE") {
+		key, title = "F", d.Name
+	}
 	if strings.HasPrefix(d.Code, "OX") {
 		key, title = "O", d.Name
 	}
@@ -181,7 +184,7 @@ func (e breEdit) replace(old, next []byte) error {
 
 // Run RESET only against a private copy of the distribution. Never mount the
 // installed game, even when an earlier setup appears incomplete.
-func stageBRE(base, game, exe string) (string, error) {
+func (w *breSetup) stageBRE(base, game, exe string) (string, error) {
 	stage, err := os.MkdirTemp(base, ".bre-init-")
 	if err != nil {
 		return "", err
@@ -192,7 +195,7 @@ func stageBRE(base, game, exe string) (string, error) {
 			return stage, err
 		}
 	}
-	for _, name := range []string{"board.json", "dosbox.path", "BRE.EXE", "BRE.OVR", "BBS.CFG", "BRNODES.DAT", "GAME"} {
+	for _, name := range []string{"board.json", "dosbox.path", w.config.DOSName() + ".EXE", w.config.DOSName() + ".OVR", "BBS.CFG", w.config.RosterName(), "GAME"} {
 		src, to := game, dest
 		if name == "board.json" || name == "dosbox.path" {
 			src, to = base, stage
@@ -223,12 +226,12 @@ func stageBRE(base, game, exe string) (string, error) {
 	defer cancel()
 	args := []string{"initialize"}
 	if filepath.Base(exe) == "v3interbbs" {
-		args = []string{"bre", "initialize"}
+		args = []string{strings.ToLower(w.config.DOSName()), "initialize"}
 	}
 	cmd := exec.CommandContext(ctx, exe, args...)
 	cmd.Dir = stage
 	if data, e := cmd.CombinedOutput(); e != nil {
-		return stage, fmt.Errorf("BRE initialization failed: %s %w", strings.TrimSpace(string(data)), e)
+		return stage, fmt.Errorf("game initialization failed: %s %w", strings.TrimSpace(string(data)), e)
 	}
 	return stage, nil
 }
@@ -245,7 +248,7 @@ func (m *Model) installBRE() (err error) {
 	game := filepath.Dir(w.files[0].path)
 	exe := filepath.Join(w.root, "v3interbbs")
 	shared := true
-	if _, e := os.Stat(exe); os.IsNotExist(e) && !w.lord && !w.ox {
+	if _, e := os.Stat(exe); os.IsNotExist(e) && !w.fe && !w.lord && !w.ox {
 		exe = filepath.Join(w.root, "v3bre")
 		shared = false
 	}
@@ -323,6 +326,13 @@ func (m *Model) installBRE() (err error) {
 		event.ID, event.Name = "ironox_exchange", "Iron Ox exchange and daily maintenance"
 		door.Commands = []string{exe, "ironox", "play"}
 		event.Args = []string{"ironox", "cycle"}
+	} else if w.fe {
+		door.SingleInstance = false
+		door.Code, door.Name = fmt.Sprintf("FE%d", w.board()), "Falcon's Eye"
+		event.ID, event.Name = "fe_exchange", "Falcon's Eye exchange and daily maintenance"
+		door.Commands = []string{exe, "fe", "play"}
+		event.Args = []string{"fe", "cycle"}
+		event.TimeoutSeconds = 90
 	} else if shared {
 		door.Commands = []string{exe, "bre", "play"}
 		event.Args = []string{"bre", "cycle"}
@@ -347,9 +357,12 @@ func (m *Model) installBRE() (err error) {
 	var names []string
 	if !w.lord && !w.ox {
 		names = []string{"BRREG.DAT", "COORD.KEY", "BACKUP", "BULLETIN", "DATA"}
+		if w.fe {
+			names[0] = "FEREG.DAT"
+		}
 		for _, name := range names {
 			if _, e := os.Lstat(filepath.Join(game, name)); !os.IsNotExist(e) {
-				return fmt.Errorf("requires fresh BRE distribution: %s", name)
+				return fmt.Errorf("requires fresh game distribution: %s", name)
 			}
 		}
 		for _, dir := range []string{"IN", "NET", "OUTBOUND"} {
@@ -409,7 +422,7 @@ func (m *Model) installBRE() (err error) {
 	}
 	var dest string
 	if !w.lord && !w.ox {
-		stage, err := stageBRE(base, game, exe)
+		stage, err := w.stageBRE(base, game, exe)
 		if stage != "" {
 			defer func() { _ = os.RemoveAll(stage) }()
 		}

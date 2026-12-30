@@ -30,8 +30,11 @@ func dispatch(mode string) (result error) {
 	case "pit-play":
 		return runPit("play")
 	}
-	if mode == "ox-status" || mode == "bre-status" || mode == "lord-status" {
+	if mode == "ox-status" || mode == "fe-status" || mode == "bre-status" || mode == "lord-status" {
 		name := "bre"
+		if mode == "fe-status" {
+			name = "fe"
+		}
 		if mode == "ox-status" {
 			name = "ironox"
 		}
@@ -46,6 +49,9 @@ func dispatch(mode string) (result error) {
 	}
 	name, lock, adapter := "bre", "cycle.lock", bre
 	switch mode {
+	case "fe-play", "fe-cycle", "fe-sync", "fe-initialize":
+		name, adapter = "fe", realm("fe").run
+		mode = strings.TrimPrefix(mode, "fe-")
 	case "ox-play", "ox-cycle", "ox-sync":
 		name, lock, adapter = "ironox", "ironox.lock", ironOx
 		mode = strings.TrimPrefix(mode, "ox-")
@@ -59,6 +65,12 @@ func dispatch(mode string) (result error) {
 	// The BBS hangs up the entire door process group on disconnect.
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer cancel()
+	if name == "fe" && action == "cycle" {
+		ready, e := falconSlot(ctx)
+		if e != nil || !ready {
+			return e
+		}
+	}
 	release, err := reserve(lock)
 	if err != nil {
 		if action == "cycle" && errors.Is(err, os.ErrExist) {
@@ -74,12 +86,11 @@ func dispatch(mode string) (result error) {
 	return adapter(ctx, action)
 }
 
-func bre(ctx context.Context, mode string) error {
-	if mode == "sync" {
-		ctx, cancel := context.WithTimeout(ctx, time.Minute)
-		defer cancel()
-		return syncGame(ctx)
-	}
+// realm selects the DOS command and maintenance profile shared by BRE and FE.
+type realm string
+
+func bre(ctx context.Context, mode string) error { return realm("bre").run(ctx, mode) }
+func (r realm) run(ctx context.Context, mode string) error {
 	wd, err := os.Getwd()
 	if err != nil {
 		return err
@@ -95,19 +106,32 @@ func bre(ctx context.Context, mode string) error {
 	if err = json.Unmarshal(raw, &cfg); err != nil {
 		return err
 	}
+	if cfg.FalconsEye != (r == "fe") || cfg.IronOx || cfg.InterLORD != nil {
+		return errors.New("wrong game configuration")
+	}
+	if mode == "sync" {
+		ctx, cancel := context.WithTimeout(ctx, time.Minute)
+		defer cancel()
+		return exchangeBoard(ctx, cfg)
+	}
 	game = filepath.Base(cfg.Game)
 	n, err := strconv.Atoi(game)
 	if err != nil || n < 1 || n > 255 || strconv.Itoa(n) != game || cfg.Boards[n] == "" {
 		return errors.New("invalid game directory")
 	}
 	if mode != "initialize" && filepath.Join(wd, "drive", game) != cfg.Game {
-		return errors.New("wrong game path")
+		// macOS may resolve /tmp to /private/tmp for a scheduled process.
+		local, e := os.Stat(filepath.Join(wd, "drive", game))
+		target, other := os.Stat(cfg.Game)
+		if !filepath.IsAbs(cfg.Game) || e != nil || other != nil || !os.SameFile(local, target) {
+			return errors.New("wrong game path")
+		}
 	}
 	play := mode == "play"
 	if mode == "initialize" {
 		ctx, stop := context.WithTimeout(ctx, 15*time.Second)
 		defer stop()
-		return initialize(ctx)
+		return r.initialize(ctx)
 	}
 	if _, err = os.Stat(filepath.Join(cfg.Game, "DATA", "GAME.DAT")); err != nil {
 		return err
@@ -126,19 +150,24 @@ func bre(ctx context.Context, mode string) error {
 		if mins <= 0 {
 			return errors.New("no time left")
 		}
+		if r == "fe" {
+			if e = os.WriteFile("needs-recon", nil, 0600); e != nil {
+				return e
+			}
+		}
 		if e = os.WriteFile("needs-export", nil, 0600); e != nil {
 			return e
 		}
-		return door(ctx, name, min(mins, 30))
+		return r.door(ctx, name, min(mins, 30))
 	}
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	slog.Info("cycle start")
 	transportErr := syncGame(ctx)
-	return maintainCycle(ctx, transportErr, maintenance)
+	return r.cycle(ctx, transportErr, r.maintenance)
 }
 
-func maintainCycle(ctx context.Context, transportErr error, process func(context.Context, string) error) error {
+func (r realm) cycle(ctx context.Context, transportErr error, process func(context.Context, string) error) error {
 	// Only network outages and queue backpressure permit offline processing. Local staging, trust
 	// and configuration errors still require intervention.
 	if transportErr != nil {
@@ -149,7 +178,7 @@ func maintainCycle(ctx context.Context, transportErr error, process func(context
 		if _, err := os.Lstat(filepath.Join("drive", game, "INUSE.FLG")); !os.IsNotExist(err) {
 			return transportErr
 		}
-		slog.Warn("BRE exchange deferred, processing local game", "error", transportErr)
+		slog.Warn("exchange deferred, processing local game", "game", r, "error", transportErr)
 	}
 	day := time.Now().Format("2006-01-02")
 	last, e := os.ReadFile("last-day")
@@ -167,16 +196,37 @@ func maintainCycle(ctx context.Context, transportErr error, process func(context
 	if string(last) == day && len(in) == 0 && os.IsNotExist(pending) {
 		return transportErr
 	}
+	if r == "fe" {
+		if e = archiveFalcon(filepath.Join("drive", game, "IN"), "fe-packets"); e != nil {
+			return e
+		}
+	}
 	// Retain the export request if an import succeeds but its reply fails.
 	if e = os.WriteFile("needs-export", nil, 0600); e != nil {
 		return e
+	}
+	if r == "fe" {
+		_, recon := os.Stat("needs-recon")
+		if recon != nil && !os.IsNotExist(recon) {
+			return recon
+		}
+		if string(last) != day || recon == nil {
+			if e = process(ctx, "recon"); e != nil {
+				return e
+			}
+			if recon == nil {
+				if e = os.Remove("needs-recon"); e != nil {
+					return e
+				}
+			}
+		}
 	}
 	if string(last) != day {
 		if e = process(ctx, "planetary"); e != nil {
 			return e
 		}
 		if len(in) > 0 {
-			recordImport("bre")
+			recordImport(string(r))
 		}
 		if e = os.WriteFile("last-day", []byte(day), 0600); e != nil {
 			return e
@@ -186,7 +236,7 @@ func maintainCycle(ctx context.Context, transportErr error, process func(context
 			return e
 		}
 		if len(in) > 0 {
-			recordImport("bre")
+			recordImport(string(r))
 		}
 		if e = process(ctx, "outbound"); e != nil {
 			return e
@@ -224,13 +274,13 @@ func dos(ctx context.Context, serial, command string) (*exec.Cmd, error) {
 	p.Stderr = io.Discard
 	return p, p.Start()
 }
-func maintenance(ctx context.Context, mode string) error {
-	slog.Info("BRE maintenance", "mode", mode)
+func (r realm) maintenance(ctx context.Context, mode string) error {
+	slog.Info("maintenance", "game", r, "mode", mode)
 	prefix := ""
 	if mode == "reset" {
 		prefix = "init.com\r\n"
 	}
-	if e := os.WriteFile("drive/"+game+"/CYCLE.BAT", []byte(prefix+"bre "+mode+" /detailed\r\nif errorlevel 1 goto fail\r\necho done > c:\\DONE\r\n:fail\r\nexit\r\n"), 0600); e != nil {
+	if e := os.WriteFile("drive/"+game+"/CYCLE.BAT", []byte(prefix+string(r)+" "+mode+" /detailed\r\nif errorlevel 1 goto fail\r\necho done > c:\\DONE\r\n:fail\r\nexit\r\n"), 0600); e != nil {
 		return e
 	}
 	if e := os.Remove("drive/DONE"); e != nil && !os.IsNotExist(e) {
@@ -248,12 +298,12 @@ func maintenance(ctx context.Context, mode string) error {
 	}
 	return nil
 }
-func door(ctx context.Context, name string, mins int) error {
+func (r realm) door(ctx context.Context, name string, mins int) error {
 	drop := fmt.Sprintf("%s\r\n1\r\n1\r\n24\r\n38400\r\n1\r\n%d\r\n%s\r\n", name, mins, name)
 	if e := os.WriteFile("drive/"+game+"/DOORFILE.SR", []byte(drop), 0600); e != nil {
 		return e
 	}
-	return serialDoor(ctx, "bre")
+	return serialDoor(ctx, string(r))
 }
 
 func serialDoor(ctx context.Context, command string) error {
@@ -289,21 +339,26 @@ func serialSession(ctx context.Context, command string, start func(context.Conte
 // The wizard mounts only the disposable, freshly populated staging tree.
 // INIT.COM queues Enter, Escape and N (decline coordinator league reset).
 // Rebuild with nasm -f bin testdata/reset.asm and compare with the bytes here.
-func initialize(ctx context.Context) error {
+func (r realm) initialize(ctx context.Context) error {
 	dir := filepath.Join("drive", game)
 	if _, err := os.Lstat(filepath.Join(dir, "DATA")); !os.IsNotExist(err) {
 		return errors.New("refusing reset of existing data")
 	}
 	keys := []byte{0xba, 0xd, 0x1, 0xb8, 0x1c, 0x25, 0xcd, 0x21, 0xba, 0x3f, 0x1, 0xcd, 0x27, 0x2e, 0xfe, 0xe, 0x34, 0x1, 0x75, 0x1f, 0x2e, 0xc6, 0x6, 0x34, 0x1, 0x6, 0x60, 0x1e, 0xe, 0x1f, 0x8b, 0x36, 0x35, 0x1, 0xad, 0x85, 0xc0, 0x74, 0xa, 0x89, 0x36, 0x35, 0x1, 0x89, 0xc1, 0xb4, 0x5, 0xcd, 0x16, 0x1f, 0x61, 0xcf, 0x11, 0x37, 0x1, 0xd, 0x1c, 0x1b, 0x1, 0x6e, 0x31, 0x0, 0x0}
+	// FE asks for reset confirmation before the editor. Keep the final
+	// No response so installation cannot reset the rest of a league.
+	if r == "fe" {
+		keys[len(keys)-8], keys[len(keys)-7] = 'y', 0x15
+	}
 	if err := os.WriteFile(filepath.Join(dir, "INIT.COM"), keys, 0600); err != nil {
 		return err
 	}
-	if err := maintenance(ctx, "reset"); err != nil {
+	if err := r.maintenance(ctx, "reset"); err != nil {
 		return err
 	}
 	info, err := os.Stat(filepath.Join(dir, "DATA", "GAME.DAT"))
 	if err != nil || info.Size() == 0 {
-		return errors.New("BRE did not create GAME.DAT")
+		return fmt.Errorf("%s did not create GAME.DAT", r)
 	}
 	return nil
 }

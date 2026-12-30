@@ -71,6 +71,34 @@ func TestBREOfflineDeliveryAndIsolation(t *testing.T) {
 	}
 	reject(syncBoard("one"))
 	write("bre.json", g)
+	{
+		fe := g
+		fe.FalconsEye = true
+		write("falconseye.json", fe)
+		name := "777F0102.001"
+		data := []byte("opaque FE data")
+		check(os.WriteFile(filepath.Join(dir, "one", "OUTBOUND", name), data, 0600))
+		syncFE := func(n string) error {
+			return exchangeBoard(t.Context(), config{BRELeague: fe, Hub: server.URL, Pin: hk.PubKeyBase64(), Key: filepath.Join(dir, n+".key"), Game: filepath.Join(dir, n), Spool: filepath.Join(dir, "fe-spool")})
+		}
+		check(syncFE("one"))
+		check(syncBoard("two"))
+		path := filepath.Join(dir, "two", "IN", name)
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatal("BRE received FE packet")
+		}
+		check(syncFE("two"))
+		got, err := os.ReadFile(path)
+		check(err)
+		if !bytes.Equal(got, data) {
+			t.Fatal("FE payload changed")
+		}
+		check(os.Remove(path))
+		check(syncFE("two"))
+		if _, err = os.Stat(path); !os.IsNotExist(err) {
+			t.Fatal("acknowledged FE file replayed")
+		}
+	}
 	name := "777B0102.001"
 	out := filepath.Join(dir, "one", "OUTBOUND", name)
 	in := filepath.Join(dir, "two", "IN", name)
