@@ -105,14 +105,19 @@ before using CONTROL. Choose one of these host options.
    in `doors/pit/native`. Extract the matching macOS archive or follow the
    [upstream Linux build instructions](https://github.com/RealDeuce/ThePIT/tree/v4.21#freebsd-and-linux)
    and set the CMake install prefix to this directory. The BBS account
-   needs permission to run `native/pit` and write game data.
+   needs permission to run `native/pit` and create temporary caller
+   directories in the game directory. `native` can be a symlink to a
+   writable installation.
 2. From that directory run `./control`. Enable multiline play and set
    the node count to three. Activate nodes 1, 2 and 3 and assign
    `DEFAULT.CFG` to each. Under **Door File Settings** choose
    `DOOR.SYS` and use `%P` for the drop directory. The stock blank
    directory also works. Save and exit CONTROL.
 3. Choose **P → N**. The wizard checks the executable, node table and
-   drop settings without editing them. Each caller gets a separate
+   drop settings without editing them. For the node table, CONFIG
+   directory and configuration files, it uses the exact spelling first
+   and otherwise requires a single case-insensitive match.
+   Each caller gets a separate
    native process with a private drop directory and an inherited socket.
    The three processes share the installed game data.
 

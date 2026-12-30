@@ -101,7 +101,7 @@ func testPitReconnect(t *testing.T, native bool) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 	if native {
-		if err := os.Mkdir("native", 0700); err != nil {
+		if err := os.Symlink(t.TempDir(), "native"); err != nil {
 			t.Fatal(err)
 		}
 		const fake = `#!/bin/sh
@@ -262,5 +262,47 @@ func TestPitStreamsPreserveANSIAndTranscodeOnlyUTF8(t *testing.T) {
 				t.Fatalf("%s got %q, %v want %q", charset, b, err, want)
 			}
 		}
+	}
+}
+
+func TestNativePitMatchesDOSNamesAndRejectsAmbiguousConfig(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("native host")
+	}
+	root := t.TempDir()
+	dir := filepath.Join(root, "native")
+	configs := filepath.Join(dir, "Config")
+	if err := os.MkdirAll(configs, 0700); err != nil {
+		t.Fatal(err)
+	}
+	write := func(path string, data []byte) {
+		t.Helper()
+		if err := os.WriteFile(path, data, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(dir, "pit"), nil)
+	nodes := make([]byte, 7025)
+	copy(nodes, "PITNOD\x90\x01\x01\x03")
+	for i := 1; i <= 3; i++ {
+		copy(nodes[11+i*14:], "\x01DEFAULT.CFG")
+	}
+	write(filepath.Join(dir, "pitnode.lst"), nodes)
+	cfg := make([]byte, 341)
+	copy(cfg, "PITCFG\x9f\x01")
+	write(filepath.Join(configs, "default.cfg"), cfg)
+	if err := checkNativePit(root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(configs, "DEFAULT.CFG")); !os.IsNotExist(err) {
+		return
+	}
+	write(filepath.Join(configs, "Default.cfg"), cfg)
+	if err := checkNativePit(root); err == nil || !strings.Contains(err.Error(), "ambiguous") {
+		t.Fatalf("expected ambiguous config, got %v", err)
+	}
+	write(filepath.Join(configs, "DEFAULT.CFG"), cfg)
+	if err := checkNativePit(root); err != nil {
+		t.Fatal(err)
 	}
 }

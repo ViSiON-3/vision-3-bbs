@@ -38,11 +38,11 @@ func pitSockets() (net.Conn, *os.File, error) {
 }
 
 func (s *pitSession) launchNative(ctx context.Context, node, minutes int) error {
-	base, err := os.Getwd()
+	gameDir, err := filepath.Abs("native")
 	if err != nil {
 		return err
 	}
-	dir, err := os.MkdirTemp(base, "caller")
+	dir, err := os.MkdirTemp(gameDir, "caller")
 	if err != nil {
 		return err
 	}
@@ -58,8 +58,8 @@ func (s *pitSession) launchNative(ctx context.Context, node, minutes int) error 
 	}
 	defer func() { _ = conn.Close() }()
 	// OpenDoors limits the path including DOOR.SYS and its terminator to 60 bytes.
-	cmd := exec.CommandContext(ctx, filepath.Join(base, "native", "pit"), fmt.Sprintf("/NODE=%d", node), "/PATH="+filepath.Join("..", filepath.Base(dir)), "/NOMUSIC")
-	cmd.Dir = filepath.Join(base, "native")
+	cmd := exec.CommandContext(ctx, filepath.Join(gameDir, "pit"), fmt.Sprintf("/NODE=%d", node), "/PATH="+filepath.Base(dir), "/NOMUSIC")
+	cmd.Dir = gameDir
 	cmd.ExtraFiles = []*os.File{game}
 	cmd.Env = append(os.Environ(), "OPENDOORS_LOCAL_DISPLAY=off", "DOORDROP_INI=", "BBSDEV_DRP=")
 	cmd.Stderr = os.Stderr
