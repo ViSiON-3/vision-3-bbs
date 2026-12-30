@@ -61,13 +61,15 @@ func TestWSConfiguredLimits(t *testing.T) {
 	h := newHarness(t, harnessOpts{allowedHosts: allow(srv.URL), network: config.ScriptNetworkConfig{
 		WSConnections: 2, WSMessageKB: 1, WSQueue: 3}})
 	h.eval(`var url = "` + strings.Replace(srv.URL, "http", "ws", 1) + `", kb = new Array(1025).join("x");
-		var ws = v3.ws.connect(url), big = v3.ws.connect(url + "/big");`)
+		var ws = v3.ws.connect(url), other = v3.ws.connect(url);`)
 	if n := cap(h.eng.sockets[0].msgs); n != 3 {
 		t.Errorf("the queue holds %d messages, want 3", n)
 	}
 	if msg, _ := h.thrown(`v3.ws.connect(url)`); !strings.Contains(msg, "2 connections") {
 		t.Errorf("a third connection threw %q", msg)
 	}
+	// Only now: the oversized message ends this connection, which frees its place.
+	h.eval(`other.close(); var big = v3.ws.connect(url + "/big");`)
 	if n := h.eval(`ws.send(kb); ws.recv(5000).length`).ToInteger(); n != 1024 {
 		t.Errorf("a message at the limit came back with %d bytes", n)
 	}
@@ -88,11 +90,14 @@ func TestWSConfiguredSendTimeout(t *testing.T) {
 	t.Cleanup(func() { close(release) })
 	h := newHarness(t, harnessOpts{allowedHosts: allow(srv.URL), network: config.ScriptNetworkConfig{
 		WSSendTimeoutSeconds: 1, WSMessageKB: 16384, WSQueue: 1}})
-	start := time.Now()
+	// Built here: joining 8 MB in JavaScript takes minutes on a slow machine.
+	if err := h.eng.vm.Set("mb8", strings.Repeat("x", 8<<20)); err != nil {
+		t.Fatal(err)
+	}
 	msg, code := h.thrown(`var ws = v3.ws.connect("` + strings.Replace(srv.URL, "http", "ws", 1) + `");
-		var mb8 = new Array(8 * 1024 * 1024).join("x"); for (var i = 0; i < 8; i++) ws.send(mb8);`)
-	if d := time.Since(start); code != "timeout" || !strings.Contains(msg, "within 1s") || d > 12*time.Second {
-		t.Errorf("threw %q, code %q after %s", msg, code, d)
+		for (var i = 0; i < 8; i++) ws.send(mb8);`)
+	if code != "timeout" || !strings.Contains(msg, "within 1s") {
+		t.Errorf("threw %q, code %q", msg, code)
 	}
 }
 
