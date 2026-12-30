@@ -66,7 +66,7 @@ func (s syncer) exchangeFTN(ctx context.Context, address string) error {
 }
 
 // binkd's postfix rename style appends .1, .2, ... on collision.
-var binkdCollision = regexp.MustCompile(`^([0-9]{3}B[0-9A-F]{4}\.[0-9]{3})\.[1-9][0-9]*$`)
+var binkdCollision = regexp.MustCompile(`^([0-9]{3}[BX][0-9A-F]{4}\.[0-9]{3})\.[1-9][0-9]*$`)
 
 // Link before unlink prevents overwriting a reused DOS filename. Both
 // directories must share a volume. A retry can finish an interrupted move.
@@ -91,7 +91,7 @@ func (s syncer) moveFTN(ctx context.Context, src, dst string, inbound bool) erro
 			return err
 		}
 		name := strings.ToUpper(entry.Name())
-		if !strings.HasPrefix(name, fmt.Sprintf("%03dB", s.cfg.League)) {
+		if !strings.HasPrefix(name, s.cfg.PacketPrefix()) {
 			continue
 		}
 		info, e := entry.Info()
@@ -115,6 +115,18 @@ func (s syncer) moveFTN(ctx context.Context, src, dst string, inbound bool) erro
 			return fmt.Errorf("check BRE route and binkd link for %s", name)
 		}
 		source, target := filepath.Join(src, entry.Name()), filepath.Join(dst, name)
+		if s.cfg.IronOx {
+			if info.Size() > 4<<20 {
+				return errors.New("oversize Iron Ox archive")
+			}
+			raw, err := os.ReadFile(source)
+			if err != nil {
+				return err
+			}
+			if err = protocol.CheckOx(raw); err != nil {
+				return fmt.Errorf("%s: %w", name, err)
+			}
+		}
 		if e = os.Link(source, target); e != nil {
 			if !errors.Is(e, os.ErrExist) {
 				return e

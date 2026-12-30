@@ -53,3 +53,8 @@ func (l *Leaf) BREParticipants(ctx context.Context) ([]protocol.NodeInfo, error)
 	err = json.Unmarshal(data, &nodes)
 	return nodes, err
 }
+
+// ExchangeIronOx uses the pinned hub's Iron Ox queue.
+func (l *Leaf) ExchangeIronOx(ctx context.Context, req protocol.BRERequest) (protocol.BREResponse, error) {
+	return l.exchangeGame(ctx, req, "ironox")
+}

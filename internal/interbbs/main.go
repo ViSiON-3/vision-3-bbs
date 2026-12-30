@@ -26,6 +26,8 @@ type config = protocol.BREConfig
 func Run(mode string) int {
 	if err := dispatch(mode); err != nil {
 		switch mode {
+		case "ox-play":
+			fmt.Print("\r\nIron Ox unavailable. Check league initialization or try later.\r\n")
 		case "pit-play":
 			fmt.Print("\r\nThe Pit is unavailable. Please try again later.\r\n")
 		case "lord-play":
@@ -55,6 +57,13 @@ func exchange(ctx context.Context, path string) error {
 	if err = json.Unmarshal(data, &cfg); err != nil {
 		return err
 	}
+	if cfg.IronOx {
+		return errors.New("use ironox sync")
+	}
+	return exchangeBoard(ctx, cfg)
+}
+func exchangeBoard(ctx context.Context, cfg config) error {
+	var err error
 	if cfg.InterLORD != nil {
 		return errors.New("use lord-sync for Inter-LORD")
 	}
@@ -97,6 +106,9 @@ type syncer struct {
 func (s syncer) call(ctx context.Context, q protocol.BRERequest) (protocol.BREResponse, error) {
 	q.League = s.cfg.League
 	q.Season = s.cfg.Season
+	if s.cfg.IronOx {
+		return s.client.ExchangeIronOx(ctx, q)
+	}
 	if s.cfg.InterLORD != nil {
 		return s.client.ExchangeInterLORD(ctx, q)
 	}
@@ -104,6 +116,9 @@ func (s syncer) call(ctx context.Context, q protocol.BRERequest) (protocol.BRERe
 }
 
 func (s syncer) sync(ctx context.Context) (err error) {
+	if s.cfg.IronOx {
+		return s.oxSync(ctx)
+	}
 	flag := filepath.Join(s.cfg.Game, "INUSE.FLG")
 	f, err := os.OpenFile(flag, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
@@ -181,7 +196,7 @@ func (s syncer) send(ctx context.Context, dir string) error {
 	}
 	for _, file := range files {
 		name := strings.ToUpper(file.Name())
-		if !strings.HasPrefix(name, fmt.Sprintf("%03dB", s.cfg.League)) {
+		if !strings.HasPrefix(name, s.cfg.PacketPrefix()) {
 			continue
 		}
 		info, e := file.Info()
@@ -239,6 +254,9 @@ func (s syncer) deliver(r protocol.BREResponse) error {
 		return err
 	}
 	target := filepath.Join(s.cfg.Game, "IN", p.Name)
+	if s.cfg.IronOx {
+		target = filepath.Join(s.cfg.Game, "INBOUND", p.Name)
+	}
 	if s.cfg.InterLORD != nil {
 		target = filepath.Join(s.cfg.Game, "FD", "INBOUND", p.Name)
 	}

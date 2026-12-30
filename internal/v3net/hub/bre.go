@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/protocol"
 )
@@ -20,20 +21,27 @@ const breSchema = `CREATE TABLE IF NOT EXISTS bre_queue (
  CREATE INDEX IF NOT EXISTS bre_pending ON bre_queue(network,league,season,dst,seq) WHERE data IS NOT NULL;`
 
 func (h *Hub) handleBRE(w http.ResponseWriter, r *http.Request, network string, lord bool) {
+	ox := strings.HasSuffix(r.URL.Path, "/ironox")
 	file := "bre.json"
+	if ox {
+		file = "ironox.json"
+	}
 	if lord {
 		file = "interlord.json"
 	}
 	raw, err := os.ReadFile(filepath.Join(h.cfg.DataDir, file))
 	var g protocol.BRELeague
 	node := r.Header.Get(headerNodeID)
-	if err != nil || json.Unmarshal(raw, &g) != nil || g.Network != network || g.Board(node) == 0 || lord != (g.InterLORD != nil) {
+	if err != nil || json.Unmarshal(raw, &g) != nil || g.IronOx != ox || g.Network != network || g.Board(node) == 0 || lord != (g.InterLORD != nil) {
 		jsonError(w, "BRE disabled or not a league member", 403)
 		return
 	}
 	// BRE league numbers are strictly positive. Reserve negative keys for
 	// Inter-LORD so both games can use the same network and season.
 	queue := g.League
+	if ox {
+		queue += 1000
+	}
 	if lord {
 		if g.InterLORD.Validate() != nil || len(g.Boards) != len(g.InterLORD.Addresses) || g.InterLORD.Addresses[g.Board(node)] == "" {
 			jsonError(w, "invalid Inter-LORD roster", 403)

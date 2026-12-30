@@ -9,10 +9,12 @@ import (
 	"strconv"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/breftn"
+	"github.com/ViSiON-3/vision-3-bbs/internal/lha"
 )
 
 // BRELeague maps door links to subscribers or FTN addresses. InterLORD selects the ZIP-based routing rules.
 type BRELeague struct {
+	IronOx    bool           `json:"ironox,omitempty"`
 	InterLORD *InterLORD     `json:"interlord,omitempty"`
 	Network   string         `json:"network"`
 	League    int            `json:"league"`
@@ -22,16 +24,19 @@ type BRELeague struct {
 
 var breNetwork = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
 var breNode = regexp.MustCompile(`^[0-9a-f]{16}$`)
-var breFile = regexp.MustCompile(`^[0-9]{3}B[0-9A-F]{4}\.[0-9]{3}$`)
+var breFile = regexp.MustCompile(`^[0-9]{3}[BX][0-9A-F]{4}\.[0-9]{3}$`)
 
 // Board returns zero for an unknown subscriber or invalid roster.
 func (g BRELeague) Board(node string) int {
+	if g.IronOx && (g.InterLORD != nil || g.Boards[1] == "") {
+		return 0
+	}
 	if !breNetwork.MatchString(g.Network) || g.League < 1 || g.League > 999 || g.Season < 1 {
 		return 0
 	}
 	seen := map[string]int{}
 	for b, id := range g.Boards {
-		if b < 1 || b > 255 || !breNode.MatchString(id) || seen[id] != 0 {
+		if b < 1 || b > 255 || g.IronOx && b > 100 || !breNode.MatchString(id) || seen[id] != 0 {
 			return 0
 		}
 		seen[id] = b
@@ -51,6 +56,11 @@ func (p BREPacket) Route(g BRELeague) (int, int, error) {
 	if len(p.Data) == 0 || len(p.Data) > 47*1024 {
 		return 0, 0, fmt.Errorf("invalid BRE packet name, league or size: %q", p.Name)
 	}
+	if g.IronOx {
+		if err := CheckOx(p.Data); err != nil {
+			return 0, 0, err
+		}
+	}
 	if g.InterLORD != nil {
 		return g.InterLORD.Route(p)
 	}
@@ -59,7 +69,7 @@ func (p BREPacket) Route(g BRELeague) (int, int, error) {
 
 // BREPacketRoute validates the DOS filename independently of transport size limits.
 func BREPacketRoute(name string, g BRELeague) (int, int, error) {
-	if !breFile.MatchString(name) || name[:3] != fmt.Sprintf("%03d", g.League) {
+	if !breFile.MatchString(name) || name[:4] != g.PacketPrefix() {
 		return 0, 0, fmt.Errorf("invalid BRE filename: %q", name)
 	}
 	src, _ := strconv.ParseUint(name[4:6], 16, 8)
@@ -110,4 +120,22 @@ func ValidateBREHub(origin string) error {
 		return errors.New("use an HTTPS hub origin or HTTP loopback")
 	}
 	return nil
+}
+
+// PacketPrefix selects files belonging to the configured DOS league.
+func (g BRELeague) PacketPrefix() string {
+	if g.IronOx {
+		return fmt.Sprintf("%03dX", g.League)
+	}
+	return fmt.Sprintf("%03dB", g.League)
+}
+
+// CheckOx verifies the single LHA member and CRC before delivery to DOS.
+func CheckOx(data []byte) error {
+	files, err := lha.Read(data)
+	if err != nil || len(files) != 1 || files[0].Name != "OXPACKET.DAT" || files[0].Size == 0 {
+		return errors.New("invalid Iron Ox archive")
+	}
+	_, err = files[0].Extract(4 << 20)
+	return err
 }

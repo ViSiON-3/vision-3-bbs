@@ -123,6 +123,9 @@ func breRegistration(root, configs string, d config.DoorConfig, event config.Eve
 		}
 	}
 	key, title := "B", "Barren Realms Elite"
+	if strings.HasPrefix(d.Code, "OX") {
+		key, title = "O", d.Name
+	}
 	if strings.HasPrefix(d.Code, "LORD") {
 		key, title = "L", d.Name
 	}
@@ -242,7 +245,7 @@ func (m *Model) installBRE() (err error) {
 	game := filepath.Dir(w.files[0].path)
 	exe := filepath.Join(w.root, "v3interbbs")
 	shared := true
-	if _, e := os.Stat(exe); os.IsNotExist(e) && !w.lord {
+	if _, e := os.Stat(exe); os.IsNotExist(e) && !w.lord && !w.ox {
 		exe = filepath.Join(w.root, "v3bre")
 		shared = false
 	}
@@ -250,7 +253,10 @@ func (m *Model) installBRE() (err error) {
 		return e
 	}
 	emulator, err := exec.LookPath("dosbox")
-	if w.lord {
+	if w.ox {
+		emulator, err = exec.LookPath("dosbox-x")
+	}
+	if w.lord || w.ox {
 		if raw, e := os.ReadFile(filepath.Join(base, "dosbox.path")); e == nil {
 			bin := strings.TrimSpace(string(raw))
 			if !filepath.IsAbs(bin) {
@@ -291,6 +297,15 @@ func (m *Model) installBRE() (err error) {
 		event.Schedule, event.TimeoutSeconds = "*/5 * * * *", 240
 		door.Commands = []string{exe, "interlord", "play"}
 		event.Args = []string{"interlord", "cycle"}
+	} else if w.ox {
+		// The installation lock covers both play and maintenance. Door codes
+		// alone can collide across independent leagues on the same host.
+		door.SingleInstance = false
+		lockName = "ironox.lock"
+		door.Code, door.Name = fmt.Sprintf("OX%d", w.board()), "Iron Ox"
+		event.ID, event.Name = "ironox_exchange", "Iron Ox exchange and daily maintenance"
+		door.Commands = []string{exe, "ironox", "play"}
+		event.Args = []string{"ironox", "cycle"}
 	} else if shared {
 		door.Commands = []string{exe, "bre", "play"}
 		event.Args = []string{"bre", "cycle"}
@@ -313,7 +328,7 @@ func (m *Model) installBRE() (err error) {
 	}
 	defer func() { _ = os.Remove(lock) }()
 	var names []string
-	if !w.lord {
+	if !w.lord && !w.ox {
 		names = []string{"BRREG.DAT", "COORD.KEY", "BACKUP", "BULLETIN", "DATA"}
 		for _, name := range names {
 			if _, e := os.Lstat(filepath.Join(game, name)); !os.IsNotExist(e) {
@@ -327,7 +342,14 @@ func (m *Model) installBRE() (err error) {
 			}
 		}
 	}
-	if err = saveBRE(w.files); err != nil {
+	files := w.files
+	if w.ox {
+		files, err = w.stageOx(game, strings.TrimSpace(emulator))
+		if err != nil {
+			return err
+		}
+	}
+	if err = saveBRE(files); err != nil {
 		return err
 	}
 	path := breFile{filepath.Join(base, "dosbox.path"), []byte(emulator)}
@@ -341,7 +363,7 @@ func (m *Model) installBRE() (err error) {
 		}
 	}
 	var dest string
-	if !w.lord {
+	if !w.lord && !w.ox {
 		stage, err := stageBRE(base, game, exe)
 		if stage != "" {
 			defer func() { _ = os.RemoveAll(stage) }()

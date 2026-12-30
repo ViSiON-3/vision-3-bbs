@@ -18,6 +18,7 @@ import (
 // are accepted only by the compatibility command.
 func Operation(game, action string) (string, bool) {
 	modes := map[string]map[string]string{
+		"ironox":    {"play": "ox-play", "cycle": "ox-cycle", "sync": "ox-sync", "status": "ox-status"},
 		"pit":       {"host": "pit-host", "play": "pit-play"},
 		"bre":       {"play": "play", "cycle": "cycle", "sync": "bre-sync", "initialize": "initialize", "status": "bre-status"},
 		"interlord": {"play": "lord-play", "cycle": "lord-cycle", "sync": "lord-sync", "status": "lord-status"},
@@ -59,10 +60,15 @@ func Status(base, gameName string) ([]string, error) {
 	prefix := "bre"
 	if gameName == "interlord" {
 		prefix = "lord"
+	} else if gameName == "ironox" {
+		prefix = "ironox"
 	} else if gameName != "bre" {
 		return nil, errors.New("unknown game")
 	}
 	file, lock, day := "board.json", "cycle.lock", "last-day"
+	if prefix == "ironox" {
+		file, lock, day = "ironox.json", "ironox.lock", "ironox-day"
+	}
 	if prefix == "lord" {
 		file, lock, day = "lord.json", "lord.lock", "drive/LORD/IL/MAINDATE.DAT"
 	}
@@ -86,6 +92,9 @@ func Status(base, gameName string) ([]string, error) {
 		inbox, outbox, spool = filepath.Join(base, "drive/FD/INBOUND"), filepath.Join(base, "drive/FD/NETMAIL"), filepath.Join(base, "lord-spool")
 	} else if !filepath.IsAbs(c.Game) || !filepath.IsAbs(spool) || c.InterLORD != nil {
 		return nil, errors.New("invalid BRE paths")
+	}
+	if prefix == "ironox" {
+		inbox = filepath.Join(c.Game, "INBOUND")
 	}
 	_, err = os.Stat(filepath.Join(base, lock))
 	if err != nil && !os.IsNotExist(err) {
@@ -122,6 +131,15 @@ func Status(base, gameName string) ([]string, error) {
 			}
 		}
 	}
+	if c.IronOx {
+		exports, e := filepath.Glob(filepath.Join(c.Game, "OUTD8A.*"))
+		if e != nil {
+			return nil, e
+		}
+		for _, path := range exports {
+			pending = append(pending, fmt.Sprintf("Queued action %q", path))
+		}
+	}
 	dirs := []string{inbox, outbox, spool}
 	if prefix == "lord" {
 		dirs = append(dirs, filepath.Join(base, "drive/LORD/IL/OUT"), filepath.Join(base, "drive/LORD/IL/OUTBOUND"))
@@ -132,7 +150,7 @@ func Status(base, gameName string) ([]string, error) {
 				return e
 			}
 			name := strings.ToUpper(d.Name())
-			if prefix == "bre" && !strings.HasPrefix(name, fmt.Sprintf("%03dB", c.League)) && !strings.HasPrefix(name, "PENDING-") {
+			if prefix != "lord" && !strings.HasPrefix(name, c.PacketPrefix()) && !strings.HasPrefix(name, "PENDING-") {
 				return nil
 			}
 			if d.Type().IsRegular() && !strings.HasPrefix(name, "RECEIVED-") {

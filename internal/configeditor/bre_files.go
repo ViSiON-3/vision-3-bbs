@@ -150,7 +150,7 @@ func saveBRE(files []breFile) (err error) {
 	if err != nil {
 		return err
 	}
-	if len(files) == 3 {
+	if len(files) == 3 && filepath.Base(files[2].path) != "ironox.json" {
 		game := filepath.Dir(files[0].path)
 		flag := filepath.Join(game, "INUSE.FLG")
 		lock, e := os.OpenFile(flag, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)

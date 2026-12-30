@@ -65,7 +65,7 @@ func (m Model) viewBRE() string {
 		}
 		help = "Enter Return"
 	case "network":
-		line("B  Barren Realms Elite     L  Inter-LORD     F  FTN/binkd   P  The Pit")
+		line("B BRE    L Inter-LORD    O Iron Ox    F FTN/binkd    P The Pit")
 		line("Or choose a V3Net subscription")
 		v := m.configs.V3Net
 		if !v.Enabled || len(v.Leaves) == 0 {
@@ -80,7 +80,9 @@ func (m Model) viewBRE() string {
 		}
 		help = "D Status  F FTN  Up/Down V3Net  C Create  Enter Join  Esc Cancel"
 	case "ftn":
-		if w.lord {
+		if w.ox {
+			line("Iron Ox via binkd. Board 1 hosts, all others join.")
+		} else if w.lord {
 			line("Inter-LORD via binkd. DOS roster sets hub and member roles.")
 		} else {
 			line("Join an existing BRE league via binkd")
@@ -94,7 +96,11 @@ func (m Model) viewBRE() string {
 		line("League number supplied by the coordinator (1-999)")
 		input()
 	case "roster":
-		line("Path to the coordinator's BRNODES.DAT")
+		if w.ox {
+			line("Path to the coordinator’s OXNODES.DAT (board 1 hosts)")
+		} else {
+			line("Path to the coordinator's BRNODES.DAT")
+		}
 		input()
 		line("Your configured FTN address selects your board automatically.")
 		line("Use only trusted leagues. Packets may contain reset commands.")
@@ -122,6 +128,12 @@ func (m Model) viewBRE() string {
 		}
 		help = "Up/Down Select   Space Include   Enter Review   Esc Back"
 	case "directory":
+		if w.ox {
+			line("Iron Ox home directory under the BBS root")
+			input()
+			line("Unpack fresh Iron Ox 3.10 into drive/OX. Requires DOSBox-X.")
+			break
+		}
 		if w.lord {
 			line("Installed LORD directory (absolute or relative to BBS root)")
 			input()
@@ -160,8 +172,25 @@ func (m Model) viewBRE() string {
 			line(f.path)
 		}
 		line("")
+		if w.ox && w.hubFile == "" {
+			if w.installed {
+				line("Iron Ox ready. Restart BBS for minute exchange and daily MAINT.")
+				help = "Enter Return"
+			} else {
+				if w.board() == 1 {
+					line("Initialize new league with zero protection turns.")
+				} else {
+					line("Wait for board 1 reset after restart.")
+				}
+				line("Only join trusted leagues. Peers can send reset packets.")
+				help = "A Auto-install   Esc Back"
+			}
+			break
+		}
 		if w.step == "review" {
-			line("S saves matching or new files only.")
+			if !w.ox || w.hubFile != "" {
+				line("S saves matching or new files only.")
+			}
 			if w.hubFile != "" {
 				for i := 1; i <= min(4, len(w.config.Boards)); i++ {
 					line(fmt.Sprintf("Board %d   %s", i, w.config.Boards[i]))
@@ -217,6 +246,9 @@ func (m Model) viewBRE() string {
 	}
 	line(help)
 	title := "BRE League Setup"
+	if w.ox {
+		title = "Iron Ox League Setup"
+	}
 	if w.lord {
 		title = "Inter-LORD League Setup"
 	}
