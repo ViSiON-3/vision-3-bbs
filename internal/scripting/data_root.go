@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 // doorDataDirName holds the data folders of doors that have their own. It is
@@ -47,22 +48,37 @@ func warnStoreLeftBehind(eng *Engine) {
 		"script", eng.cfg.Script, "shared", old, "store", store)
 }
 
-// inOtherDataFolder reports whether path (with its symbolic links resolved) is
-// in scripts/door-data but not in the script's own data folder. Directories
-// are compared as files, so another spelling of a name is still caught on a
-// file system that ignores case.
-func inOtherDataFolder(cfg ScriptConfig, path string) bool {
-	all, err := os.Stat(doorDataDir(cfg.WorkingDir))
-	if err != nil {
-		return false // no door has a data folder here
+// isOtherData reports whether path (with its symbolic links resolved) is data
+// that isn't the script's own: scripts/door-data and each folder in it, which
+// may be a link, and scripts/data for a script with its own folder.
+// Directories are compared as files, so another spelling of a name is still
+// caught on a file system that ignores case.
+func isOtherData(cfg ScriptConfig, path string) bool {
+	folders := doorDataDir(cfg.WorkingDir)
+	var others []os.FileInfo
+	add := func(dir string) {
+		if info, err := os.Stat(dir); err == nil {
+			others = append(others, info)
+		}
 	}
+	add(resolveDataDir(cfg.WorkingDir))
+	add(folders)
+	entries, err := os.ReadDir(folders)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		slog.Warn("script data folders can't be listed; refusing the file", "path", path, "error", err)
+		return true
+	}
+	for _, entry := range entries {
+		add(filepath.Join(folders, entry.Name()))
+	}
+
 	own, ownErr := os.Stat(dataRoot(cfg))
 	for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
 		if info, err := os.Stat(dir); err == nil {
 			if ownErr == nil && os.SameFile(info, own) {
 				return false
 			}
-			if os.SameFile(info, all) {
+			if slices.ContainsFunc(others, func(o os.FileInfo) bool { return os.SameFile(info, o) }) {
 				return true
 			}
 		}

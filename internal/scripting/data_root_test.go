@@ -117,3 +117,45 @@ func TestDataFolderWarnsOfStoreLeftBehind(t *testing.T) {
 		t.Errorf("old store changed: %q, %v", got, err)
 	}
 }
+
+// TestArtLookupKeepsDataApart: v3.ansi finds art in the working directory, but
+// not in the shared data for a door with its own folder, nor in a data folder
+// that is a link to somewhere else in the working directory.
+func TestArtLookupKeepsDataApart(t *testing.T) {
+	root := t.TempDir()
+	scripts := filepath.Join(root, "scripts")
+	for _, f := range []string{"data/shared.txt", "stores/linked/linked.txt", "art/logo.txt"} {
+		path := filepath.Join(scripts, filepath.FromSlash(f))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("SHOWN"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(scripts, "door-data"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	hasLink := os.Symlink(filepath.Join(scripts, "stores", "linked"), filepath.Join(scripts, "door-data", "linked")) == nil
+
+	for _, tc := range []struct {
+		folder, path string
+		want, isLink bool
+	}{
+		{"vote", "data/shared.txt", false, false},
+		{"", "data/shared.txt", true, false},
+		{"vote", "art/logo.txt", true, false},
+		{"vote", "door-data/linked/linked.txt", false, true},
+		{"", "door-data/linked/linked.txt", false, true},
+		{"linked", "door-data/linked/linked.txt", true, true},
+	} {
+		if tc.isLink && !hasLink {
+			continue // no symlinks here
+		}
+		h := folderEngine(t, root, tc.folder)
+		h.mustRun(`try { v3.ansi.displayRaw("` + tc.path + `"); } catch (e) {}`)
+		if got := strings.Contains(h.output(), "SHOWN"); got != tc.want {
+			t.Errorf("folder %q, %s: shown = %v, want %v", tc.folder, tc.path, got, tc.want)
+		}
+	}
+}
