@@ -1,11 +1,15 @@
 package scripting
 
 import (
+	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +19,7 @@ import (
 	"time"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/config"
+	"github.com/coder/websocket"
 )
 
 // allow lists servers without headers.
@@ -131,6 +136,7 @@ func TestHTTPSecretHeaders(t *testing.T) {
 	}
 
 	srv.Close()
+	scriptTransport.CloseIdleConnections() // one still in use could have taken the request
 	msg, code := h.thrown(`v3.http.get("` + srv.URL + `/path?token=abc")`)
 	if code != "connect" || strings.Contains(msg, "s3cret") || strings.Contains(msg, "token") {
 		t.Errorf("closed server threw %q, code %q", msg, code)
@@ -235,6 +241,110 @@ func TestHTTPStopsOnDisconnect(t *testing.T) {
 	}
 }
 
+// A caller who hangs up is noticed even when the script has not read a key yet:
+// only a session read sees it.
+func TestNetStopsOnHangUpBeforeInput(t *testing.T) {
+	for name, stmt := range map[string]string{
+		"http": `v3.http.get("URL", {timeout: 60000})`,
+		"ws":   `v3.ws.connect("URL".replace("http", "ws")).recv()`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			arrived, release := make(chan struct{}), make(chan struct{})
+			srv := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+				if name == "ws" {
+					c, err := websocket.Accept(w, r, nil)
+					if err != nil {
+						return
+					}
+					defer func() { _ = c.CloseNow() }()
+				}
+				close(arrived)
+				<-release
+			})
+			t.Cleanup(func() { close(release) })
+			h := newHarness(t, harnessOpts{allowedHosts: allow(srv.URL), maxRunTime: 20 * time.Second})
+			go func() {
+				<-arrived
+				h.disconnect()
+			}()
+			start := time.Now()
+			err := h.run(`try { ` + strings.Replace(stmt, "URL", srv.URL, 1) + `; } catch (e) {} while (true) {}`)
+			if d := time.Since(start); !errors.Is(err, ErrDisconnect) || d > 10*time.Second {
+				t.Errorf("Run = %v after %s, want ErrDisconnect at once", err, d)
+			}
+		})
+	}
+}
+
+// A redirect is an answer even when its Location is not a valid URL, and what
+// a server sends must not reach the log through an error's text.
+func TestNetMalformedLocation(t *testing.T) {
+	srv := newServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Location", "/x/%zz?token=s3cret")
+		w.WriteHeader(http.StatusFound)
+	})
+	var log bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+
+	h := newHarness(t, harnessOpts{allowedHosts: allow(srv.URL)})
+	got := h.eval(`var r = v3.http.get("` + srv.URL + `"); r.status + " " + r.headers.location`).String()
+	if got != "302 /x/%zz?token=s3cret" {
+		t.Errorf("get = %q", got)
+	}
+	if _, code := h.thrown(`v3.ws.connect("` + strings.Replace(srv.URL, "http", "ws", 1) + `")`); code != "network" {
+		t.Errorf("connect threw code %q", code)
+	}
+	if out := log.String(); strings.Contains(out, "s3cret") || !strings.Contains(out, "network call failed") {
+		t.Errorf("log = %s", out)
+	}
+}
+
+// The transport repeats a GET when a reused connection drops. If it then can't
+// connect, the server has still had the request once, so the code must not say
+// that nothing was sent.
+func TestHTTPFailedRetryIsNotConnect(t *testing.T) {
+	var srv *httptest.Server
+	srv = newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/drop" {
+			return
+		}
+		_ = srv.Listener.Close() // the repeat finds nobody
+		c, _, err := http.NewResponseController(w).Hijack()
+		if err == nil {
+			_ = c.Close()
+		}
+	})
+	h := newHarness(t, harnessOpts{allowedHosts: allow(srv.URL)})
+	h.eval(`v3.http.get("` + srv.URL + `").status`)
+	if msg, code := h.thrown(`v3.http.get("` + srv.URL + `/drop")`); code != "network" {
+		t.Errorf("threw %q, code %q, want network", msg, code)
+	}
+	if msg, code := h.thrown(`v3.http.get("` + srv.URL + `/")`); code != "connect" {
+		t.Errorf("a new request threw %q, code %q, want connect", msg, code)
+	}
+}
+
+// The log says why a connection failed in words of its own.
+func TestLogReason(t *testing.T) {
+	for want, err := range map[string]error{
+		"no answer":             netReason("no answer within 1s"),
+		"no such host":          &net.OpError{Op: "dial", Err: &net.DNSError{Err: "no such host"}},
+		"dial failed":           &net.OpError{Op: "dial", Err: errors.New("s3cret")},
+		"does not speak TLS":    tls.RecordHeaderError{Msg: "s3cret"},
+		"unknown authority":     &tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}},
+		"for another name":      &tls.CertificateVerificationError{Err: x509.HostnameError{Host: "s3cret", Certificate: &x509.Certificate{}}},
+		"certificate refused":   &tls.CertificateVerificationError{Err: errors.New("s3cret")},
+		"closed the connection": fmt.Errorf("s3cret: %w", io.EOF),
+		"the exchange failed":   errors.New("s3cret"),
+	} {
+		if got := logReason(err); !strings.Contains(got, want) || strings.Contains(got, "s3cret") {
+			t.Errorf("logReason(%T) = %q, want %q", err, got, want)
+		}
+	}
+}
+
 // A name that does not resolve is a connection that was never made.
 func TestNetErrorDialIsConnect(t *testing.T) {
 	h := newHarness(t, harnessOpts{})
@@ -244,6 +354,6 @@ func TestNetErrorDialIsConnect(t *testing.T) {
 			t.Errorf("threw %v", ex)
 		}
 	}()
-	h.eng.throwNet("v3.http.get", "http://x:80", time.Second,
+	h.eng.throwNet("v3.http.get", "http://x:80", time.Second, false,
 		&net.OpError{Op: "dial", Err: &net.DNSError{Err: "no such host", Name: "x"}})
 }

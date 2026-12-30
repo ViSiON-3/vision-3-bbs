@@ -293,6 +293,18 @@ func TestAllowedHostsField(t *testing.T) {
 	}
 }
 
+// Of two entries for one server only the first is in use, so saving the field
+// must not give it the headers of the second.
+func TestAllowedHostsFieldDuplicate(t *testing.T) {
+	hosts, err := allowedHostsSet([]config.AllowedHost{
+		{URL: "https://api.example.com"},
+		{URL: "https://API.example.com", Headers: map[string]string{"X-Key": "unused"}},
+	}, "https://api.example.com, https://API.example.com")
+	if err != nil || len(hosts) != 1 || hosts[0].Headers != nil {
+		t.Errorf("hosts = %+v, %v; want one without headers", hosts, err)
+	}
+}
+
 func TestAllowedHostsFieldOnlyForVPL(t *testing.T) {
 	for _, typ := range []string{"", "synchronet_js", "rlogin", "telnet", "menu_command"} {
 		m := newDoorModel(map[string]config.DoorConfig{"X": {Code: "X", Name: "X", Type: typ}})

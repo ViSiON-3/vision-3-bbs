@@ -247,3 +247,43 @@ func TestWSCloseDoesNotHang(t *testing.T) {
 		t.Errorf("close took %s", d)
 	}
 }
+
+// The same must hold when the closing handshake starts before the reader does:
+// then only closing the connection ends it, and the reader with it.
+func TestWSCloseBeforeReaderStarts(t *testing.T) {
+	release := make(chan struct{})
+	srv := newWSServer(t, func(context.Context, *websocket.Conn, *http.Request) { <-release })
+	t.Cleanup(func() { close(release) })
+	h := newHarness(t, harnessOpts{})
+	ctx, trace := traceConn(t.Context())
+	conn, _, err := websocket.Dial(ctx, srv.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &scriptSocket{eng: h.eng, conn: conn, raw: trace.conn, msgs: make(chan string), done: make(chan struct{})}
+	s.ctx, s.cancel = context.WithCancel(h.eng.ctx)
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		s.read()
+	}()
+	start := time.Now()
+	s.close()
+	select {
+	case <-s.done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the reader did not end")
+	}
+	if d := time.Since(start); d > wsCloseWait+time.Second {
+		t.Errorf("the connection took %s to end", d)
+	}
+}
+
+// Closing a connection the server has already closed, as a script tidying up
+// does, must not lose the server's reason.
+func TestWSCloseKeepsServerReason(t *testing.T) {
+	h := wsHarness(t, newWSServer(t, func(context.Context, *websocket.Conn, *http.Request) {}))
+	h.waitEnded()
+	if got := h.eval(`ws.close(); ws.open + " " + ws.closeCode + " " + ws.closeReason`).String(); got != "false 1000 bye" {
+		t.Errorf("after close = %q", got)
+	}
+}

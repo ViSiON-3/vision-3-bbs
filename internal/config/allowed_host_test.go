@@ -19,6 +19,8 @@ func TestNormalizeOrigin(t *testing.T) {
 		"http://example.com:080":    "http://example.com:80",
 		"http://[::1]:8080":         "http://[::1]:8080",
 		"http://example.com:65535/": "http://example.com:65535",
+		"http://XN--I-9BB.example":  "http://xn--i-9bb.example:80",
+		"http://[FE80::1%25ETH0]":   "http://[fe80::1%ETH0]:80",
 	} {
 		if got, err := NormalizeOrigin(in); err != nil || got != want {
 			t.Errorf("NormalizeOrigin(%q) = %q, %v; want %q", in, got, err, want)
@@ -28,6 +30,7 @@ func TestNormalizeOrigin(t *testing.T) {
 		"", "example.com", "ftp://example.com", "http://", "http://example.com:0",
 		"http://example.com:70000", "http://example.com/api", "http://example.com?x=1",
 		"http://example.com?", "http://example.com#x", "http://us er@", "http://%zz",
+		"http://İ.example", "http://%C4%B0.example", // lowercases to i.example, but is another server
 	} {
 		if got, err := NormalizeOrigin(in); err == nil {
 			t.Errorf("NormalizeOrigin(%q) = %q, want an error", in, got)

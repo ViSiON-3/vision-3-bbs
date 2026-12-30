@@ -2,15 +2,19 @@ package scripting
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/config"
@@ -29,14 +33,28 @@ const (
 	netCodeClosed     = "closed"      // the WebSocket is already closed
 )
 
-// scriptHTTPClient is shared by every script so connections are reused. It
-// does not follow redirects: the script gets the 3xx response, and the
-// sysop's headers never reach a server that is not in allowed_hosts.
-var scriptHTTPClient = &http.Client{
-	Transport: http.DefaultTransport.(*http.Transport).Clone(),
-	CheckRedirect: func(*http.Request, []*http.Request) error {
-		return http.ErrUseLastResponse
-	},
+// scriptTransport is shared by every script so connections are reused. v3.http
+// uses it without an http.Client, which would follow redirects, or fail on a
+// Location it cannot parse: the script gets the 3xx response, and the sysop's
+// headers never reach a server that is not in allowed_hosts.
+var scriptTransport = http.DefaultTransport.(*http.Transport).Clone()
+
+// netReason is an error text written here, so it is safe to log. Text from
+// elsewhere can repeat what a server sent; see logReason.
+type netReason string
+
+func (r netReason) Error() string { return string(r) }
+
+// connTrace records the connection a request was given. While conn is nil
+// nothing can have been sent.
+type connTrace struct{ conn net.Conn }
+
+// traceConn returns ctx set up to fill in the returned connTrace.
+func traceConn(ctx context.Context) (context.Context, *connTrace) {
+	t := &connTrace{}
+	return httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		GotConn: func(info httptrace.GotConnInfo) { t.conn = info.Conn },
+	}), t
 }
 
 // httpMethods are the methods v3.http.request accepts.
@@ -101,8 +119,10 @@ func (eng *Engine) httpRequest(call, method string, rawURL, body, opts goja.Valu
 		throw(err)
 	}
 
+	eng.startReader() // a hang-up is noticed by reading the session
 	ctx, cancel := context.WithTimeout(eng.ctx, o.timeout)
 	defer cancel()
+	ctx, trace := traceConn(ctx)
 	var reader io.Reader
 	if content != "" {
 		reader = strings.NewReader(content)
@@ -117,16 +137,16 @@ func (eng *Engine) httpRequest(call, method string, rawURL, body, opts goja.Valu
 	}
 
 	start := time.Now()
-	resp, err := scriptHTTPClient.Do(req)
+	resp, err := scriptTransport.RoundTrip(req)
 	if err != nil {
-		eng.throwNet(call, origin, o.timeout, err)
+		eng.throwNet(call, origin, o.timeout, trace.conn != nil, err)
 	}
 	defer func() { _ = resp.Body.Close() }() // read-only
 	// The transport decompresses as this reads, so the cap is on what the
 	// script would hold, not on what came over the wire.
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxHTTPResponseBytes+1))
 	if err != nil {
-		eng.throwNet(call, origin, o.timeout, err)
+		eng.throwNet(call, origin, o.timeout, true, err)
 	}
 	if len(data) > maxHTTPResponseBytes {
 		throw(fmt.Errorf("%s: the response is over the %s limit", call, formatBytes(maxHTTPResponseBytes)))
@@ -222,8 +242,11 @@ func (eng *Engine) netOptions(call string, v goja.Value) netOpts {
 
 // throwNet throws err, a failed exchange with origin, as an error that says
 // what happened without the request's path, query or headers. When the script
-// itself is being stopped it throws ErrTerminated instead.
-func (eng *Engine) throwNet(call, origin string, timeout time.Duration, err error) {
+// itself is being stopped it throws ErrTerminated instead. connected says a
+// connection was made at some point. The transport sends a request again when
+// a reused connection drops, so a failure to connect can come after the server
+// had the request.
+func (eng *Engine) throwNet(call, origin string, timeout time.Duration, connected bool, err error) {
 	if eng.ctx.Err() != nil {
 		panic(eng.vm.NewGoError(ErrTerminated))
 	}
@@ -234,15 +257,52 @@ func (eng *Engine) throwNet(call, origin string, timeout time.Duration, err erro
 	var op *net.OpError
 	code := netCodeNetwork
 	switch {
-	case errors.As(err, &op) && op.Op == "dial":
+	case !connected && errors.As(err, &op) && op.Op == "dial":
 		code = netCodeConnect
 	case errors.Is(err, context.DeadlineExceeded):
 		code = netCodeTimeout
-		err = fmt.Errorf("no answer within %s", timeout)
+		err = netReason(fmt.Sprintf("no answer within %s", timeout))
 	}
 	slog.Warn("V3 script network call failed", "node", eng.session.NodeNumber,
-		"call", call, "host", origin, "code", code, "error", err)
+		"call", call, "host", origin, "code", code, "error", logReason(err))
 	panic(eng.netError(code, fmt.Errorf("%s: %s: %w", call, origin, err)))
+}
+
+// logReason describes err for the log without any text a server sent. Errors
+// from the HTTP and WebSocket libraries can quote a response header, such as a
+// Location with a token in it.
+func logReason(err error) string {
+	var (
+		reason    netReason
+		dns       *net.DNSError
+		errno     syscall.Errno
+		op        *net.OpError
+		notTLS    tls.RecordHeaderError
+		cert      *tls.CertificateVerificationError
+		authority x509.UnknownAuthorityError
+		name      x509.HostnameError
+	)
+	switch {
+	case errors.As(err, &reason):
+		return string(reason)
+	case errors.As(err, &dns):
+		return "name lookup failed: " + dns.Err
+	case errors.As(err, &errno):
+		return errno.Error()
+	case errors.As(err, &op):
+		return op.Op + " failed"
+	case errors.As(err, &notTLS):
+		return "the server does not speak TLS on this port"
+	case errors.As(err, &authority):
+		return "certificate refused: unknown authority"
+	case errors.As(err, &name):
+		return "certificate refused: it is for another name"
+	case errors.As(err, &cert):
+		return "certificate refused"
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		return "the server closed the connection"
+	}
+	return "the exchange failed"
 }
 
 // netError makes the JS exception for err with its code property set.

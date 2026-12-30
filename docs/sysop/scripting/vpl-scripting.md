@@ -167,7 +167,7 @@ A script can reach a remote API with [`v3.http`](#v3http), or hold a live connec
 }
 ```
 
-- `url` is `http://` or `https://`, the host, and a port if it isn't the usual 80 or 443. It takes no path and no wildcards: `https://api.example.com` does not allow `http://api.example.com` or `https://www.example.com`. An entry that isn't valid is ignored, with a warning in the log.
+- `url` is `http://` or `https://`, the host, and a port if it isn't the usual 80 or 443. An international name is written in its `xn--` form. It takes no path and no wildcards: `https://api.example.com` does not allow `http://api.example.com` or `https://www.example.com`. An entry that isn't valid is ignored, with a warning in the log.
 - The same entry allows WebSocket connections: `https://` covers `wss://`, and `http://` covers `ws://`.
 - `headers` are added to every request to that server, over any the script sets. The script can't read them, so keep API keys and passwords here instead of in the script. A server that repeats request headers in its answer would still show them to the script.
 - A server on your own network is reachable once it is listed. List only what the script needs.
@@ -316,6 +316,8 @@ There is no limit on the total size of `scripts/data/` or of a door's [data fold
   - `v3.file.search` reads every file area; `v3.file.list` and `v3.users.list` read every record they return.
   - `v3.message.post` waits for the message base's lock.
   - `v3.fs` calls on a slow or network disk.
+
+  A hang-up is noticed by reading the caller's input. A script that stands in for a prompt reads only when it asks for a key, so there a hang-up during a `v3.http` or `v3.ws` call goes unnoticed until the call returns. Keep timeouts short in those.
 
 ### v3.args
 

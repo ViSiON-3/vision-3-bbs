@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
+	"net/http"
 	"slices"
 	"time"
 
@@ -20,6 +22,7 @@ import (
 type scriptSocket struct {
 	eng    *Engine
 	conn   *websocket.Conn
+	raw    net.Conn // what conn runs over
 	origin string
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -32,13 +35,21 @@ type scriptSocket struct {
 	done    chan struct{}
 	readErr error
 
-	// closed is set when the script closed the connection, and failed when a
-	// failure has been thrown to it. Only the script's goroutine uses them.
-	closed, failed bool
+	// closed is set when the script called close, closedHere when that is what
+	// ended the connection, and failed when a failure has been thrown to the
+	// script. Only the script's goroutine uses them.
+	closed, closedHere, failed bool
 }
 
 // errBinaryMessage ends a connection whose server sent a binary message.
-var errBinaryMessage = errors.New("the server sent a binary message, which is not supported")
+const errBinaryMessage = netReason("the server sent a binary message, which is not supported")
+
+// scriptWSClient opens WebSocket connections. It does not follow redirects, for
+// the reason scriptTransport gives.
+var scriptWSClient = &http.Client{
+	Transport:     scriptTransport,
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
 
 // registerWS creates the v3.ws object, which opens WebSocket connections to
 // the servers in ScriptConfig.AllowedHosts.
@@ -68,23 +79,25 @@ func (eng *Engine) wsConnect(rawURL, opts goja.Value) goja.Value {
 		panic(eng.vm.NewGoError(fmt.Errorf("%s: %d connections are open, the most one script may have", call, maxWSConnections)))
 	}
 
+	eng.startReader() // a hang-up is noticed by reading the session
 	dialCtx, cancelDial := context.WithTimeout(eng.ctx, o.timeout)
 	defer cancelDial()
+	dialCtx, trace := traceConn(dialCtx)
 	conn, resp, err := websocket.Dial(dialCtx, target.String(), &websocket.DialOptions{
-		HTTPClient: scriptHTTPClient, // follows no redirects
+		HTTPClient: scriptWSClient,
 		HTTPHeader: o.headers,
 	})
 	if err != nil {
 		if errors.Is(err, websocket.ErrBadStatus) && resp != nil {
-			err = fmt.Errorf("the server answered with status %d, not a WebSocket", resp.StatusCode)
+			err = netReason(fmt.Sprintf("the server answered with status %d, not a WebSocket", resp.StatusCode))
 		}
-		eng.throwNet(call, origin, o.timeout, err)
+		eng.throwNet(call, origin, o.timeout, trace.conn != nil, err)
 	}
 	conn.SetReadLimit(maxWSMessageBytes)
 	slog.Info("V3 script WebSocket opened", "node", eng.session.NodeNumber, "host", origin)
 
 	s := &scriptSocket{
-		eng: eng, conn: conn, origin: origin,
+		eng: eng, conn: conn, raw: trace.conn, origin: origin,
 		msgs: make(chan string, maxWSQueue),
 		done: make(chan struct{}),
 	}
@@ -135,7 +148,7 @@ func (s *scriptSocket) failure() error {
 		return nil
 	}
 	if errors.Is(s.readErr, websocket.ErrMessageTooBig) {
-		return fmt.Errorf("a message is over the %s limit", formatBytes(maxWSMessageBytes))
+		return netReason(fmt.Sprintf("a message is over the %s limit", formatBytes(maxWSMessageBytes)))
 	}
 	return s.readErr
 }
@@ -184,7 +197,7 @@ func (s *scriptSocket) recv(timeout *time.Duration) goja.Value {
 	}
 	if err := s.failure(); err != nil {
 		s.failed = true
-		s.eng.throwNet("recv", s.origin, 0, err)
+		s.eng.throwNet("recv", s.origin, 0, true, err)
 	}
 	return goja.Null()
 }
@@ -206,7 +219,7 @@ func (s *scriptSocket) send(v goja.Value) {
 	ctx, cancel := context.WithTimeout(s.eng.ctx, defaultNetTimeout)
 	defer cancel()
 	if err := s.conn.Write(ctx, websocket.MessageText, []byte(text)); err != nil {
-		s.eng.throwNet(call, s.origin, defaultNetTimeout, err)
+		s.eng.throwNet(call, s.origin, defaultNetTimeout, true, err)
 	}
 }
 
@@ -220,6 +233,7 @@ func (s *scriptSocket) close() {
 	if s.ended() {
 		return
 	}
+	s.closedHere = true
 	acked := make(chan struct{})
 	go func() {
 		defer close(acked)
@@ -240,6 +254,10 @@ func (s *scriptSocket) close() {
 		}
 	}
 	s.cancel()
+	// The library gives the handshake its own deadlines and has no way to cut
+	// them short, so end it by closing the connection under it.
+	_ = s.raw.Close() // closed already when the server acknowledged
+	<-acked
 }
 
 // object builds the script object for the connection.
@@ -273,7 +291,7 @@ func (s *scriptSocket) object() goja.Value {
 	getter("closeCode", func() any {
 		var ce websocket.CloseError
 		switch {
-		case !s.ended() || s.closed:
+		case !s.ended() || s.closedHere:
 			return 0
 		case errors.As(s.readErr, &ce):
 			return int(ce.Code)
@@ -282,7 +300,7 @@ func (s *scriptSocket) object() goja.Value {
 	})
 	getter("closeReason", func() any {
 		var ce websocket.CloseError
-		if s.ended() && !s.closed && errors.As(s.readErr, &ce) {
+		if s.ended() && !s.closedHere && errors.As(s.readErr, &ce) {
 			return ce.Reason
 		}
 		return ""

@@ -166,11 +166,13 @@ func allowedHostsGet(hosts []config.AllowedHost) string {
 }
 
 // allowedHostsSet parses a comma-separated list of server URLs. A server
-// already in old keeps its headers.
+// already in old keeps its headers. The first of two entries for one server
+// counts, as it does when a script connects.
 func allowedHostsSet(old []config.AllowedHost, val string) ([]config.AllowedHost, error) {
 	headers := make(map[string]map[string]string, len(old))
 	for _, h := range old {
-		if origin, err := config.NormalizeOrigin(h.URL); err == nil && headers[origin] == nil {
+		origin, err := config.NormalizeOrigin(h.URL)
+		if _, seen := headers[origin]; err == nil && !seen {
 			headers[origin] = h.Headers
 		}
 	}

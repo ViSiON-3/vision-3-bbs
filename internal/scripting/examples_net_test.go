@@ -23,6 +23,18 @@ func example(t *testing.T, name string) string {
 	return string(src)
 }
 
+// receive returns what a server saw, failing the test if nothing came.
+func receive(t *testing.T, ch <-chan string) string {
+	t.Helper()
+	select {
+	case s := <-ch:
+		return s
+	case <-time.After(5 * time.Second):
+		t.Fatal("the server got nothing from the script")
+		return ""
+	}
+}
+
 // TestWeatherExample catches the shipped script asking for the wrong place or
 // units, and failing with a script error when the service lets it down.
 func TestWeatherExample(t *testing.T) {
@@ -65,7 +77,7 @@ func TestWeatherExample(t *testing.T) {
 				}
 			}
 			if tc.query != "" {
-				if got := <-query; !strings.Contains(got, tc.query) {
+				if got := receive(t, query); !strings.Contains(got, tc.query) {
 					t.Errorf("query %q lacks %q", got, tc.query)
 				}
 			}
@@ -96,7 +108,7 @@ func TestWSFeedExample(t *testing.T) {
 	if !strings.Contains(out, "hi |04there ") || !strings.Contains(out, "The server closed the feed.") {
 		t.Errorf("message or ending not shown as expected:\n%q", out)
 	}
-	if line := <-got; line != "hello" {
+	if line := receive(t, got); line != "hello" {
 		t.Errorf("the server got %q", line)
 	}
 
