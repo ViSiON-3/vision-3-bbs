@@ -1758,7 +1758,7 @@ Each binary writes to its own file within the configured directory:
 
 The directory is created automatically if it does not exist.
 
-binkd writes its own log, in its own format, to the file named by the `log` line in `data/ftn/binkd.conf` (normally `data/logs/binkd.log`). **Rolling Type**, **Max Files** and **Max Size KB** apply to it too, with the same file names, such as `binkd.log.1` or `binkd.2026-06-28.log`. The BBS checks it once a minute while its mailer is on, and `v3mail poll` checks it before calling out, so it can go a little over **Max Size KB** before it rolls. How much binkd logs is set by its own log level, not **Min Level**. If you already roll this file with something like logrotate, drop one of the two.
+binkd writes its own log, in its own format, to the file named by the `log` line in `data/ftn/binkd.conf` (normally `data/logs/binkd.log`). **Rolling Type**, **Max Files** and **Max Size KB** apply to it too, with the same file names, such as `binkd.log.1` or `binkd.2026-06-28.log`. The BBS checks it once a minute while its mailer is on, and `v3mail poll` checks it before calling out, so it can go a little over **Max Size KB** before it rolls. With Daily rolling, `binkd.log.day` beside it holds the day it was last checked; leave it there. How much binkd logs is set by its own log level, not **Min Level**. If you already roll this file with something like logrotate, drop one of the two.
 
 #### Log Format
 

@@ -21,7 +21,6 @@ import (
 type FileRoller struct {
 	cfg config.LoggingConfig
 	now func() time.Time
-	day string // the day Roll last left the log for, "" before the first
 }
 
 // NewFileRoller returns a roller for cfg. cfg's directory is not used: Roll is
@@ -70,6 +69,11 @@ func (r *FileRoller) rollSize(path string) error {
 	return nil
 }
 
+// dayNoteExt is added to a log's name for the file that holds the day the log
+// was last left for. It is kept on disk because each run of v3mail poll starts
+// afresh, and shares the log with the BBS.
+const dayNoteExt = ".day"
+
 // rollDaily moves a log from an earlier day to that day's dated file.
 func (r *FileRoller) rollDaily(path string) error {
 	ext := filepath.Ext(path)
@@ -77,37 +81,73 @@ func (r *FileRoller) rollDaily(path string) error {
 	now := r.now()
 	pruneDated(dir, stem, ext, r.cfg.MaxFiles, now)
 
-	fi, err := plainFile(path)
-	if err != nil {
+	day, isCurrent, err := dayDue(path, now)
+	if err != nil || isCurrent {
 		return err
 	}
-	today := now.Format(dateLayout)
-	if fi != nil {
-		// The day it was last written. A log already written to since midnight
-		// still holds the day before, which only an earlier call can know.
-		day := fi.ModTime().In(now.Location()).Format(dateLayout)
-		if day == today && r.day != "" {
-			day = r.day
-		}
-		if day < today {
-			if err := moveToDay(path, filepath.Join(dir, stem+"."+day+ext)); err != nil {
-				return fmt.Errorf("rolling %s: %w", path, err)
-			}
-			pruneDated(dir, stem, ext, r.cfg.MaxFiles, now)
-		}
+	// The BBS and v3mail poll can both be here. The second one looks again
+	// once it has the lock, and finds the day already noted.
+	lock, err := filelock.Acquire(path, filelock.DefaultTimeout)
+	if err != nil {
+		return fmt.Errorf("rolling %s: %w", path, err)
 	}
-	r.day = today
+	defer lock.Release()
+	if day, isCurrent, err = dayDue(path, now); err != nil || isCurrent {
+		return err
+	}
+	if day != "" {
+		if err := moveToDay(path, filepath.Join(dir, stem+"."+day+ext)); err != nil {
+			return fmt.Errorf("rolling %s: %w", path, err)
+		}
+		pruneDated(dir, stem, ext, r.cfg.MaxFiles, now)
+	}
+	if err := os.WriteFile(path+dayNoteExt, []byte(now.Format(dateLayout)), 0o644); err != nil {
+		return fmt.Errorf("rolling %s: %w", path, err)
+	}
 	return nil
+}
+
+// dayDue returns the day to file the log under, "" if it holds nothing from
+// before today. isCurrent means there is nothing to move and nothing to note.
+func dayDue(path string, now time.Time) (day string, isCurrent bool, err error) {
+	fi, err := plainFile(path)
+	if err != nil {
+		return "", false, err
+	}
+	today, noted := now.Format(dateLayout), notedDay(path)
+	if fi == nil {
+		// Keep an existing note up to date, or a log started after a quiet
+		// day would look as if it went back to the noted one.
+		return "", noted == "" || noted == today, nil
+	}
+	if day := fi.ModTime().In(now.Location()).Format(dateLayout); day < today {
+		return day, false, nil
+	}
+	if noted == "" || noted >= today {
+		return "", noted == today, nil
+	}
+	// Written to today, but it goes back to the noted day. It is filed under
+	// yesterday rather than that day, which may be old enough to be deleted.
+	return now.AddDate(0, 0, -1).Format(dateLayout), false, nil
+}
+
+// notedDay returns the day in the log's note, or "" if there is none to use.
+func notedDay(path string) string {
+	b, err := os.ReadFile(path + dayNoteExt)
+	if err != nil {
+		return ""
+	}
+	day := strings.TrimSpace(string(b))
+	if _, err := time.Parse(dateLayout, day); err != nil {
+		return ""
+	}
+	return day
 }
 
 // moveToDay renames the log to its dated file. If that exists, another program
 // has already moved the day's log and what is there now is newer, so it stays.
+// The caller holds the lock.
 func moveToDay(path, dated string) error {
-	lock, err := filelock.Acquire(path, filelock.DefaultTimeout)
-	if err != nil {
-		return err
-	}
-	defer lock.Release()
 	if _, err := os.Lstat(dated); !errors.Is(err, os.ErrNotExist) {
 		return err
 	}

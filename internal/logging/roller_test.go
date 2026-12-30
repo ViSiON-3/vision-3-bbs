@@ -28,7 +28,7 @@ func appendAt(t *testing.T, path, text string, at time.Time) {
 	}
 }
 
-// logNames lists dir without the lock file.
+// logNames lists dir without the lock file and the note of the last day rolled.
 func logNames(t *testing.T, dir string) string {
 	t.Helper()
 	entries, err := os.ReadDir(dir)
@@ -37,7 +37,7 @@ func logNames(t *testing.T, dir string) string {
 	}
 	var names []string
 	for _, e := range entries {
-		if !strings.HasSuffix(e.Name(), ".lock") {
+		if !strings.HasSuffix(e.Name(), ".lock") && !strings.HasSuffix(e.Name(), ".day") {
 			names = append(names, e.Name())
 		}
 	}
@@ -123,11 +123,12 @@ func TestFileRoller_Daily(t *testing.T) {
 		t.Fatalf("files = %s", got)
 	}
 
-	// Another program with a roller of its own must not replace that file.
+	// Another program that also thinks monday is due must not replace that file.
 	appendAt(t, path, "tuesday\n", clk.t)
-	other := newRoller(cfg, clk)
-	other.day = "2026-03-02"
-	mustRoll(t, other, path)
+	if err := os.WriteFile(path+".day", []byte("2026-03-02"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mustRoll(t, newRoller(cfg, clk), path)
 	if got := mustRead(t, filepath.Join(dir, "binkd.2026-03-02.log")); got != "monday\njust after\n" {
 		t.Errorf("monday's file = %q", got)
 	}
@@ -139,6 +140,56 @@ func TestFileRoller_Daily(t *testing.T) {
 		t.Errorf("tuesday's file = %q", got)
 	}
 	if got := logNames(t, dir); got != "binkd.2026-03-03.log" {
+		t.Errorf("files = %s", got)
+	}
+}
+
+// v3mail poll makes a new roller each time. One that only ever runs after binkd
+// has already written that day still finds the days before.
+func TestFileRoller_DailyAcrossRuns(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "binkd.log")
+	clk := &fakeClock{t: time.Date(2026, 3, 2, 9, 0, 0, 0, time.Local)}
+	cfg := config.LoggingConfig{Type: config.LogTypeDaily, MaxFiles: 3}
+	for _, day := range []string{"2\n", "3\n", "4\n", "5\n"} {
+		appendAt(t, path, day, clk.t)
+		mustRoll(t, newRoller(cfg, clk), path)
+		clk.advance(24 * time.Hour)
+	}
+	// Each file ends with the lines from before the first poll of the next day.
+	if got := logNames(t, dir); got != "binkd.2026-03-03.log binkd.2026-03-04.log" {
+		t.Errorf("files = %s", got)
+	}
+	if got := mustRead(t, filepath.Join(dir, "binkd.2026-03-04.log")); got != "5\n" {
+		t.Errorf("last day rolled = %q", got)
+	}
+
+	// After a long gap the lines written today must not be filed under a day
+	// so old that it is deleted at once.
+	clk.advance(30 * 24 * time.Hour)
+	appendAt(t, path, "today\n", clk.t)
+	mustRoll(t, newRoller(cfg, clk), path)
+	yesterday := filepath.Join(dir, "binkd."+clk.t.AddDate(0, 0, -1).Format(dateLayout)+".log")
+	if got := mustRead(t, yesterday); got != "today\n" {
+		t.Errorf("after a gap = %q", got)
+	}
+}
+
+// A day nobody called leaves no log. The next day's log is that day's own.
+func TestFileRoller_DailyQuietDay(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "binkd.log")
+	clk := &fakeClock{t: time.Date(2026, 3, 2, 9, 0, 0, 0, time.Local)}
+	r := newRoller(config.LoggingConfig{Type: config.LogTypeDaily, MaxFiles: 5}, clk)
+	appendAt(t, path, "monday\n", clk.t)
+	mustRoll(t, r, path)
+	for range 2 { // tuesday moves monday's log, wednesday has none
+		clk.advance(24 * time.Hour)
+		mustRoll(t, r, path)
+	}
+	appendAt(t, path, "wednesday\n", clk.t)
+	mustRoll(t, r, path)
+	if got := logNames(t, dir); got != "binkd.2026-03-02.log binkd.log" {
 		t.Errorf("files = %s", got)
 	}
 }
