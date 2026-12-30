@@ -7,14 +7,15 @@ This page explains every door setting and how doors behave while they run. **Set
 ## InterBBS leagues
 
 In `./config`, choose **7 Door Programs → 3 InterBBS League Setup**.
-Press **B** for [Barren Realms Elite](v3net/bre.md) or **L** for
+Press **P** for [The Pit shared sessions](#the-pit-shared-sessions),
+**B** for [Barren Realms Elite](v3net/bre.md) or **L** for
 [LORD with Inter-LORD](v3net/interlord.md). Use a separate working
-directory for each game. Both can share a V3Net subscription or binkd
-domain. On V3Net, **C** creates a roster on the local hub and **J** joins
+directory for each game. BRE and Inter-LORD can share a V3Net
+subscription or binkd domain. On V3Net, **C** creates a roster on the local hub and **J** joins
 it on each board. **F** uses the FTN network and coordinator files already
 on disk. FTN roles come from the game's roster.
 
-Choose **D** and enter the game's working directory to inspect its lock,
+For BRE and Inter-LORD, choose **D** and enter the game directory to inspect its lock,
 daily marker, last inbound pass, last cycle result and pending files.
 The list includes older spool directories, Inter-LORD exports awaiting
 netmail and matching FTN packets still in secure inbound. Inbound names
@@ -22,6 +23,77 @@ identify candidates. The cycle validates the sender inside Inter-LORD
 archives before staging them. An inbound pass means
 the DOS command ran with files waiting. Verify individual game results
 inside the game. A transport receipt alone only confirms staging.
+
+### The Pit shared sessions
+
+Press **P** under **7 Door Programs → 3 InterBBS League Setup**.
+One host runs the game for up to three simultaneous callers from three
+boards. Each caller gets a DOSBox-X process and private C drive. All three
+use the same D drive on the host. Chat and combat need a live connection.
+There are no exchange events, V3Net subscriptions or binkd files.
+
+#### Host a game
+
+1. Put `v3interbbs` in the BBS root on every board. On the host, put
+   `dosbox-x` on the service account's PATH. Use a local filesystem
+   supporting file locks. Back up the game before enabling multiline play.
+2. Install your copy of The Pit in `doors/pit/drive/PIT4` with
+   `PIT.EXE` and `PITNODE.LST`. In CONTROL enable multiline, three
+   active nodes, Network/Share and generic `DOOR.SYS` in `C:\` for all
+   three nodes. Use COM1 at 38400. The wizard checks file presence.
+   It does not run CONTROL or change the DOS settings.
+3. Choose **H** and enter the host's reachable listen address and TCP
+   port. The wizard checks that it can bind the address before saving.
+   The default `127.0.0.1:35790` works only on the same machine.
+   For remote boards use a private network address reachable from all
+   three boards and restrict access to those boards.
+4. From the BBS root start the host in a separate terminal or under a
+   service manager. Keep it running while players are connected.
+
+   ```sh
+   cd doors/pit
+   ../../v3interbbs pit host
+   ```
+
+5. Keep `host.json` and the local `play.json` private. Deliver
+   `invite2.json` and `invite3.json` separately over a private channel,
+   one file per trusted SysOp. Each file contains the host certificate
+   and a secret that authorizes the board to identify its callers.
+   Reusing a file on two boards can give players access to each other's
+   characters.
+
+#### Join and play
+
+Choose **P → J** and enter the invitation filename, absolute or relative
+to the BBS root. Joining requires only the native client. The wizard
+validates the file locally and saves it as `doors/pit/play.json`.
+The registered command is `v3interbbs pit play`. The first door launch
+tests connectivity over TLS 1.3.
+
+Both options back up the door list to `doors/pit/doors.before.json` and
+register `PIT`. Restart each board. Open **Doors → Games → The Pit**
+in the generated picker. For custom menus, add a shortcut to `PIT`.
+Wait for the graphics prompt before typing. Startup is serialized until
+the multiline menu appears, with a two-minute limit per startup. At the
+main menu press **!** to chat or challenge another player. Characters use
+the board number and numeric BBS user ID, independent of the DOS node.
+Callers can edit their displayed alias.
+
+#### Recover a connection
+
+After a drop, sign in on the same board as the same user and reopen the
+door within 90 seconds. The host keeps the original process and replays
+up to 64 KiB of recent output. The game clock keeps running. An active
+connection cannot be taken over. An expired session or host restart loses
+the live process and can leave a battle file in `PIT4/BATTLE`. The adapter
+leaves game-owned files untouched. Check the game before resuming a
+disrupted match. Normal exits through **Q** from chat and **X** from the
+main menu let the game save.
+
+Stop the host with Ctrl+C after all callers leave. If a crash leaves
+`doors/pit/pit.lock`, confirm the host and its DOSBox-X processes have
+stopped before removing that empty directory. Never run two hosts or
+synchronize live game directories between machines.
 
 ### Running V3InterBBS manually
 
@@ -520,6 +592,7 @@ The following environment variables are automatically set for native and Windows
 | `BBS_USERID` | User ID number |
 | `BBS_NODE` | Node number |
 | `BBS_TIMELEFT` | Minutes remaining |
+| `BBS_CHARSET` | Native door terminal encoding, `UTF-8` or `CP437` |
 | `BBS_USERIP` | Caller's IP address |
 | `LINES` | Terminal height (Linux and macOS) |
 | `COLUMNS` | Terminal width (Linux and macOS) |

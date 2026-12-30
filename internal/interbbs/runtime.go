@@ -24,6 +24,12 @@ import (
 var game string
 
 func dispatch(mode string) (result error) {
+	switch mode {
+	case "pit-host":
+		return runPit("host")
+	case "pit-play":
+		return runPit("play")
+	}
 	if mode == "bre-status" || mode == "lord-status" {
 		name := "bre"
 		if mode == "lord-status" {

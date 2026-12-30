@@ -18,6 +18,7 @@ import (
 // are accepted only by the compatibility command.
 func Operation(game, action string) (string, bool) {
 	modes := map[string]map[string]string{
+		"pit":       {"host": "pit-host", "play": "pit-play"},
 		"bre":       {"play": "play", "cycle": "cycle", "sync": "bre-sync", "initialize": "initialize", "status": "bre-status"},
 		"interlord": {"play": "lord-play", "cycle": "lord-cycle", "sync": "lord-sync", "status": "lord-status"},
 	}

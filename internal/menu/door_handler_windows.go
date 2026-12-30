@@ -152,6 +152,13 @@ func executeNativeDoorWindows(ctx *DoorCtx) error {
 	for _, envPair := range cmd.Env {
 		envMap[strings.ToUpper(strings.SplitN(envPair, "=", 2)[0])] = true
 	}
+	if !envMap["BBS_CHARSET"] {
+		charset := "UTF-8"
+		if ctx.OutputMode == ansi.OutputModeCP437 {
+			charset = "CP437"
+		}
+		cmd.Env = append(cmd.Env, "BBS_CHARSET="+charset)
+	}
 	if _, exists := envMap["BBS_USERHANDLE"]; !exists {
 		cmd.Env = append(cmd.Env, fmt.Sprintf("BBS_USERHANDLE=%s", ctx.User.Handle))
 	}

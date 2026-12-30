@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ViSiON-3/vision-3-bbs/internal/ansi"
 	"github.com/ViSiON-3/vision-3-bbs/internal/config"
 	"github.com/ViSiON-3/vision-3-bbs/internal/editor"
 	"github.com/gliderlabs/ssh"
@@ -37,7 +38,7 @@ func TestDoorcovNativeDoorStdio(t *testing.T) {
 	script := doorcovScript(t, `
 echo "ARGS:$1:$2:$4"
 echo "DROP:$3"
-echo "ENV:$BBS_USERHANDLE:$BBS_USERID:$BBS_NODE:$BBS_TIMELEFT:$BBS_USERIP:$LINES:$COLUMNS"
+echo "ENV:$BBS_USERHANDLE:$BBS_USERID:$BBS_NODE:$BBS_TIMELEFT:$BBS_USERIP:$LINES:$COLUMNS:$BBS_CHARSET"
 echo "GREETING:$DOOR_GREETING"
 echo "CWD:$(pwd -P)"
 echo "NAME:$(sed -n 10p "$3")"
@@ -53,6 +54,7 @@ echo "REPLY:$reply"`)
 		// A door's own BBS_* setting wins over the standard one.
 		EnvironmentVars: map[string]string{"DOOR_GREETING": "hi {REALNAME}", "BBS_NODE": "node-{NODE}"},
 	})
+	ctx.OutputMode = ansi.OutputModeUTF8
 	// An inherited size must not leak through to the door.
 	t.Setenv("LINES", "99")
 	t.Setenv("COLUMNS", "99")
@@ -69,7 +71,7 @@ echo "REPLY:$reply"`)
 	doorcovHas(t, s,
 		"ARGS:Neo:3:"+wd+"\n",
 		"DROP:"+dropfile+"\n",
-		"ENV:Neo:7:node-3:60:203.0.113.7:37:132\n",
+		"ENV:Neo:7:node-3:60:203.0.113.7:37:132:UTF-8\n",
 		"GREETING:hi Thomas Anderson\n",
 		"CWD:"+realWD+"\n",
 		"NAME:Thomas Anderson",
