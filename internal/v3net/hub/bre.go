@@ -19,8 +19,7 @@ const breSchema = `CREATE TABLE IF NOT EXISTS bre_queue (
  UNIQUE(network,league,season,src,dst,id));
  CREATE INDEX IF NOT EXISTS bre_pending ON bre_queue(network,league,season,dst,seq) WHERE data IS NOT NULL;`
 
-func (h *Hub) handleBRE(w http.ResponseWriter, r *http.Request, network string) {
-	lord := r.URL.Path == "/v3net/v1/"+network+"/interlord"
+func (h *Hub) handleBRE(w http.ResponseWriter, r *http.Request, network string, lord bool) {
 	file := "bre.json"
 	if lord {
 		file = "interlord.json"

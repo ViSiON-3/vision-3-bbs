@@ -128,7 +128,7 @@ func (s syncer) lordAttach(raw []byte) (string, int, error) {
 	if to == 0 {
 		return "", 0, errors.New("unexpected Inter-LORD attachment")
 	}
-	for _, v := range []struct{ id, zone, net, node, point int }{{to, 176, 172, 166, 180}, {s.board, 178, 174, 168, 182}} {
+	for _, v := range []struct{ id, zone, net, node, point int }{{to, 176, 174, 166, 180}, {s.board, 178, 172, 168, 182}} {
 		a, e := jam.ParseAddress(s.cfg.InterLORD.Addresses[v.id])
 		if e != nil || a.Zone != word(v.zone) || a.Net != word(v.net) || a.Node != word(v.node) || a.Point != word(v.point) {
 			return "", 0, errors.New("Inter-LORD netmail route mismatch")
@@ -137,12 +137,12 @@ func (s syncer) lordAttach(raw []byte) (string, int, error) {
 	return name, to, nil
 }
 
+var errLordQueued = errors.New("Inter-LORD packet still queued")
+
 func (s syncer) lordSend(ctx context.Context) error {
-	// Retry older attachments before handling reused DOS names. An occupied
-	// flow may prevent the mailer from picking up the previous packet.
-	if err := s.flushLord(ctx); err != nil {
-		return err
-	}
+	// Retire interrupted netmail moves before publishing any attachment.
+	// A successful send removes the spool file needed to recognize a retry.
+	var busy error
 	netmail := filepath.Join(s.cfg.Game, "FD", "NETMAIL")
 	entries, e := os.ReadDir(netmail)
 	if e != nil {
@@ -179,8 +179,20 @@ func (s syncer) lordSend(ctx context.Context) error {
 			}
 		} else if err != nil {
 			return err
-		} else if _, err = os.Lstat(path); !os.IsNotExist(err) {
-			return fmt.Errorf("Inter-LORD packet still queued: %s", name)
+		} else if _, err = os.Lstat(path); err == nil {
+			// Flush the older file, leaving the new file and its netmail intact.
+			busy = fmt.Errorf("%w: %s", errLordQueued, name)
+			continue
+		} else if !os.IsNotExist(err) {
+			return err
+		} else {
+			_, from, _, err := s.lordPacket(queued, name)
+			if err != nil {
+				return err
+			}
+			if from != s.board {
+				return errors.New("unexpected spool sender")
+			}
 		}
 		if err = atomicfile.SyncDir(s.dir); err != nil {
 			return err
@@ -192,7 +204,10 @@ func (s syncer) lordSend(ctx context.Context) error {
 			return err
 		}
 	}
-	return s.flushLord(ctx)
+	if err := s.flushLord(ctx); err != nil {
+		return err
+	}
+	return busy
 }
 
 func (s syncer) flushLord(ctx context.Context) error {

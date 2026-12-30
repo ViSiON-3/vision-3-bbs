@@ -36,8 +36,12 @@ func lord(mode string) error {
 	}
 	ctx, stop := context.WithTimeout(ctx, 3*time.Minute)
 	defer stop()
-	if e = s.lordSync(ctx); e != nil || mode == "lord-sync" {
+	e = s.lordSync(ctx)
+	if mode == "lord-sync" {
 		return e
+	}
+	if e != nil {
+		return s.lordDrain(ctx, e, lordMaintenance)
 	}
 	// The first caller of the day can already have run maintenance inside
 	// the IGM. Forcing MAINTAIN twice advances the tournament twice.
@@ -74,6 +78,19 @@ func lord(mode string) error {
 		return nil
 	}
 	return s.lordSend(ctx)
+}
+
+// Free inbound names so peers can advance their queues. A full maintenance
+// or outbound pass could overwrite exports still waiting for transport.
+func (s syncer) lordDrain(ctx context.Context, pending error, run func(context.Context, string) error) error {
+	if !errors.Is(pending, leaf.ErrBREQueueFull) && !errors.Is(pending, errLordQueued) {
+		return pending
+	}
+	files, err := os.ReadDir(filepath.Join(s.cfg.Game, "FD", "INBOUND"))
+	if err == nil && len(files) > 0 {
+		err = run(ctx, "inbound")
+	}
+	return errors.Join(pending, err)
 }
 
 func lordDrop(name string, minutes int) ([]byte, error) {

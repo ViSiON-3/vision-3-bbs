@@ -3,8 +3,10 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -72,7 +74,7 @@ func TestLordBinkdCollisionAndNetmailRoute(t *testing.T) {
 	for _, d := range []string{"secure", "FD/INBOUND", "FD/NETMAIL", "LORD/IL/OUTBOUND", "spool", "bso"} {
 		check(os.MkdirAll(path(d), 0700))
 	}
-	l := &protocol.InterLORD{Tag: "LAB", HubBoard: 1, Addresses: map[int]string{1: "21:400/101", 2: "21:400/102", 3: "21:400/103"}}
+	l := &protocol.InterLORD{Tag: "LAB", HubBoard: 1, Addresses: map[int]string{1: "21:400/101", 2: "21:500/102", 3: "21:400/103"}}
 	s := syncer{board: 1, dir: path("spool"), cfg: config{Game: root, FTN: &breftn.Config{Board: 1, Links: map[int]bool{2: true, 3: true}, Inbound: path("secure"), Outbound: path("bso")}, BRELeague: protocol.BRELeague{InterLORD: l}}}
 	one, two := lordTestPacket(t, l.Addresses[2]), lordTestPacket(t, l.Addresses[3])
 	check(os.WriteFile(path("secure/IL010101.LAB"), one, 0600))
@@ -89,7 +91,7 @@ func TestLordBinkdCollisionAndNetmailRoute(t *testing.T) {
 	}
 	raw := make([]byte, 190)
 	copy(raw[72:], `C:\LORD\IL\OUTBOUND\IL020101.LAB`)
-	for off, v := range map[int]uint16{166: 103, 168: 101, 172: 400, 174: 400, 176: 21, 178: 21, 186: 0x191} {
+	for off, v := range map[int]uint16{166: 103, 168: 101, 172: 400, 174: 500, 176: 21, 178: 21, 186: 0x191} {
 		binary.LittleEndian.PutUint16(raw[off:], v)
 	}
 	if _, _, e := s.lordAttach(raw); e == nil {
@@ -100,11 +102,31 @@ func TestLordBinkdCollisionAndNetmailRoute(t *testing.T) {
 	msg := path("FD/NETMAIL/1.MSG")
 	check(os.WriteFile(msg, raw, 0600))
 	check(os.WriteFile(packet, lordTestPacket(t, l.Addresses[1]), 0600))
-	check(os.WriteFile(path("bso/01900066.bsy"), nil, 0600))
+	check(os.WriteFile(path("bso/01f40066.bsy"), nil, 0600))
 	check(s.lordSend(t.Context()))
-	check(os.Remove(path("bso/01900066.bsy")))
-	check(s.lordSend(t.Context()))
-	data, e := os.ReadFile(path("bso/01900066.dlo"))
+	check(os.Remove(path("bso/01f40066.bsy")))
+	check(os.WriteFile(msg, raw, 0600))
+	check(os.WriteFile(packet, lordTestPacket(t, l.Addresses[1]), 0600))
+	if err := s.lordSend(t.Context()); !errors.Is(err, errLordQueued) {
+		t.Fatal("expected a deferred reused name")
+	}
+	for _, f := range []string{msg, packet} {
+		_, err := os.Stat(f)
+		check(err)
+	}
+	check(os.WriteFile(path("FD/INBOUND/IL010101.LAB"), one, 0600))
+	for _, pending := range []error{leaf.ErrBREQueueFull, errLordQueued, os.ErrPermission} {
+		var ops []string
+		err := s.lordDrain(t.Context(), pending, func(_ context.Context, mode string) error { ops = append(ops, mode); return nil })
+		want := "inbound"
+		if pending == os.ErrPermission {
+			want = ""
+		}
+		if !errors.Is(err, pending) || strings.Join(ops, ",") != want {
+			t.Fatalf("pending %v got %v, operations %v", pending, err, ops)
+		}
+	}
+	data, e := os.ReadFile(path("bso/01f40066.dlo"))
 	check(e)
 	if string(data) != "^"+path("spool/IL020101.LAB")+"\n" {
 		t.Fatal(string(data))
@@ -147,6 +169,23 @@ func TestLordSignedQueueRejectsSpoofAndIsolatesBRE(t *testing.T) {
 	req := protocol.BRERequest{Action: "send", League: 118, Season: 1, Packet: &p}
 	if _, e = clients[3].ExchangeInterLORD(t.Context(), req); e == nil {
 		t.Fatal("accepted spoofed sender")
+	}
+	// Simulate a stop after moving the file to the spool but before
+	// retiring the DOS netmail. A retry must retire it before sending.
+	mail := filepath.Join(dir, "FD", "NETMAIL")
+	check(os.MkdirAll(mail, 0700))
+	raw := make([]byte, 190)
+	copy(raw[72:], `C:\LORD\IL\OUTBOUND\`+p.Name)
+	for off, v := range map[int]uint16{166: 101, 168: 102, 172: 400, 174: 400, 176: 21, 178: 21, 186: 0x191} {
+		binary.LittleEndian.PutUint16(raw[off:], v)
+	}
+	msg := filepath.Join(mail, "1.MSG")
+	check(os.WriteFile(msg, raw, 0600))
+	check(os.WriteFile(filepath.Join(dir, p.Name), p.Data, 0600))
+	sender := syncer{cfg: config{Game: dir, BRELeague: g}, board: 2, client: clients[2], dir: dir}
+	check(sender.lordSend(t.Context()))
+	if _, err := os.Stat(msg); !os.IsNotExist(err) {
+		t.Fatal("stale attachment after retry", err)
 	}
 	res, e := clients[2].ExchangeInterLORD(t.Context(), req)
 	check(e)
