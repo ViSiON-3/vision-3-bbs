@@ -24,6 +24,9 @@ import (
 var game string
 
 func dispatch(mode string) error {
+	if mode == "lord-play" || mode == "lord-cycle" || mode == "lord-sync" {
+		return lord(mode)
+	}
 	if mode != "play" && mode != "cycle" && mode != "initialize" {
 		return run(mode)
 	}
@@ -170,7 +173,7 @@ func dos(ctx context.Context, serial, command string) (*exec.Cmd, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := exec.CommandContext(ctx, string(bin), "-conf", "dos.conf", "-c", "mount c drive", "-c", "c:", "-c", "config -securemode", "-c", "cd "+game, "-c", command, "-c", "exit")
+	p := exec.CommandContext(ctx, strings.TrimSpace(string(bin)), "-conf", "dos.conf", "-c", "mount c drive", "-c", "c:", "-c", "config -securemode", "-c", "cd "+game, "-c", command, "-c", "exit")
 	p.Env = append(os.Environ(), "SDL_VIDEODRIVER=dummy", "SDL_AUDIODRIVER=dummy")
 	p.Stderr = io.Discard
 	return p, p.Start()
@@ -200,16 +203,20 @@ func maintenance(ctx context.Context, mode string) error {
 	return nil
 }
 func door(ctx context.Context, name string, mins int) error {
+	drop := fmt.Sprintf("%s\r\n1\r\n1\r\n24\r\n38400\r\n1\r\n%d\r\n%s\r\n", name, mins, name)
+	if e := os.WriteFile("drive/"+game+"/DOORFILE.SR", []byte(drop), 0600); e != nil {
+		return e
+	}
+	return serialDoor(ctx, "bre")
+}
+
+func serialDoor(ctx context.Context, command string) error {
 	l, e := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if e != nil {
 		return e
 	}
 	defer func() { _ = l.Close() }()
-	drop := fmt.Sprintf("%s\r\n1\r\n1\r\n24\r\n38400\r\n1\r\n%d\r\n%s\r\n", name, mins, name)
-	if e = os.WriteFile("drive/"+game+"/DOORFILE.SR", []byte(drop), 0600); e != nil {
-		return e
-	}
-	p, e := dos(ctx, fmt.Sprintf("nullmodem server:127.0.0.1 port:%d transparent:1 rxdelay:2", l.Addr().(*net.TCPAddr).Port), "bre")
+	p, e := dos(ctx, fmt.Sprintf("nullmodem server:127.0.0.1 port:%d transparent:1 rxdelay:2", l.Addr().(*net.TCPAddr).Port), command)
 	if e != nil {
 		return e
 	}

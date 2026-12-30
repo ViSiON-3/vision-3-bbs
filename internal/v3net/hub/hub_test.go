@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -585,4 +586,30 @@ func signMsgJSON(t *testing.T, ks *keystore.Keystore, msgJSON string) string {
 		t.Fatal(err)
 	}
 	return string(data)
+}
+
+func TestInterLORDTrailingSlashCannotReadBRERoster(t *testing.T) {
+	h, _ := setupTestHub(t)
+	ts := httptest.NewServer(h.Mux())
+	defer ts.Close()
+	k, _, err := keystore.Load(filepath.Join(t.TempDir(), "leaf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	registerLeaf(t, ts, k)
+	data, err := json.Marshal(protocol.BRELeague{Network: "testnet", League: 1, Season: 1, Boards: map[int]string{1: k.NodeID()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(h.cfg.DataDir, "bre.json"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for route, want := range map[string]int{"bre/": 200, "interlord/": 403} {
+		req := signedRequest(t, k, "POST", ts.URL+"/v3net/v1/testnet/"+route, `{"action":"roster"}`)
+		res := httptest.NewRecorder()
+		h.Mux().ServeHTTP(res, req)
+		if res.Code != want {
+			t.Errorf("%s returned %d, want %d", route, res.Code, want)
+		}
+	}
 }

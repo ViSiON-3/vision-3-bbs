@@ -44,8 +44,8 @@ func (h *Hub) newMux() http.Handler {
 
 		h.signResponses(h.authMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch {
-			case path == "/v3net/v1/"+network+"/bre" && r.Method == http.MethodPost:
-				h.handleBRE(w, r, network)
+			case (path == "/v3net/v1/"+network+"/bre" || path == "/v3net/v1/"+network+"/interlord") && r.Method == http.MethodPost:
+				h.handleBRE(w, r, network, strings.HasSuffix(path, "/interlord"))
 			case path == "/v3net/v1/"+network+"/chat/report" && r.Method == http.MethodPost:
 				h.handleChatReport(w, r, network)
 			case path == "/v3net/v1/"+network+"/chat/reports" && r.Method == http.MethodGet:
