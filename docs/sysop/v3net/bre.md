@@ -1,14 +1,62 @@
-# Exchange BRE game packets over V3Net
+# Barren Realms Elite league setup
 
-This experimental transport connects one private Barren Realms Elite 0.988
-league per hub. It is off until the hub operator installs a roster. Each
-board runs its own DOS game. Use trusted members and a disposable season
-first. Back up all games before importing. A BRE packet can contain a
-league reset. V3Net authenticates the sending board and next hop but cannot
-inspect the game commands inside the file.
+In `./config`, choose **7 Door Programs → 3 BRE League Setup**.
+Choose **F** for a coordinator's existing FTN league, or select a V3Net
+subscription to create or join a private V3Net league. Use trusted peers
+and back up the game. BRE packets can contain a league reset.
 
-## Use the BRE League Setup wizard
+## Join an FTN league with binkd
 
+BRE 0.988 exchanges files directly. Subscribing to a discussion echo
+alone does not move game packets. No V3Net membership is needed.
+
+1. Ask the coordinator for your assignment, league number, **BRNODES.DAT**
+   and any **ROUTE.CFG**. Confirm which systems exchange files with you.
+   Set up [FTN and binkd](messages/ftn-echomail.md) first. Save your local
+   address and authenticated links for the game's next hops. Check that
+   binkd is running and the secure inbound and domain outbound directories
+   exist. Use a dedicated trusted inbound or ensure every authenticated
+   peer sharing it is trusted to send game files.
+2. Place the supplied roster at `doors/bre/BRNODES.DAT` or browse by typing
+   another path. Press **F**, choose the network, enter the league number
+   (1–999) and confirm the roster path. The wizard finds your board by
+   matching its address. Addresses without a zone use your local zone.
+   Board numbers can have gaps. The wizard preserves HOST lines.
+3. Unpack the original game into the numbered directory shown on screen.
+   For board 10 the default is `doors/bre/drive/10`. Put any coordinator
+   routing override beside BRE.EXE. BRE determines the next hop.
+4. Review the league, board, link count and paths. Check all next hops
+   have matching password-protected links. Choose **A** for automatic
+   installation or **S** for files only. The wizard writes the real board
+   name and address, DOS paths and mailer `NONE` in BBS.CFG. It leaves
+   binkd.conf, FTN credentials and echo subscriptions alone.
+5. Restart the board after automatic installation. Send a test message
+   under InterPlanetary Ops and ask a peer to check **Play Game**.
+
+### Checking delivery
+
+The minute event moves complete game packets out of OUTBOUND into
+`spool/ftn-NNN` and publishes a Binkley-style direct flow (`.dlo`) per
+destination. Run binkd with access to the same absolute paths. Each
+`^` entry asks binkd to remove the attachment after transfer. An existing
+flow or busy marker defers that destination. The next cycle retries.
+Look for a GOT response for the filename in the binkd log. This confirms
+file delivery. Check BRE itself for the game result.
+
+The importer looks only in secure inbound for league-numbered BRE files
+to this board from configured roster links. It leaves unrelated mail,
+other leagues and occupied filenames alone. The source number comes from
+the filename. A shared inbound cannot prove which peer supplied it.
+Keep the game, spool and inbound on one filesystem supporting hard links.
+Use a unique league number for each game sharing the inbound. Only game
+packets are exchanged. Obtain roster changes from the coordinator and
+review saved addresses and paths before changing networks or links.
+Stop exchange before replacing any live configuration. Do not clear a
+mailer busy file while binkd is running.
+
+## Use the V3Net wizard
+
+One private league is supported per V3Net hub.
 Start with a running hub that supports BRE and an active
 [V3Net subscription](v3net/configuration.md) on each participating board,
 including the hub board. Verify the pinned hub key first. Save V3Net
@@ -52,25 +100,27 @@ and keep the game closed during setup.
    `./v3bre doors/bre/board.json` performs a real exchange. Keep the
    game closed during manual exchanges.
 
-### Automatic installation
+## Automatic installation for either transport
 
 Use a Unix host with DOSBox Staging (`dosbox` on the editor's PATH),
 the standard `menus/v3` Doors menu, and the matching `v3bre` binary in
-the BBS root. The development installer and build.sh build it. Remove or reconcile any DOORSM menu overrides before installation. Use a
+the BBS root. The development installer and build.sh build it. For legacy shortcuts, reconcile DOORSM menu overrides first. Use a
 fresh unpacked BRE 0.988 distribution including the GAME directory
 below the BBS root. Use a local filesystem supporting hard links.
 Reload the editor if another session changed doors or events. Save editor changes first and keep players out until setup completes.
 
 **A** runs BRE RESET in a disposable copy, accepts defaults and declines
 a league-wide reset. It checks for generated game data before installing
-it. Existing DATA, conflicting settings, occupied menu key B, existing
+it. Existing DATA, conflicting settings, occupied legacy menu key B, existing
 door code or event ID block setup. If initialization fails, matching
 control files can remain. Correct the error and retry. Never remove
 existing game data to force installation.
 
-The wizard backs up doors.json, events.json, DOORSM.CFG and DOORSM.MNU
+The wizard backs up doors.json and events.json, plus DOORSM.CFG and
+DOORSM.MNU when adding a legacy shortcut,
 under `before-install-*` in the BRE home. Restart the board after setup.
-Use **Doors → B**. Each board has a single-instance native door named
+Use **Doors → Games → Barren Realms Elite** (Other if there is no Games category).
+On a legacy DOORSM menu use **Doors → B**. Each board has a single-instance native door named
 BRE followed by its number. The launcher supplies a stable player ID
 (V plus the base-36 BBS account number) and up to 30 minutes per visit.
 Reserve account numbers for their original owners throughout the season.
@@ -81,7 +131,7 @@ The enabled `bre_exchange` event runs every minute. It defers while
 the game is busy. The first idle poll each local calendar day runs
 BRE PLANETARY and records `last-day`. Other polls run INBOUND and
 OUTBOUND after play or delivery. Each active cycle exchanges files
-before and after processing. When the hub is unreachable or its queue is full, local maintenance
+before and after processing. When the V3Net hub is unreachable or its queue is full, local maintenance
 can still run. The event reports the transport failure and retains the export
 request for retry. Unsafe staging errors stop the cycle. A reply can take several polls. Check
 event logs, the spool and in-game reports. Hub receipts confirm staging
@@ -90,7 +140,7 @@ only. Do not schedule another maintenance job for the same game.
 After an interruption inspect `cycle.lock`, `INUSE.FLG`, `needs-export`
 and game reports. Confirm DOSBox has stopped and verify daily and import
 status before clearing stale locks. To roll back, stop the board, save
-current files and restore the four backed-up files, preserving later
+current files and restore the backed-up files, preserving later
 edits. Archive the game and spool separately.
 
 ## Configure the hub manually

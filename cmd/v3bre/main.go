@@ -51,6 +51,13 @@ func exchange(ctx context.Context, path string) error {
 	if err = json.Unmarshal(data, &cfg); err != nil {
 		return err
 	}
+	if f := cfg.FTN; f != nil {
+		if cfg.Hub != "" || !filepath.IsAbs(cfg.Game) || !filepath.IsAbs(cfg.Spool) || !filepath.IsAbs(f.Inbound) || !filepath.IsAbs(f.Outbound) || cfg.Boards[f.Board] == "" || cfg.League < 1 || cfg.League > 999 {
+			return errors.New("invalid BRE FTN configuration")
+		}
+		s := syncer{cfg: cfg, board: f.Board, dir: filepath.Join(cfg.Spool, fmt.Sprintf("ftn-%03d", cfg.League))}
+		return s.sync(ctx)
+	}
 	if err = protocol.ValidateBREHub(cfg.Hub); err != nil {
 		return err
 	}
@@ -110,6 +117,9 @@ func (s syncer) sync(ctx context.Context) (err error) {
 	league, err := strconv.Atoi(strings.TrimSpace(lines[5]))
 	if err != nil || league != s.cfg.League {
 		return errors.New("BBS.CFG league mismatch")
+	}
+	if s.cfg.FTN != nil {
+		return s.exchangeFTN(ctx, strings.TrimSpace(lines[2]))
 	}
 	// Drain inbound first so full send queues on both boards can recover.
 	if err = s.receive(ctx); err != nil {

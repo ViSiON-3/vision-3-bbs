@@ -7,9 +7,11 @@ import (
 	"net/url"
 	"regexp"
 	"strconv"
+
+	"github.com/ViSiON-3/vision-3-bbs/internal/breftn"
 )
 
-// BRELeague binds a single season to V3Net subscriber IDs by decimal board number.
+// BRELeague maps decimal board numbers to V3Net subscriber IDs or local FTN addresses.
 type BRELeague struct {
 	Network string         `json:"network"`
 	League  int            `json:"league"`
@@ -45,13 +47,21 @@ type BREPacket struct {
 // Route validates a canonical filename and both board numbers.
 // Base64 and the JSON envelope must fit the 64 KiB V3Net request limit.
 func (p BREPacket) Route(g BRELeague) (int, int, error) {
-	if !breFile.MatchString(p.Name) || p.Name[:3] != fmt.Sprintf("%03d", g.League) || len(p.Data) == 0 || len(p.Data) > 47*1024 {
+	if len(p.Data) == 0 || len(p.Data) > 47*1024 {
 		return 0, 0, fmt.Errorf("invalid BRE packet name, league or size: %q", p.Name)
 	}
-	src, _ := strconv.ParseUint(p.Name[4:6], 16, 8)
-	dst, _ := strconv.ParseUint(p.Name[6:8], 16, 8)
+	return BREPacketRoute(p.Name, g)
+}
+
+// BREPacketRoute validates the DOS filename independently of transport size limits.
+func BREPacketRoute(name string, g BRELeague) (int, int, error) {
+	if !breFile.MatchString(name) || name[:3] != fmt.Sprintf("%03d", g.League) {
+		return 0, 0, fmt.Errorf("invalid BRE filename: %q", name)
+	}
+	src, _ := strconv.ParseUint(name[4:6], 16, 8)
+	dst, _ := strconv.ParseUint(name[6:8], 16, 8)
 	if src == dst || g.Boards[int(src)] == "" || g.Boards[int(dst)] == "" {
-		return 0, 0, fmt.Errorf("invalid BRE route: %s", p.Name)
+		return 0, 0, fmt.Errorf("invalid BRE route: %s", name)
 	}
 	return int(src), int(dst), nil
 }
@@ -77,8 +87,9 @@ type BREResponse struct {
 	Packet *BREPacket `json:"packet,omitempty"`
 }
 
-// BREConfig holds the local paths and subscription for a BRE board.
+// BREConfig holds the local paths and transport settings for a BRE board.
 type BREConfig struct {
+	FTN *breftn.Config `json:"ftn,omitempty"`
 	BRELeague
 	Hub   string `json:"hub"`
 	Pin   string `json:"pin"`

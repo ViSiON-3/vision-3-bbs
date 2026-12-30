@@ -73,12 +73,6 @@ func appendBRE(rows *[]json.RawMessage, key, value string, record any) error {
 func breRegistration(root, configs string, d config.DoorConfig, event config.EventConfig) ([]breEdit, error) {
 	var doors, keys []json.RawMessage
 	var events, prompt map[string]json.RawMessage
-	for _, file := range []string{"cfg/DOORSM.CFG", "mnu/DOORSM.MNU"} {
-		path := filepath.Join(root, "menus.d", "v3", file)
-		if _, err := os.Lstat(path); !os.IsNotExist(err) {
-			return nil, fmt.Errorf("check menu override %s before installing BRE", path)
-		}
-	}
 	menu := filepath.Join(root, "menus", "v3")
 	a, err := changeBRE(filepath.Join(configs, "doors.json"), &doors, func() error { return appendBRE(&doors, "code", d.Code, d) })
 	if err != nil {
@@ -98,6 +92,32 @@ func breRegistration(root, configs string, d config.DoorConfig, event config.Eve
 	})
 	if err != nil {
 		return nil, err
+	}
+	// The generated picker reads doors.json and needs no static shortcut.
+	for _, layer := range []string{"menus.d", "menus"} {
+		data, e := os.ReadFile(filepath.Join(root, layer, "v3", "cfg", "MAIN.CFG"))
+		if os.IsNotExist(e) {
+			continue
+		}
+		if e != nil {
+			return nil, e
+		}
+		var rows []struct{ CMD string }
+		if e = json.Unmarshal(data, &rows); e != nil {
+			return nil, e
+		}
+		for _, row := range rows {
+			if strings.EqualFold(strings.TrimSpace(row.CMD), "RUN:DOORMENU") {
+				return []breEdit{a, b}, nil
+			}
+		}
+		break
+	}
+	for _, file := range []string{"cfg/DOORSM.CFG", "mnu/DOORSM.MNU"} {
+		path := filepath.Join(root, "menus.d", "v3", file)
+		if _, err := os.Lstat(path); !os.IsNotExist(err) {
+			return nil, fmt.Errorf("check menu override %s before installing BRE", path)
+		}
 	}
 	c, err := changeBRE(filepath.Join(menu, "cfg", "DOORSM.CFG"), &keys, func() error {
 		return appendBRE(&keys, "KEYS", "B", map[string]any{"KEYS": "B", "CMD": "DOOR:" + d.Code, "ACS": "*", "HIDDEN": false, "NODE_ACTIVITY": d.Name})
@@ -181,6 +201,14 @@ func stageBRE(base, game, exe string) (string, error) {
 			return stage, err
 		}
 	}
+	route := filepath.Join(game, "ROUTE.CFG")
+	if data, e := os.ReadFile(route); e == nil {
+		if err = os.WriteFile(filepath.Join(dest, "ROUTE.CFG"), data, 0600); err != nil {
+			return stage, err
+		}
+	} else if !os.IsNotExist(e) {
+		return stage, e
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, exe, "initialize")
@@ -215,6 +243,12 @@ func (m *Model) installBRE() (err error) {
 		return errors.New("use a directory below the BBS root")
 	}
 	door := config.DoorConfig{Code: "BRE" + filepath.Base(game), Name: "Barren Realms Elite", Type: "native", Commands: []string{exe, "play"}, WorkingDirectory: rel, SingleInstance: true}
+	for _, category := range m.configs.Server.DoorCategories {
+		if category.Code == "GAMES" {
+			door.Category = "GAMES"
+			break
+		}
+	}
 	event := config.EventConfig{ID: "bre_exchange", Name: "BRE exchange and daily maintenance", Command: exe, Args: []string{"cycle"}, WorkingDirectory: base, Enabled: true, Schedule: "* * * * *", TimeoutSeconds: 55}
 	edits, err := breRegistration(w.root, m.configPath, door, event)
 	if err != nil {

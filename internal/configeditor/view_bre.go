@@ -37,10 +37,11 @@ func (m Model) viewBRE() string {
 	help := "Enter Next   Esc Back"
 	switch w.step {
 	case "network":
-		line("Choose an existing V3Net subscription")
+		line("F  Join an FTN league via binkd")
+		line("Or choose a V3Net subscription")
 		v := m.configs.V3Net
 		if !v.Enabled || len(v.Leaves) == 0 {
-			line("Enable V3Net and subscribe first in section 6.")
+			line("For V3Net, enable a subscription first in section 6.")
 		} else {
 			for i := max(0, w.network-6); i < min(len(v.Leaves), max(0, w.network-6)+7); i++ {
 				sub := v.Leaves[i]
@@ -49,7 +50,22 @@ func (m Model) viewBRE() string {
 			line("")
 			line("Create on the hub first. Each invited board then chooses Join.")
 		}
-		help = "Up/Down Select   C Create   Enter Join   Esc Cancel"
+		help = "F FTN   Up/Down V3Net   C Create   Enter Join   Esc Cancel"
+	case "ftn":
+		line("Join an existing BRE league via binkd")
+		for i := max(0, w.cursor-6); i < min(len(w.domains), max(0, w.cursor-6)+7); i++ {
+			domain := w.domains[i]
+			choice(i == w.cursor, domain+"   "+m.configs.FTN.Networks[domain].OwnAddress)
+		}
+		help = "Up/Down Select FTN network   Enter Next   Esc Back"
+	case "ftnLeague":
+		line("League number supplied by the coordinator (1-999)")
+		input()
+	case "roster":
+		line("Path to the coordinator's BRNODES.DAT")
+		input()
+		line("Your configured FTN address selects your board automatically.")
+		line("Use only trusted leagues. Packets may contain reset commands.")
 	case "loading":
 		line("Waiting for the signed hub response...")
 		help = "Esc Cancel"
@@ -74,14 +90,26 @@ func (m Model) viewBRE() string {
 		}
 		help = "Up/Down Select   Space Include   Enter Review   Esc Back"
 	case "directory":
-		board := w.config.Board(w.node)
-		line(fmt.Sprintf("%s   League %03d   Season %d   Board %d", w.config.Network, w.config.League, w.config.Season, board))
+		board := w.board()
+		line(w.summary())
 		line("BRE home directory (absolute or relative to BBS root)")
 		input()
 		line(fmt.Sprintf("Install BRE.EXE and BRE.OVR under drive/%d in this directory.", board))
-		line("Use a fresh game. The DOS drive folder must be mounted as C:.")
+		if w.config.FTN != nil {
+			line("Place any required ROUTE.CFG alongside BRE.EXE.")
+		} else {
+			line("Use a fresh game. The DOS drive folder must be mounted as C:.")
+		}
 	case "review", "done":
-		line(fmt.Sprintf("%s   League %03d   Season %d   Board %d of %d", w.config.Network, w.config.League, w.config.Season, w.config.Board(w.node), len(w.config.Boards)))
+		line(w.summary())
+		if f := w.config.FTN; f != nil {
+			line(fmt.Sprintf("%s  %d binkd links for %d other boards", w.roster.Name, len(f.Links), len(w.config.Boards)-1))
+			line("Secure inbound " + f.Inbound)
+			line("BSO " + f.Outbound)
+			if len(f.Links) < len(w.config.Boards)-1 {
+				line("Check HOST/ROUTE.CFG for boards without direct links.")
+			}
+		}
 		line("")
 		for _, f := range w.files {
 			line(f.path)
@@ -99,8 +127,8 @@ func (m Model) viewBRE() string {
 			}
 			if w.hubFile == "" {
 				line("A initializes fresh BRE 0.988 with DOSBox Staging.")
-				line("Adds Doors B and minute exchange with daily PLANETARY.")
-				line("Backs up doors, events and v3 DOORSM. Restart BBS afterward.")
+				line("Registers BRE and minute exchange with daily PLANETARY.")
+				line("Backs up changed files. Restart BBS afterward.")
 			}
 			help = "S Save   Esc Back"
 			if w.hubFile == "" {
@@ -112,7 +140,7 @@ func (m Model) viewBRE() string {
 				line("League ready. Run Join on each board, including this hub.")
 			} else {
 				if w.installed {
-					line("BRE ready. Restart BBS and select Doors, B.")
+					line("BRE ready. Restart BBS and select Barren Realms Elite in Doors.")
 					line("Exchange every minute. Daily maintenance at first idle poll.")
 					break
 				}
