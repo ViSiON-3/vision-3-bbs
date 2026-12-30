@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/atomicfile"
+	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/protocol"
 )
 
 // Operation maps a game and action to a dispatch mode. Arbitrary filenames
@@ -103,11 +104,27 @@ func Status(base, gameName string) ([]string, error) {
 		}
 		lines = append(lines, fmt.Sprintf("%s %q", item.label, strings.TrimSpace(string(data))))
 	}
+	var pending []string
+	// The mailer directory is shared. Match only direct arrivals for this
+	// installation, without opening archives that binkd may still be writing.
+	if f := c.FTN; f != nil {
+		if !filepath.IsAbs(f.Inbound) || f.Board < 1 {
+			return nil, errors.New("invalid FTN inbound configuration")
+		}
+		entries, e := os.ReadDir(f.Inbound)
+		if e != nil {
+			return nil, e
+		}
+		for _, entry := range entries {
+			if entry.Type().IsRegular() && matchesInbound(c, entry.Name()) {
+				pending = append(pending, fmt.Sprintf("Pending %q", filepath.Join(f.Inbound, entry.Name())))
+			}
+		}
+	}
 	dirs := []string{inbox, outbox, spool}
 	if prefix == "lord" {
-		dirs = append(dirs, filepath.Join(base, "drive/LORD/IL/OUT"))
+		dirs = append(dirs, filepath.Join(base, "drive/LORD/IL/OUT"), filepath.Join(base, "drive/LORD/IL/OUTBOUND"))
 	}
-	var pending []string
 	for _, dir := range dirs {
 		err = filepath.WalkDir(dir, func(path string, d os.DirEntry, e error) error {
 			if e != nil {
@@ -128,4 +145,16 @@ func Status(base, gameName string) ([]string, error) {
 	}
 	lines = append(lines, fmt.Sprintf("Pending files across this installation: %d", len(pending)))
 	return append(lines, pending...), nil
+}
+
+func matchesInbound(c config, name string) bool {
+	name = strings.ToUpper(name)
+	if l := c.InterLORD; l != nil {
+		return l.Destination(lordSuffix.ReplaceAllString(name, "")) == c.FTN.Board
+	}
+	if match := binkdCollision.FindStringSubmatch(name); match != nil {
+		name = match[1]
+	}
+	from, to, err := protocol.BREPacketRoute(name, c.BRELeague)
+	return err == nil && to == c.FTN.Board && c.FTN.Links[from]
 }

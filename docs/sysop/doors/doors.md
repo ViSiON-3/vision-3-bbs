@@ -16,7 +16,10 @@ on disk. FTN roles come from the game's roster.
 
 Choose **D** and enter the game's working directory to inspect its lock,
 daily marker, last inbound pass, last cycle result and pending files.
-The file list includes older spool directories. An inbound pass means
+The list includes older spool directories, Inter-LORD exports awaiting
+netmail and matching FTN packets still in secure inbound. Inbound names
+identify candidates. The cycle validates the sender inside Inter-LORD
+archives before staging them. An inbound pass means
 the DOS command ran with files waiting. Verify individual game results
 inside the game. A transport receipt alone only confirms staging.
 

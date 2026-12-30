@@ -7,6 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ViSiON-3/vision-3-bbs/internal/breftn"
+	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/protocol"
 )
 
 func TestSharedActionsKeepLegacyModesAndRejectUnknownGames(t *testing.T) {
@@ -87,5 +90,53 @@ func TestSharedSessionDefersScheduledCyclesButRejectsConcurrentSync(t *testing.T
 			}
 		}
 		release()
+	}
+}
+
+func TestStatusIncludesDeferredFTNFilesAndUnattachedLORDExports(t *testing.T) {
+	base := t.TempDir()
+	for _, dir := range []string{"secure/sub", "drive/1/IN", "drive/1/OUTBOUND", "drive/FD/NETMAIL", "drive/FD/INBOUND", "drive/LORD/IL/OUTBOUND"} {
+		if err := os.MkdirAll(filepath.Join(base, dir), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(name string, data []byte) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(base, name), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f := &breftn.Config{Board: 1, Inbound: filepath.Join(base, "secure"), Links: map[int]bool{2: true}}
+	c := config{FTN: f, Game: filepath.Join(base, "drive", "1"), Spool: filepath.Join(base, "spool")}
+	c.League = 777
+	c.Boards = map[int]string{1: "21:400/101", 2: "21:400/102", 3: "21:400/103"}
+	save := func(name string) {
+		raw, err := json.Marshal(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(name, raw)
+	}
+	save("board.json")
+	c.InterLORD = &protocol.InterLORD{Tag: "LAB", HubBoard: 1, Addresses: c.Boards}
+	save("lord.json")
+	for _, name := range []string{"777b0201.001.1", "778B0201.001", "777B0203.001", "777B0301.001", "sub/777B0201.002", "il010101.lab.2", "IL020101.LAB", "IL010101.ABC", "other.pkt"} {
+		write("secure/"+name, []byte("waiting"))
+	}
+	write("drive/LORD/IL/OUTBOUND/IL020102.LAB", []byte("orphan"))
+	for game, want := range map[string][]string{"bre": {"777b0201.001.1"}, "interlord": {"il010101.lab.2", "IL020102.LAB"}} {
+		lines, err := Status(base, game)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := strings.Join(lines, "\n")
+		if strings.Count(text, "Pending \"") != len(want) {
+			t.Errorf("%s: unexpected pending files: %s", game, text)
+		}
+		for _, file := range want {
+			if !strings.Contains(text, file) {
+				t.Errorf("%s missing %s", game, file)
+			}
+		}
 	}
 }
