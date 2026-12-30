@@ -591,6 +591,7 @@ The following environment variables are automatically set for native and Windows
 | `BBS_USERID` | User ID number |
 | `BBS_NODE` | Node number |
 | `BBS_TIMELEFT` | Minutes remaining |
+| `BBS_CHARSET` | Native door terminal encoding, `UTF-8` or `CP437` |
 | `BBS_USERIP` | Caller's IP address |
 | `LINES` | Terminal height (Linux and macOS) |
 | `COLUMNS` | Terminal width (Linux and macOS) |

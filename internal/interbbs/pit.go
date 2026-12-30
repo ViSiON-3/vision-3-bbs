@@ -22,6 +22,10 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"golang.org/x/text/encoding"
+	"golang.org/x/text/encoding/charmap"
+	"golang.org/x/text/transform"
 )
 
 type pitInvite struct {
@@ -151,10 +155,19 @@ func runPit(mode string) error {
 	if e = binary.Write(c, binary.BigEndian, pitLogin{uint8(p.Board), [32]byte(p.Token), uint32(id), mins}); e != nil {
 		return e
 	}
-	go func() { _, _ = io.Copy(c, os.Stdin); stop() }()
+	input, output := pitStreams(os.Getenv("BBS_CHARSET"), os.Stdin, c)
+	go func() { _, _ = io.Copy(c, input); stop() }()
 	context.AfterFunc(ctx, func() { _ = c.Close() })
-	_, e = io.Copy(os.Stdout, c)
+	_, e = io.Copy(os.Stdout, output)
 	return e
+}
+
+// Keep replay and host traffic in DOS encoding across terminal changes.
+func pitStreams(charset string, input, output io.Reader) (io.Reader, io.Reader) {
+	if charset != "UTF-8" {
+		return input, output
+	}
+	return transform.NewReader(input, encoding.ReplaceUnsupported(charmap.CodePage437.NewEncoder())), charmap.CodePage437.NewDecoder().Reader(output)
 }
 
 type pitHub struct {

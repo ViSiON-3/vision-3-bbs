@@ -87,6 +87,7 @@ func (m Model) installPit() (err error) {
 	if m.configs.Doors == nil {
 		m.configs.Doors = make(map[string]config.DoorConfig)
 	}
+	d.ConfigOrder = len(doors) - 1
 	m.configs.Doors[d.Code] = d
 	m.configs.doorSnapshot = edit.after
 	return nil

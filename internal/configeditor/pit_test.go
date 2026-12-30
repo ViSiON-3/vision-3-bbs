@@ -21,7 +21,11 @@ func TestPitWizardRegistersHostAndJoinWithoutReplacingDoorsOrInvites(t *testing.
 			if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(p, []byte("[]"), 0700); err != nil {
+			data := "[]"
+			if name == "configs/doors.json" {
+				data = `[{"code":"ZZZ","name":"Existing","type":"native","commands":["game"]}]`
+			}
+			if err := os.WriteFile(p, []byte(data), 0700); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -42,7 +46,7 @@ func TestPitWizardRegistersHostAndJoinWithoutReplacingDoorsOrInvites(t *testing.
 		m = press(t, m, "j", path, "enter")
 		wantScreen(t, m, "The Pit registered")
 		door := m.configs.Doors["PIT"]
-		if door.SingleInstance || len(door.Commands) != 3 || door.Commands[1] != "pit" || door.Commands[2] != "play" {
+		if door.ConfigOrder != 1 || door.SingleInstance || len(door.Commands) != 3 || door.Commands[1] != "pit" || door.Commands[2] != "play" {
 			t.Fatalf("bad registration %+v", door)
 		}
 		p := filepath.Join(dir, "doors", "pit", "play.json")

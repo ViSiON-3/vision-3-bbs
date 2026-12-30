@@ -126,7 +126,7 @@ func TestPitReconnectPreservesNodeAndRejectsConcurrentTakeover(t *testing.T) {
 			t.Error(e)
 		}
 	}()
-	dial := func(board int, user uint32) net.Conn {
+	dial := func(board int, user uint32) *tls.Conn {
 		p := pitInvite{h.Address, h.Certificate, board, h.Tokens[board-1]}
 		cfg, e := p.client()
 		if e != nil {
@@ -163,6 +163,13 @@ func TestPitReconnectPreservesNodeAndRejectsConcurrentTakeover(t *testing.T) {
 	read(dial(2, 1), "B2U1 Multiline Chat/Arena")
 	read(dial(3, 1), "B3U1 Multiline Chat/Arena")
 	read(dial(1, 2), "All Pit nodes busy")
+	// Wait for server EOF after detach before attempting a new login.
+	if err := c.CloseWrite(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.Copy(io.Discard, c); err != nil {
+		t.Fatal(err)
+	}
 	_ = c.Close()
 	c = dial(1, 1)
 	read(c, "B1U1 Multiline Chat/Arenaduel")
@@ -215,6 +222,19 @@ func TestPitMinutesCannotWrapAtWireLimit(t *testing.T) {
 	for value, want := range map[string]uint16{"": 0, "-1": 0, "0": 0, "1": 1, "1440": 1440, "1441": 1440, "65536": 1440, "18446744073709551616": 0} {
 		if got := pitMinutes(value); got != want {
 			t.Errorf("pitMinutes(%q) = %d, want %d", value, got, want)
+		}
+	}
+}
+
+func TestPitStreamsPreserveANSIAndTranscodeOnlyUTF8(t *testing.T) {
+	raw := "\x1b[31m\xdb\x82\r\n"
+	for charset, terminal := range map[string]string{"UTF-8": "\x1b[31m█é\r\n", "CP437": raw, "": raw} {
+		input, output := pitStreams(charset, strings.NewReader(terminal), strings.NewReader(raw))
+		for stream, want := range map[io.Reader]string{input: raw, output: terminal} {
+			b, err := io.ReadAll(stream)
+			if err != nil || string(b) != want {
+				t.Fatalf("%s got %q, %v want %q", charset, b, err, want)
+			}
 		}
 	}
 }
