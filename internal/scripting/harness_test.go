@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/ansi"
+	"github.com/ViSiON-3/vision-3-bbs/internal/config"
 	"github.com/dop251/goja"
 )
 
@@ -57,6 +58,7 @@ type harnessOpts struct {
 	// prompt is the prompt kind the script stands in for (ScriptConfig.Prompt).
 	prompt       string
 	requestPause func()
+	allowedHosts []config.AllowedHost
 }
 
 // newHarness builds an engine for one test and registers its cleanup.
@@ -117,6 +119,7 @@ func newHarness(t *testing.T, o harnessOpts) *scriptHarness {
 		Prompt:       o.prompt,
 		RequestPause: o.requestPause,
 		DataFolder:   o.dataFolder,
+		AllowedHosts: o.allowedHosts,
 	}, o.providers)
 
 	h := &scriptHarness{

@@ -260,3 +260,47 @@ func TestDataFolderField(t *testing.T) {
 		}
 	}
 }
+
+// Changing the list of servers must not lose the headers of one that stays,
+// and the field must not show them.
+func TestAllowedHostsField(t *testing.T) {
+	m := newDoorModel(map[string]config.DoorConfig{
+		"API": {Code: "API", Name: "API", Type: "v3_script", AllowedHosts: []config.AllowedHost{
+			{URL: "https://api.example.com", Headers: map[string]string{"X-Key": "s3cret"}},
+			{URL: "http://old.example.com"},
+		}},
+	})
+	m.recordEditIdx = 0
+	fld := findField(t, m.buildRecordFields(), "Allowed Hosts")
+	if got := fld.Get(); got != "https://api.example.com, http://old.example.com" {
+		t.Errorf("Get() = %q", got)
+	}
+	if err := fld.Set("http://10.0.0.1:7878, https://API.example.com/, https://api.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	hosts := m.configs.Doors["API"].AllowedHosts
+	if len(hosts) != 2 || hosts[0].Headers != nil || hosts[1].Headers["X-Key"] != "s3cret" {
+		t.Errorf("AllowedHosts = %+v", hosts)
+	}
+	if err := fld.Set("api.example.com"); err == nil {
+		t.Error("a host without http:// was accepted")
+	}
+	if got := m.configs.Doors["API"].AllowedHosts; len(got) != 2 {
+		t.Errorf("a refused value changed the hosts to %+v", got)
+	}
+	if err := fld.Set(""); err != nil || m.configs.Doors["API"].AllowedHosts != nil {
+		t.Errorf("clearing: %v, %+v", err, m.configs.Doors["API"].AllowedHosts)
+	}
+}
+
+func TestAllowedHostsFieldOnlyForVPL(t *testing.T) {
+	for _, typ := range []string{"", "synchronet_js", "rlogin", "telnet", "menu_command"} {
+		m := newDoorModel(map[string]config.DoorConfig{"X": {Code: "X", Name: "X", Type: typ}})
+		m.recordEditIdx = 0
+		for _, f := range m.buildRecordFields() {
+			if f.Label == "Allowed Hosts" {
+				t.Errorf("door type %q shows Allowed Hosts", typ)
+			}
+		}
+	}
+}

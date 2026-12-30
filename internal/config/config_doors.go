@@ -45,6 +45,9 @@ type DoorConfig struct {
 	// MaxRunMinutes is the wall-clock limit on one run of a v3_script door:
 	// 0 for the default of 30 minutes, -1 for no limit. See ScriptRunLimit.
 	MaxRunMinutes int `json:"max_run_minutes,omitempty"`
+	// AllowedHosts are the servers a v3_script door may connect to with
+	// v3.http. Empty means none.
+	AllowedHosts []AllowedHost `json:"allowed_hosts,omitempty"`
 	// AllMessageAreas lets a v3_script door read and post in every message
 	// area, whoever the caller is. Off, it has the caller's own access.
 	AllMessageAreas bool `json:"all_message_areas,omitempty"`
@@ -247,6 +250,13 @@ func LoadDoors(filePath string) (map[string]DoorConfig, error) {
 		// A hand-edited "acs": " " means no rule, as blank does; untrimmed it
 		// would fail to parse and deny everyone.
 		door.ACS = strings.TrimSpace(door.ACS)
+		for i, host := range door.AllowedHosts {
+			// Kept, so saving from the config editor does not lose its
+			// headers; a script cannot use it until it is corrected.
+			if _, err := NormalizeOrigin(host.URL); err != nil {
+				slog.Warn("door has an invalid allowed_hosts entry; ignoring it", "door", door.Code, "entry", i+1, "error", err)
+			}
+		}
 		if door.Category != "" {
 			// An unusable category is not worth refusing every door over:
 			// clear it, which lists the door under Other.

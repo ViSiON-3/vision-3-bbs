@@ -1,0 +1,257 @@
+package scripting
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/ViSiON-3/vision-3-bbs/internal/config"
+	"github.com/ViSiON-3/vision-3-bbs/internal/jsutil"
+	"github.com/dop251/goja"
+)
+
+// Values of the code property on an error thrown by a network call, so a
+// script can tell a request that never left from one that may have been acted
+// on.
+const (
+	netCodeNotAllowed = "not_allowed" // the server is not in allowed_hosts
+	netCodeConnect    = "connect"     // no connection, so nothing was sent
+	netCodeTimeout    = "timeout"     // no full answer in time; it may have been acted on
+	netCodeNetwork    = "network"     // failed part way; it may have been acted on
+)
+
+// scriptHTTPClient is shared by every script so connections are reused. It
+// does not follow redirects: the script gets the 3xx response, and the
+// sysop's headers never reach a server that is not in allowed_hosts.
+var scriptHTTPClient = &http.Client{
+	Transport: http.DefaultTransport.(*http.Transport).Clone(),
+	CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	},
+}
+
+// httpMethods are the methods v3.http.request accepts.
+var httpMethods = []string{
+	http.MethodGet, http.MethodHead, http.MethodPost,
+	http.MethodPut, http.MethodPatch, http.MethodDelete,
+}
+
+// reservedHeaders are the headers a script may not set, in canonical form.
+// The HTTP client manages them: Accept-Encoding because setting it turns off
+// decompression, the rest because they frame the request.
+var reservedHeaders = []string{
+	"Accept-Encoding", "Connection", "Content-Length", "Host", "Transfer-Encoding",
+}
+
+// registerHTTP creates the v3.http object, which sends HTTP requests to the
+// servers in ScriptConfig.AllowedHosts. It is registered even with none, so a
+// script on a door without the setting gets an error that names it.
+func registerHTTP(v3 *goja.Object, eng *Engine) {
+	vm := eng.vm
+	obj := vm.NewObject()
+
+	// get(url, opts)
+	jsutil.Set(obj, "get", func(call goja.FunctionCall) goja.Value {
+		return eng.httpRequest("v3.http.get", http.MethodGet, call.Argument(0), nil, call.Argument(1))
+	})
+
+	// post(url, body, opts)
+	jsutil.Set(obj, "post", func(call goja.FunctionCall) goja.Value {
+		return eng.httpRequest("v3.http.post", http.MethodPost, call.Argument(0), call.Argument(1), call.Argument(2))
+	})
+
+	// request(method, url, opts) — the body is opts.body.
+	jsutil.Set(obj, "request", func(call goja.FunctionCall) goja.Value {
+		method := strings.ToUpper(call.Argument(0).String())
+		if !slices.Contains(httpMethods, method) {
+			panic(vm.NewGoError(fmt.Errorf("v3.http.request: method must be one of %s", strings.Join(httpMethods, ", "))))
+		}
+		return eng.httpRequest("v3.http.request", method, call.Argument(1), nil, call.Argument(2))
+	})
+
+	jsutil.Set(v3, "http", obj)
+}
+
+// httpRequest sends one request for the script-facing function named call and
+// returns its response object. body nil means take it from opts.body. Every
+// failure is thrown as a JS exception; any HTTP status is a normal return.
+func (eng *Engine) httpRequest(call, method string, rawURL, body, opts goja.Value) goja.Value {
+	vm := eng.vm
+	throw := func(err error) { panic(vm.NewGoError(err)) }
+
+	target, origin, secret := eng.allowedTarget(call, rawURL)
+	o := eng.netOptions(call, opts)
+	if body == nil {
+		body = o.body
+	}
+	content, err := textArg(call, "body", body)
+	if err != nil {
+		throw(err)
+	}
+	if err := checkBytes(call, "body", len(content), maxHTTPRequestBytes); err != nil {
+		throw(err)
+	}
+
+	ctx, cancel := context.WithTimeout(eng.ctx, o.timeout)
+	defer cancel()
+	var reader io.Reader
+	if content != "" {
+		reader = strings.NewReader(content)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, target.String(), reader)
+	if err != nil {
+		throw(fmt.Errorf("%s: the request is not valid", call))
+	}
+	req.Header = o.headers
+	for name, value := range secret {
+		req.Header.Set(name, value)
+	}
+
+	start := time.Now()
+	resp, err := scriptHTTPClient.Do(req)
+	if err != nil {
+		eng.throwNet(call, origin, o.timeout, err)
+	}
+	defer func() { _ = resp.Body.Close() }() // read-only
+	// The transport decompresses as this reads, so the cap is on what the
+	// script would hold, not on what came over the wire.
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxHTTPResponseBytes+1))
+	if err != nil {
+		eng.throwNet(call, origin, o.timeout, err)
+	}
+	if len(data) > maxHTTPResponseBytes {
+		throw(fmt.Errorf("%s: the response is over the %s limit", call, formatBytes(maxHTTPResponseBytes)))
+	}
+	slog.Info("V3 script HTTP request", "node", eng.session.NodeNumber, "method", method,
+		"host", origin, "status", resp.StatusCode, "duration_ms", time.Since(start).Milliseconds())
+
+	headers := vm.NewObject()
+	for name, values := range resp.Header {
+		jsutil.Set(headers, strings.ToLower(name), strings.Join(values, ", "))
+	}
+	result := vm.NewObject()
+	jsutil.Set(result, "status", resp.StatusCode)
+	jsutil.Set(result, "ok", resp.StatusCode >= 200 && resp.StatusCode < 300)
+	jsutil.Set(result, "headers", headers)
+	jsutil.Set(result, "body", string(data))
+	return result
+}
+
+// allowedTarget parses the URL a script gave and finds its server in
+// AllowedHosts. It returns the URL, its origin and the sysop's headers for
+// the server, and throws when the server is not allowed.
+func (eng *Engine) allowedTarget(call string, rawURL goja.Value) (*url.URL, string, map[string]string) {
+	if isNullish(rawURL) {
+		panic(eng.vm.NewGoError(errMissingArgs(call, "url")))
+	}
+	target, err := url.Parse(rawURL.String())
+	if err != nil {
+		panic(eng.vm.NewGoError(fmt.Errorf("%s: the URL is not valid", call)))
+	}
+	origin, err := config.URLOrigin(target)
+	if err != nil {
+		panic(eng.vm.NewGoError(fmt.Errorf("%s: %w", call, err)))
+	}
+	for _, host := range eng.cfg.AllowedHosts {
+		// An entry that does not parse allows nothing; LoadDoors warned of it.
+		if allowed, err := config.NormalizeOrigin(host.URL); err == nil && allowed == origin {
+			return target, origin, host.Headers
+		}
+	}
+	panic(eng.netError(netCodeNotAllowed,
+		fmt.Errorf("%s: %s is not in this door's allowed_hosts", call, origin)))
+}
+
+// netOpts are the options a script passes to a network call.
+type netOpts struct {
+	headers http.Header
+	timeout time.Duration
+	body    goja.Value
+}
+
+// netOptions reads a script's options object, which may be absent, and throws
+// when one of its values is unusable.
+func (eng *Engine) netOptions(call string, v goja.Value) netOpts {
+	o := netOpts{headers: http.Header{}, timeout: defaultNetTimeout}
+	if isNullish(v) {
+		return o
+	}
+	throw := func(err error) { panic(eng.vm.NewGoError(err)) }
+	obj := v.ToObject(eng.vm)
+	o.body = obj.Get("body")
+	if t := obj.Get("timeout"); !isNullish(t) {
+		ms := t.ToInteger()
+		if ms <= 0 || ms > maxNetTimeout.Milliseconds() {
+			throw(fmt.Errorf("%s: timeout must be 1 to %d milliseconds", call, maxNetTimeout.Milliseconds()))
+		}
+		o.timeout = time.Duration(ms) * time.Millisecond
+	}
+	if h := obj.Get("headers"); !isNullish(h) {
+		headers := h.ToObject(eng.vm)
+		for _, name := range headers.Keys() {
+			if slices.Contains(reservedHeaders, http.CanonicalHeaderKey(name)) {
+				throw(fmt.Errorf("%s: a script cannot set the %s header", call, http.CanonicalHeaderKey(name)))
+			}
+			o.headers.Set(name, headers.Get(name).String())
+		}
+	}
+	return o
+}
+
+// throwNet throws err, a failed exchange with origin, as an error that says
+// what happened without the request's path, query or headers. When the script
+// itself is being stopped it throws ErrTerminated instead.
+func (eng *Engine) throwNet(call, origin string, timeout time.Duration, err error) {
+	if eng.ctx.Err() != nil {
+		panic(eng.vm.NewGoError(ErrTerminated))
+	}
+	var ue *url.Error
+	if errors.As(err, &ue) { // its text holds the whole URL
+		err = ue.Err
+	}
+	var op *net.OpError
+	code := netCodeNetwork
+	switch {
+	case errors.As(err, &op) && op.Op == "dial":
+		code = netCodeConnect
+	case errors.Is(err, context.DeadlineExceeded):
+		code = netCodeTimeout
+		err = fmt.Errorf("no answer within %s", timeout)
+	}
+	slog.Warn("V3 script network call failed", "node", eng.session.NodeNumber,
+		"call", call, "host", origin, "code", code, "error", err)
+	panic(eng.netError(code, fmt.Errorf("%s: %s: %w", call, origin, err)))
+}
+
+// netError makes the JS exception for err with its code property set.
+func (eng *Engine) netError(code string, err error) *goja.Object {
+	ex := eng.vm.NewGoError(err)
+	jsutil.Set(ex, "code", code)
+	return ex
+}
+
+// textArg returns v as text, "" when it is absent. Anything but a string is an
+// error: an object would otherwise be sent as "[object Object]".
+func textArg(call, what string, v goja.Value) (string, error) {
+	if isNullish(v) {
+		return "", nil
+	}
+	s, ok := v.Export().(string)
+	if !ok {
+		return "", fmt.Errorf("%s: %s must be a string (use JSON.stringify for an object)", call, what)
+	}
+	return s, nil
+}
+
+// isNullish reports whether v is missing, undefined or null.
+func isNullish(v goja.Value) bool {
+	return v == nil || goja.IsUndefined(v) || goja.IsNull(v)
+}

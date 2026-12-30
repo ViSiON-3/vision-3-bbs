@@ -43,13 +43,14 @@ func executeV3ScriptDoor(ctx *DoorCtx) error {
 	}
 
 	cfg := scripting.ScriptConfig{
-		Script:     ctx.Config.Script,
-		WorkingDir: workDir,
-		Args:       ctx.Config.Args,
-		DataFolder: dataFolder,
-		Prompt:     ctx.Prompt,
-		Menu:       ctx.Menu,
-		MaxRunTime: v3ScriptRunLimit(ctx.Config),
+		Script:       ctx.Config.Script,
+		WorkingDir:   workDir,
+		Args:         ctx.Config.Args,
+		DataFolder:   dataFolder,
+		Prompt:       ctx.Prompt,
+		Menu:         ctx.Menu,
+		MaxRunTime:   v3ScriptRunLimit(ctx.Config),
+		AllowedHosts: ctx.Config.AllowedHosts,
 	}
 	var pauseRequested bool
 	if ctx.Executor != nil && ctx.Prompt == "" && ctx.Menu == nil {

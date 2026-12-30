@@ -134,6 +134,7 @@ func NewEngine(ctx context.Context, session *SessionContext, cfg ScriptConfig, p
 	registerAnsi(v3, eng)
 	registerUtil(v3, eng)
 	registerFS(v3, eng)
+	registerHTTP(v3, eng)
 	if providers.SessionRegistry != nil {
 		registerNodes(v3, eng)
 	}

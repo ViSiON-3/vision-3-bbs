@@ -109,6 +109,7 @@ Or use the **Configuration Editor** (`./config`, section 7 — Door Programs →
 | `max_run_minutes` | No | Wall-clock limit on one run, in minutes. `0` (default) is 30 minutes; `-1` is no limit. See [Run Time Limit](#run-time-limit) |
 | `all_message_areas` | No | If `true`, the script reads and posts in every message area. Off, it has the caller's own access. See [Message Area Access](#message-area-access) |
 | `data_folder` | No | The door's own folder for what its script saves. Blank (default) is `scripts/data/`, which scripts share. See [Data Folder](#data-folder) |
+| `allowed_hosts` | No | Servers the script may connect to with `v3.http`, and headers to add for each. Off unless set. See [Allowed Hosts](#allowed-hosts) |
 
 #### Message Area Access
 
@@ -144,6 +145,33 @@ Give a door `"data_folder": "vote"` (**Data Folder** in the Configuration Editor
 If you skip step 2 the script starts with no data. Its old store is left as it was, and the log says `script data folder has no store yet` with both paths each time the script runs, until it saves something.
 
 Scripts in one BBS process are not walled off from each other's memory or from the machine as separate programs would be, so a data folder keeps scripts from mixing up their data. It isn't a reason to run a script you don't trust.
+
+#### Allowed Hosts
+
+A script can reach a remote API with [`v3.http`](#v3http), but only on the servers its door lists in `allowed_hosts`:
+
+```json
+{
+    "code": "WEATHER",
+    "name": "Local Weather",
+    "type": "v3_script",
+    "script": "weather.js",
+    "working_directory": "scripts",
+    "allowed_hosts": [
+        {
+            "url": "https://api.example.com",
+            "headers": { "Authorization": "Bearer YOUR-KEY" }
+        },
+        { "url": "http://10.0.0.5:7878" }
+    ]
+}
+```
+
+- `url` is `http://` or `https://`, the host, and a port if it isn't the usual 80 or 443. It takes no path and no wildcards: `https://api.example.com` does not allow `http://api.example.com` or `https://www.example.com`. An entry that isn't valid is ignored, with a warning in the log.
+- `headers` are added to every request to that server, over any the script sets. The script can't read them, so keep API keys and passwords here instead of in the script. A server that repeats request headers in its answer would still show them to the script.
+- A server on your own network is reachable once it is listed. List only what the script needs.
+
+**Allowed Hosts** in the Configuration Editor edits the list of servers. Headers are set in `configs/doors.json`, and a server that stays on the list keeps them. When the file holds a key or password, let only the BBS user read it (`chmod 600 configs/doors.json`). Use `https://` for any server outside your own network, since `http://` sends the headers unencrypted.
 
 #### Run Time Limit
 
@@ -274,13 +302,14 @@ Calls that move data between a script and the BBS have size limits, so a script 
 | `v3.message.post`, `v3.message.postPrivate` | `to` up to 35 characters, `subject` up to 71, `body` up to 64 KB. The FidoNet packet header holds To and subject in 36 and 72 bytes that end in a NUL, so a post within these limits can travel to an echo or netmail area without being cut. In a netmail area, a `to` of `Name@zone:net/node` counts only `Name`, since the address is split off when it is sent; anywhere else the whole `to` counts |
 | `v3.nodes.send`, `v3.nodes.broadcast` | A page of up to 255 characters |
 | `v3.util.padLeft`, `padRight`, `center` | A width of up to 4096 |
+| `v3.http` calls | A request body of up to 1 MB, a response of up to 4 MB once decompressed, and a `timeout` of up to 60 seconds |
 
 There is no limit on the total size of `scripts/data/` or of a door's [data folder](#data-folder).
 
 #### What these limits don't cover
 
 - **Memory.** Scripts run inside the BBS process, and there is no per-script memory limit. The limits above stop the BBS from handing a script, or taking from it, more than it should, but a script can still build large values of its own (`"x".repeat(1e9)`). Trust the scripts you install as you would any door.
-- **Waiting inside a call.** The [run time limit](#run-time-limit), the caller's idle timeout and time limit, and a hang-up stop a script between its own steps, and interrupt `v3.console` input and `v3.util.sleep` at once. A call that is busy inside the BBS finishes first. These can take a while:
+- **Waiting inside a call.** The [run time limit](#run-time-limit), the caller's idle timeout and time limit, and a hang-up stop a script between its own steps, and interrupt `v3.console` input, `v3.util.sleep` and `v3.http` requests at once. A call that is busy inside the BBS finishes first. These can take a while:
   - `v3.data` calls wait their turn while another node saves the same store, and read and write the whole file.
   - `v3.file.search` reads every file area; `v3.file.list` and `v3.users.list` read every record they return.
   - `v3.message.post` waits for the message base's lock.
@@ -1001,6 +1030,61 @@ for (var i = 0; i < files.length; i++) {
 ```
 
 > **Security:** `v3.fs` cannot access files outside `scripts/data/` or the door's data folder. Attempting to use `../`, an absolute path, or a symbolic link that leads out of the directory throws an error. Files are written with mode `0644` and directories with `0755`, less the process umask.
+
+---
+
+### v3.http
+
+Requests to remote HTTP and HTTPS servers. Only servers in the door's [`allowed_hosts`](#allowed-hosts) can be reached. The script waits for each answer, so tell the caller first when it may take a while.
+
+| Function | Description |
+|----------|-------------|
+| `get(url)`, `get(url, opts)` | Send a GET request |
+| `post(url, body)`, `post(url, body, opts)` | Send a POST request. `body` is a string; use `JSON.stringify` for an object |
+| `request(method, url, opts)` | Send a `GET`, `HEAD`, `POST`, `PUT`, `PATCH` or `DELETE` request |
+
+**Options:**
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `headers` | object | none | Request headers. `Host`, `Connection`, `Content-Length`, `Transfer-Encoding` and `Accept-Encoding` can't be set |
+| `timeout` | number | `15000` | Milliseconds to wait for the whole answer, up to `60000` |
+| `body` | string | none | Request body, for `request()` |
+
+**Response:**
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `status` | number | HTTP status, such as `200` or `404` |
+| `ok` | boolean | `true` for a status from 200 to 299 |
+| `headers` | object | Response headers, with lowercase names |
+| `body` | string | Response text. Binary data is not supported |
+
+Any status is a normal answer, so check `ok`. Redirects are not followed: the script gets the 3xx answer, with the new address in `headers.location`. A request that gets no answer throws an error whose `code` says how far it got:
+
+| `code` | Meaning |
+|--------|---------|
+| `"not_allowed"` | The server is not in `allowed_hosts` |
+| `"connect"` | No connection was made, so nothing was sent |
+| `"timeout"` | No full answer in time. The server may still have acted on the request |
+| `"network"` | The exchange failed part way, or the server's certificate was refused. The server may have acted on the request |
+
+```javascript
+try {
+    var r = v3.http.get("https://api.example.com/weather?city=Lisbon");
+    if (r.ok) {
+        v3.console.println("|07Temperature: |15" + JSON.parse(r.body).temp);
+    } else {
+        v3.console.println("|12The weather service answered " + r.status + ".");
+    }
+} catch (e) {
+    v3.console.println("|12The weather is unavailable right now.");
+}
+```
+
+The log records each request's node, method, server, status and duration, but not its path, headers or body.
+
+> **Caller input:** Check anything the caller typed before putting it in a request. Use `encodeURIComponent` in a URL and `JSON.stringify` in JSON. Text from a server can hold pipe codes and escape sequences; pass it through `v3.util.stripAnsi` and show it with `v3.console.write`.
 
 ---
 

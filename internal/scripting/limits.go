@@ -2,6 +2,7 @@ package scripting
 
 import (
 	"fmt"
+	"time"
 	"unicode/utf8"
 )
 
@@ -39,6 +40,16 @@ const (
 	// maxPadWidth caps the width given to v3.util.padLeft, padRight and
 	// center.
 	maxPadWidth = 4096
+
+	// maxHTTPRequestBytes caps the body of one v3.http request, and
+	// maxHTTPResponseBytes the decompressed body of its response.
+	maxHTTPRequestBytes  = 1 << 20
+	maxHTTPResponseBytes = 4 << 20
+
+	// defaultNetTimeout is how long a network call may take when the script
+	// sets no timeout, and maxNetTimeout the most it may ask for.
+	defaultNetTimeout = 15 * time.Second
+	maxNetTimeout     = 60 * time.Second
 )
 
 // limitError is the error for a call that would go over a limit: call is the
