@@ -91,7 +91,8 @@ func (m Model) viewBRE() string {
 		}
 		help = "Enter Return"
 	case "network":
-		line("G Global War  B BRE   E Falcon's Eye   L Inter-LORD   F FTN/binkd   P The Pit")
+		line("Global War  G DOSBox-X  W DOSEMU2   B BRE   E Falcon's Eye")
+		line("L Inter-LORD   F FTN/binkd   P The Pit")
 		line("Iron Ox    R Native Rust    U DOSEMU2    O DOSBox-X    S SRE")
 		v := m.configs.V3Net
 		if !v.Enabled || len(v.Leaves) == 0 {
@@ -215,7 +216,7 @@ func (m Model) viewBRE() string {
 		}
 		line("")
 		if w.gw && w.hubFile == "" {
-			line(fmt.Sprintf("Board %d   Global War   DOSBox-X", w.board()))
+			line(fmt.Sprintf("Board %d   Global War   %s", w.board(), w.warEngineName()))
 			line(w.files[len(w.files)-1].path)
 			if w.installed {
 				line("Installed door and minute exchange. Restart the board.")
@@ -314,7 +315,7 @@ func (m Model) viewBRE() string {
 	line(help)
 	title := "BRE League Setup"
 	if w.gw {
-		title = "Global War League Setup"
+		title = "Global War League Setup - " + w.warEngineName()
 	}
 	if w.fe {
 		title = "Falcon's Eye League Setup"

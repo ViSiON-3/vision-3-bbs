@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 
@@ -30,6 +31,38 @@ type warBoard struct {
 	cipher.AEAD
 }
 
+// DOSEMU2 maps DOS short names to lowercase on the Linux drive.
+// Always keep uppercase names on the wire, including message identities.
+func (w warBoard) dosName(n string) string {
+	if w.WarEngine == "dosemu2" {
+		return strings.ToLower(n)
+	}
+	return n
+}
+
+func (w warBoard) dosemu(ctx context.Context, drive, command string, play bool) error {
+	bin, e := os.ReadFile("dosemu.path")
+	if e != nil {
+		return e
+	}
+	if runtime.GOOS != "linux" || !filepath.IsAbs(strings.TrimSpace(string(bin))) {
+		return errors.New("use an absolute DOSEMU2 binary path on Linux")
+	}
+	drive, e = filepath.Abs(drive)
+	if e != nil {
+		return e
+	}
+	body := "@echo off\r\nC:\r\n"
+	if play {
+		body += "echo V3OXREADY>COM1\r\n"
+	}
+	p, e := startDOSPTY(ctx, filepath.Dir(w.Game), drive, strings.TrimSpace(string(bin)), body+command+"\r\n", play, true, os.Stdin, os.Stdout)
+	if e != nil {
+		return e
+	}
+	return p.Wait()
+}
+
 func gwStatus(base string) ([]string, error) {
 	var cfg config
 	raw, err := os.ReadFile(filepath.Join(base, "board.json"))
@@ -40,7 +73,7 @@ func gwStatus(base string) ([]string, error) {
 		return nil, errors.New("expected Global War board.json")
 	}
 	lines := []string{fmt.Sprintf("Global War league %03d season %d", cfg.League, cfg.Season)}
-	for _, name := range []string{"globalwar.lock", "pending.json", "before.json", "game/GWIBBS.$$$"} {
+	for _, name := range []string{"globalwar.lock", "pending.json", "before.json", (warBoard{config: cfg}).dosName("game/GWIBBS.$$$")} {
 		if _, err = os.Stat(filepath.Join(base, name)); err == nil {
 			lines = append(lines, name+" present")
 		} else if !os.IsNotExist(err) {
@@ -69,6 +102,9 @@ func globalWar(ctx context.Context, action string) error {
 	}
 	if e = json.Unmarshal(data, &w.config); e != nil {
 		return e
+	}
+	if w.WarEngine != "" && w.WarEngine != "dosemu2" {
+		return errors.New("unknown Global War engine")
 	}
 	game, e := filepath.EvalSymlinks(w.Game)
 	if e != nil {
@@ -132,7 +168,7 @@ func globalWar(ctx context.Context, action string) error {
 		if !regexp.MustCompile(`^[A-Za-z0-9_ -]{1,30}$`).MatchString(name) {
 			return errors.New("unsupported Global War handle")
 		}
-		before, e := warMessages()
+		before, e := w.warMessages()
 		if e != nil {
 			return e
 		}
@@ -142,10 +178,15 @@ func globalWar(ctx context.Context, action string) error {
 		minutes := int(pitMinutes(os.Getenv("BBS_TIMELEFT")))
 		play, cancel := context.WithTimeout(ctx, time.Duration(minutes)*time.Minute)
 		defer cancel()
-		e = serialSession(play, fmt.Sprintf("war /c 38400 1 %d %s", minutes, name), func(c context.Context, s, cmd string) (*exec.Cmd, error) { return dosBoxAt(c, s, cmd, "game") }, os.Getenv("BBS_CHARSET"))
+		command := fmt.Sprintf("war /c 38400 1 %d %s", minutes, name)
+		if w.WarEngine == "dosemu2" {
+			e = w.dosemu(play, "game", command, true)
+		} else {
+			e = serialSession(play, command, func(c context.Context, s, cmd string) (*exec.Cmd, error) { return dosBoxAt(c, s, cmd, "game") }, os.Getenv("BBS_CHARSET"))
+		}
 		return errors.Join(e, w.finishMail())
 	}
-	if _, e = os.Stat("game/GWIBBS.$$$"); e == nil {
+	if _, e = os.Stat(w.dosName("game/GWIBBS.$$$")); e == nil {
 		if e = w.run(ctx, 0, nil, warCommit{}); e != nil {
 			return e
 		}
@@ -311,7 +352,7 @@ func (w warBoard) run(ctx context.Context, from int, data []byte, c warCommit) e
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	for _, d := range []string{"INBOUND", "SPOOL"} {
-		if e = os.Mkdir(filepath.Join(dir, d), 0700); e != nil {
+		if e = os.Mkdir(filepath.Join(dir, w.dosName(d)), 0700); e != nil {
 			return e
 		}
 	}
@@ -321,7 +362,7 @@ func (w warBoard) run(ctx context.Context, from int, data []byte, c warCommit) e
 	}
 	old := map[string][]byte{}
 	for _, f := range files {
-		n := f.Name()
+		n := strings.ToUpper(f.Name())
 		switch n {
 		case "IBBS.CFG", "ROUTE.CFG", "WAR.CFG", "GWIBBS.EXE", "PKZIP.EXE", "PKUNZIP.EXE", "IBBSMOVE.BAT", "OK.COM":
 		default:
@@ -329,14 +370,14 @@ func (w warBoard) run(ctx context.Context, from int, data []byte, c warCommit) e
 				continue
 			}
 		}
-		b, e := os.ReadFile(filepath.Join("game", n))
+		b, e := os.ReadFile(filepath.Join("game", w.dosName(n)))
 		if e != nil {
 			return e
 		}
 		if warMutable(n) {
 			old[n] = b
 		}
-		if e = os.WriteFile(filepath.Join(dir, n), b, 0600); e != nil {
+		if e = os.WriteFile(filepath.Join(dir, w.dosName(n)), b, 0600); e != nil {
 			return e
 		}
 	}
@@ -351,21 +392,27 @@ func (w warBoard) run(ctx context.Context, from int, data []byte, c warCommit) e
 		if e = warArchive(data); e != nil {
 			return e
 		}
-		if e = os.WriteFile(filepath.Join(dir, "INBOUND/PACK.ZIP"), data, 0600); e != nil {
+		if e = os.WriteFile(filepath.Join(dir, w.dosName("INBOUND/PACK.ZIP")), data, 0600); e != nil {
 			return e
 		}
 		op += ` C:\INBOUND\PACK.ZIP`
 	}
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
-	cmd, e := dosBoxAt(ctx, "disabled", "gwibbs "+op, filepath.Base(dir))
-	if e != nil {
-		return e
+	if w.WarEngine == "dosemu2" {
+		if e = w.dosemu(ctx, dir, "gwibbs "+op, false); e != nil {
+			return e
+		}
+	} else {
+		cmd, e := dosBoxAt(ctx, "disabled", "gwibbs "+op, filepath.Base(dir))
+		if e != nil {
+			return e
+		}
+		if e = cmd.Wait(); e != nil {
+			return e
+		}
 	}
-	if e = cmd.Wait(); e != nil {
-		return e
-	}
-	log, e := os.ReadFile(filepath.Join(dir, "IBBS.LOG"))
+	log, e := os.ReadFile(filepath.Join(dir, w.dosName("IBBS.LOG")))
 	if e != nil {
 		return e
 	}
@@ -389,21 +436,21 @@ func (w warBoard) run(ctx context.Context, from int, data []byte, c warCommit) e
 		return e
 	}
 	for _, f := range files {
-		n := f.Name()
+		n := strings.ToUpper(f.Name())
 		if !warMutable(n) {
 			continue
 		}
-		b, e := os.ReadFile(filepath.Join(dir, n))
+		b, e := os.ReadFile(filepath.Join(dir, f.Name()))
 		if e != nil {
 			return e
 		}
 		if !bytes.Equal(old[n], b) {
-			c[filepath.Join("game", n)] = b
+			c[filepath.Join("game", w.dosName(n))] = b
 		}
 		delete(old, n)
 	}
 	for n := range old {
-		c[filepath.Join("game", n)] = nil
+		c[filepath.Join("game", w.dosName(n))] = nil
 	}
 	if data != nil && w.id != 1 {
 		return c.apply()
@@ -416,7 +463,13 @@ func (w warBoard) run(ctx context.Context, from int, data []byte, c warCommit) e
 		if id == 1 {
 			n = "TOHUB.ZIP"
 		}
-		b, e := os.ReadFile(filepath.Join(dir, "SPOOL", n))
+		// FreeDOS COPY preserves the uppercase archive name even on
+		// DOSEMU2 drives where WAR writes lowercase game files.
+		spool := filepath.Join(dir, w.dosName("SPOOL"))
+		b, e := os.ReadFile(filepath.Join(spool, n))
+		if os.IsNotExist(e) && w.WarEngine == "dosemu2" {
+			b, e = os.ReadFile(filepath.Join(spool, strings.ToLower(n)))
+		}
 		if e != nil {
 			return e
 		}
@@ -441,14 +494,14 @@ type warMail struct {
 
 var warMsg = regexp.MustCompile(`^WAR[0-9]{2,3}\.MSG$`)
 
-func warMessages() (map[string][]byte, error) {
+func (w warBoard) warMessages() (map[string][]byte, error) {
 	m := map[string][]byte{}
 	entries, e := os.ReadDir("game")
 	if e != nil {
 		return nil, e
 	}
 	for _, f := range entries {
-		if warMsg.MatchString(f.Name()) {
+		if warMsg.MatchString(strings.ToUpper(f.Name())) {
 			b, e := os.ReadFile(filepath.Join("game", f.Name()))
 			if e != nil {
 				return nil, e
@@ -456,14 +509,14 @@ func warMessages() (map[string][]byte, error) {
 			if len(b)%73 != 0 {
 				return nil, errors.New("partial WAR message")
 			}
-			m[f.Name()] = b
+			m[strings.ToUpper(f.Name())] = b
 		}
 	}
 	return m, nil
 }
 
-func warStarted(n string) (string, error) {
-	b, e := os.ReadFile(filepath.Join("game", strings.TrimSuffix(n, ".MSG")+".DAT"))
+func (w warBoard) warStarted(n string) (string, error) {
+	b, e := os.ReadFile(filepath.Join("game", w.dosName(strings.TrimSuffix(n, ".MSG")+".DAT")))
 	if e != nil {
 		return "", e
 	}
@@ -529,7 +582,7 @@ func (w warBoard) finishMail() error {
 	if e = json.Unmarshal(b, &before); e != nil {
 		return e
 	}
-	now, e := warMessages()
+	now, e := w.warMessages()
 	if e != nil {
 		return e
 	}
@@ -542,7 +595,7 @@ func (w warBoard) finishMail() error {
 		if len(added) == 0 {
 			continue
 		}
-		started, e := warStarted(n)
+		started, e := w.warStarted(n)
 		if e != nil {
 			return e
 		}
@@ -571,14 +624,14 @@ func (w warBoard) receiveMail(c warCommit, from int, data []byte) error {
 	if !warMsg.MatchString(m.Game) || len(m.Records) == 0 || len(m.Records)%73 != 0 {
 		return errors.New("invalid mail")
 	}
-	started, e := warStarted(m.Game)
+	started, e := w.warStarted(m.Game)
 	if e != nil {
 		return e
 	}
 	if m.Started != started {
 		return errors.New("mail awaiting matching game")
 	}
-	path := filepath.Join("game", m.Game)
+	path := filepath.Join("game", w.dosName(m.Game))
 	b, e := os.ReadFile(path)
 	if e != nil && !os.IsNotExist(e) {
 		return e

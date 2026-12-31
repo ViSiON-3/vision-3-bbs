@@ -7,7 +7,7 @@ This page explains every door setting and how doors behave while they run. **Set
 ## InterBBS leagues
 
 In `./config`, choose **7 Door Programs → 3 InterBBS League Setup**.
-Press **G** for [Global War](#global-war), **S** for [Solar Realms Elite](#solar-realms-elite), **E** for [Falcon’s Eye](#falcons-eye-106), **P** for [The Pit shared sessions](#the-pit-shared-sessions),
+Press **G** or **W** for [Global War](#global-war), **S** for [Solar Realms Elite](#solar-realms-elite), **E** for [Falcon’s Eye](#falcons-eye-106), **P** for [The Pit shared sessions](#the-pit-shared-sessions),
 **R**, **U** or **O** for [Iron Ox](#iron-ox-310), **B** for [Barren Realms Elite](v3net/bre.md) or **L** for
 [LORD with Inter-LORD](v3net/interlord.md). Use a separate working
 directory for each game. BRE and Inter-LORD can share a V3Net
@@ -30,7 +30,7 @@ Use this for a **fresh league** of trusted ViSiON/3 boards running Global War
 3.0 beta 6. Every member needs the adapter. A stock GWIBBS mailer cannot
 read the additional V3InterBBS envelope.
 
-1. Build `v3interbbs` in the BBS root and install DOSBox-X on Unix. Put
+1. Build `v3interbbs` in the BBS root and install DOSBox-X on Unix or DOSEMU2 on Linux. Put
    the unpacked uppercase game files, your configured `WAR.CFG`, matching
    `GWIBBS.EXE` and DOS PKZIP and PKUNZIP 2.04g in
    `doors/globalwar/source/`. Keep registration details private.
@@ -38,7 +38,12 @@ read the additional V3InterBBS envelope.
    `(umask 077 && openssl rand -hex 32 > doors/globalwar/league.secret)`
    **once**. Give each member the same file privately. Keep the game
    directory and backups private. Use a different secret for each league.
-3. Select **G**. On V3Net, use **C** on the hub, pick the league and season,
+3. Select **G** for DOSBox-X or **W** for Linux DOSEMU2. The latter uses
+   the BBS DOSEMU2 binary path (default `/usr/libexec/dosemu2/dosemu2.bin`).
+   The wizard installs lowercase DOS filenames. The launcher selects the
+   CPU interpreter for this game to avoid Turbo Pascal runtime error 200.
+   Keep the original files in `source/` uppercase for both choices.
+   On V3Net, use **C** on the hub, pick the league and season,
    include the subscribers and save. Use **J** on every board including the
    coordinator. For FTN choose **F**, the binkd domain, league and season.
    All boards enter the same ordered list, for example

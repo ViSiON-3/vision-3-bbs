@@ -353,10 +353,13 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 				dir = "doors/lord"
 			}
 			w.field("diagnostics", dir)
-		case "g", "G", "e", "E", "r", "R", "u", "U", "o", "O", "l", "L", "b", "B":
+		case "w", "W", "g", "G", "e", "E", "r", "R", "u", "U", "o", "O", "l", "L", "b", "B":
 			choice := strings.ToLower(key)
 			engine, ox := map[string]string{"r": "rust", "u": "dosemu2", "o": ""}[choice]
-			m.bre = &breSetup{root: w.root, network: w.network, step: "network", gw: choice == "g", fe: choice == "e", engine: engine, ox: ox, lord: choice == "l"}
+			if choice == "w" {
+				engine = "dosemu2"
+			}
+			m.bre = &breSetup{root: w.root, network: w.network, step: "network", gw: choice == "g" || choice == "w", fe: choice == "e", engine: engine, ox: ox, lord: choice == "l"}
 		case "f", "F":
 			m.beginBREFTN()
 		case "c", "C":

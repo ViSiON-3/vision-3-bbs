@@ -58,6 +58,7 @@ func (w *breSetup) previewGW() error {
 		return errors.New("use a shared random secret of at least 32 characters")
 	}
 	c := w.config
+	c.WarEngine = w.engine
 	c.Game = filepath.Join(base, "game")
 	c.Spool = filepath.Join(base, "spool")
 	id := w.board()
@@ -71,7 +72,12 @@ func (w *breSetup) previewGW() error {
 		}
 	}
 	var files []breFile
-	add := func(n string, b []byte) { files = append(files, breFile{filepath.Join(c.Game, n), b}) }
+	add := func(n string, b []byte) {
+		if w.engine == "dosemu2" {
+			n = strings.ToLower(n)
+		}
+		files = append(files, breFile{filepath.Join(c.Game, n), b})
+	}
 	for _, n := range strings.Fields("WAR.CFG WAR.EXE GWIBBS.EXE PKZIP.EXE PKUNZIP.EXE WAR.IMG AFRICA.ANS ASIA.ANS AUSTRALI.ANS BEGIN.ANS EUROPE.ANS GLOBE.ANS NAMERICA.ANS SAMERICA.ANS WONGAME.ANS") {
 		b, e := os.ReadFile(filepath.Join(base, "source", n))
 		if e != nil {
@@ -99,4 +105,11 @@ func (w *breSetup) previewGW() error {
 	w.files = append(files, breFile{filepath.Join(base, "board.json"), b})
 	w.step = "review"
 	return nil
+}
+
+func (w *breSetup) warEngineName() string {
+	if w.engine == "dosemu2" {
+		return "DOSEMU2"
+	}
+	return "DOSBox-X"
 }

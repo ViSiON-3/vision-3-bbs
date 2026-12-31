@@ -40,7 +40,7 @@ func (p *OxProcess) Wait() error {
 	case <-p.drained:
 		return err
 	case <-time.After(2 * time.Second):
-		return errors.Join(err, errors.New("timed out draining Iron Ox terminal"))
+		return errors.Join(err, errors.New("timed out draining DOS terminal"))
 	}
 }
 
@@ -71,13 +71,21 @@ func startOxPTY(ctx context.Context, base, bin, mode string, stdin io.Reader, st
 	default:
 		return nil, errors.New("invalid Iron Ox operation")
 	}
+	return startDOSPTY(ctx, base, drive, bin, body, mode == "play", false, stdin, stdout)
+}
+
+func startDOSPTY(ctx context.Context, base, drive, bin, body string, play, interpret bool, stdin io.Reader, stdout io.Writer) (*OxProcess, error) {
 	if e := os.WriteFile(filepath.Join(drive, "V3OX.BAT"), []byte(body+"D:\\DOSEMU\\EXITEMU\r\n"), 0600); e != nil {
 		return nil, e
 	}
 	rc := filepath.Join(base, "dosemurc")
 	var settings []byte
-	if mode == "play" {
+	if play {
 		settings = []byte("$_com1 = \"virtual\"\n")
+	}
+	// Turbo Pascal CRT calibration overflows under DOSEMU2's JIT.
+	if interpret {
+		settings = append(settings, []byte("$_cpu_vm = \"emulated\"\n$_cpuemu = (1)\n")...)
 	}
 	if e := os.WriteFile(rc, settings, 0600); e != nil {
 		return nil, e
@@ -100,7 +108,7 @@ func startOxPTY(ctx context.Context, base, bin, mode string, stdin io.Reader, st
 	go func() {
 		defer close(drained)
 		defer func() { _ = master.Close() }()
-		if mode != "play" {
+		if !play {
 			_, _ = io.Copy(io.Discard, master)
 			return
 		}

@@ -117,8 +117,9 @@ type BREResponse struct {
 
 // BREConfig holds the local paths and transport settings for a BRE board.
 type BREConfig struct {
-	OxEngine string         `json:"ox_engine,omitempty"`
-	FTN      *breftn.Config `json:"ftn,omitempty"`
+	WarEngine string         `json:"war_engine,omitempty"`
+	OxEngine  string         `json:"ox_engine,omitempty"`
+	FTN       *breftn.Config `json:"ftn,omitempty"`
 	BRELeague
 	Hub   string `json:"hub"`
 	Pin   string `json:"pin"`

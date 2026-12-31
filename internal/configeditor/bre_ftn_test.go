@@ -203,3 +203,98 @@ func TestGlobalWarGuestNeedsCoordinatorLinkAndPreservesRosterOrder(t *testing.T)
 		t.Fatalf("wrong guest setup %s %s", m.bre.step, m.bre.problem)
 	}
 }
+
+func TestGlobalWarDosemuSelectionSurvivesFTNSetup(t *testing.T) {
+	m, _ := newDiskModel(t)
+	m.splashActive = false
+	m.configs.FTN = config.FTNConfig{Networks: map[string]config.FTNNetworkConfig{"lab": {OwnAddress: "1:1/1"}}}
+	m = press(t, m, "7", "3", "w", "f")
+	if !m.bre.gw || m.bre.ox || m.bre.engine != "dosemu2" {
+		t.Fatal("lost Global War DOSEMU2 selection")
+	}
+	wantScreen(t, m, "Global War League Setup - DOSEMU2")
+}
+
+func TestGlobalWarInstallRegistersCoordinatorWithoutPublishingSecrets(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix launcher")
+	}
+	m, dir := newDiskModel(t)
+	root := filepath.Dir(dir)
+	m.splashActive = false
+	m.configs.FTN = config.FTNConfig{SecureInboundPath: "secure", Networks: map[string]config.FTNNetworkConfig{"lab": {OwnAddress: "1:1/1", BinkdOutboundPath: "out", Links: []config.FTNLinkConfig{{Address: "1:1/2", SessionPassword: "private"}}}}}
+	for _, d := range []string{"secure", "out", "doors/globalwar/source", "menus/v3/cfg", "menus/v3/mnu"} {
+		if e := os.MkdirAll(filepath.Join(root, d), 0700); e != nil {
+			t.Fatal(e)
+		}
+	}
+	write := func(path, body string) {
+		t.Helper()
+		if e := os.WriteFile(filepath.Join(root, path), []byte(body), 0700); e != nil {
+			t.Fatal(e)
+		}
+	}
+	m.configs.doorSnapshot = []byte("[]")
+	m.configs.eventSnapshot = []byte(`{"events":[]}`)
+	write("configs/doors.json", string(m.configs.doorSnapshot))
+	write("configs/events.json", string(m.configs.eventSnapshot))
+	write("menus/v3/cfg/DOORSM.CFG", "[]")
+	write("menus/v3/mnu/DOORSM.MNU", `{"PROMPT1":"test"}`)
+	for _, exe := range []string{"dosbox-x", "v3interbbs"} {
+		write(exe, "#!/bin/sh\nexit 1\n")
+	}
+	for _, file := range strings.Fields("WAR.EXE GWIBBS.EXE PKZIP.EXE PKUNZIP.EXE WAR.IMG AFRICA.ANS ASIA.ANS AUSTRALI.ANS BEGIN.ANS EUROPE.ANS GLOBE.ANS NAMERICA.ANS SAMERICA.ANS WONGAME.ANS") {
+		write("doors/globalwar/source/"+file, "fixture")
+	}
+	write("doors/globalwar/source/WAR.CFG", "registration\r\n"+strings.Repeat("value\r\n", 62)+"comments")
+	t.Setenv("PATH", root+string(os.PathListSeparator)+os.Getenv("PATH"))
+	key := "g"
+	if runtime.GOOS == "linux" {
+		key = "w"
+		m.configs.Server.DosemuPath = filepath.Join(root, "dosbox-x")
+	}
+	m = press(t, m, "7", "3", key, "f", "enter", "1", "1", "7", "enter", "enter")
+	m.bre.input.SetValue("1:1/1,1:1/2")
+	m = press(t, m, "enter", "enter")
+	if m.bre.problem == "" {
+		t.Fatal("accepted missing secret")
+	}
+	secret := strings.Repeat("abcd", 10)
+	write("doors/globalwar/league.secret", secret)
+	m = press(t, m, "enter", "a")
+	if !m.bre.installed {
+		t.Fatal(m.bre.problem)
+	}
+	door := m.configs.Doors["GWAR1"]
+	if door.SingleInstance || len(door.Commands) != 3 || door.Commands[1] != "globalwar" {
+		t.Fatal(door)
+	}
+	read := func(path string) string {
+		t.Helper()
+		b, e := os.ReadFile(filepath.Join(root, "doors/globalwar", path))
+		if e != nil {
+			t.Fatal(e)
+		}
+		return string(b)
+	}
+	board := read("board.json")
+	if strings.Contains(board, secret) || strings.Contains(board, "private") || strings.Contains(board, "registration") {
+		t.Fatal("sensitive values in board.json")
+	}
+	cfg, route := "WAR.CFG", "ROUTE.CFG"
+	if key == "w" {
+		cfg, route = "war.cfg", "route.cfg"
+		if !strings.Contains(board, "dosemu2") {
+			t.Fatal("missing engine")
+		}
+	}
+	if read("game/"+route) != "1:100/2;BOARD2\r\n" || strings.Count(read("game/"+cfg), "\r\n") != 63 {
+		t.Fatal("bad coordinator files")
+	}
+	for _, event := range m.configs.Events.Events {
+		if event.ID == "globalwar_exchange" && event.Enabled && event.Schedule == "* * * * *" && strings.Join(event.Args, " ") == "globalwar cycle" {
+			return
+		}
+	}
+	t.Fatal("missing Global War exchange")
+}
