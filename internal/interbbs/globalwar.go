@@ -87,6 +87,28 @@ func gwStatus(base string) ([]string, error) {
 		}
 		lines = append(lines, fmt.Sprintf("%s: %d", d, len(a)))
 	}
+	// A failed send has already moved the file out of spool/out.
+	spool := filepath.Join(base, "spool")
+	queues, err := os.ReadDir(spool)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	retries := 0
+	for _, q := range queues {
+		if !q.IsDir() || q.Name() == "in" || q.Name() == "out" || q.Name() == "done" {
+			continue
+		}
+		entries, err := os.ReadDir(filepath.Join(spool, q.Name()))
+		if err != nil {
+			return nil, err
+		}
+		for _, entry := range entries {
+			if entry.Type().IsRegular() && strings.HasPrefix(strings.ToUpper(entry.Name()), cfg.PacketPrefix()) {
+				retries++
+			}
+		}
+	}
+	lines = append(lines, fmt.Sprintf("Awaiting transport: %d", retries))
 	b, e := os.ReadFile(filepath.Join(base, "globalwar-cycle.log"))
 	if e == nil {
 		lines = append(lines, string(b))
@@ -95,6 +117,13 @@ func gwStatus(base string) ([]string, error) {
 }
 
 func globalWar(ctx context.Context, action string) error {
+	// Leave ten seconds for emulator shutdown and lock release before
+	// the scheduler terminates a 55-second event.
+	if action != "play" {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 45*time.Second)
+		defer cancel()
+	}
 	var w warBoard
 	data, e := os.ReadFile("board.json")
 	if e != nil {
@@ -193,20 +222,39 @@ func globalWar(ctx context.Context, action string) error {
 	} else if !os.IsNotExist(e) {
 		return e
 	}
-	if e = exchangeBoard(ctx, w.config); e != nil {
-		return e
+	return warExchange(ctx, func() error { return exchangeBoard(ctx, w.config) }, w.accept)
+}
+
+func warExchange(ctx context.Context, exchange func() error, accept func(context.Context, string) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
 	}
-	entries, e := os.ReadDir("spool/in")
-	if e != nil {
-		return e
+	transport := exchange()
+	if transport != nil && !transientExchange(transport) {
+		return transport
 	}
-	var problems []error
+	entries, err := os.ReadDir("spool/in")
+	if err != nil {
+		return errors.Join(transport, err)
+	}
+	problems := []error{transport}
 	for _, f := range entries {
-		if e = w.accept(ctx, f.Name()); e != nil {
-			problems = append(problems, fmt.Errorf("%s: %w", f.Name(), e))
+		if ctx.Err() != nil {
+			break
+		}
+		if err := accept(ctx, f.Name()); err != nil {
+			problems = append(problems, fmt.Errorf("%s: %w", f.Name(), err))
+			// A failed transaction owns the journal until startup recovery.
+			// Never replace it or send a partially committed response.
+			if _, statErr := os.Lstat("pending.json"); !os.IsNotExist(statErr) {
+				return errors.Join(append(problems, statErr)...)
+			}
 		}
 	}
-	return errors.Join(append(problems, exchangeBoard(ctx, w.config))...)
+	if ctx.Err() != nil || transport != nil {
+		return errors.Join(append(problems, ctx.Err())...)
+	}
+	return errors.Join(append(problems, exchange())...)
 }
 
 // A DOS import can allocate a new game number. Publish its results and
@@ -218,7 +266,7 @@ func warSave(path string, v any) error {
 	if e != nil {
 		return e
 	}
-	return atomicfile.WriteFile(path, b, 0600)
+	return atomicfile.WriteFileDurable(path, b, 0600)
 }
 
 func (c warCommit) apply() error {

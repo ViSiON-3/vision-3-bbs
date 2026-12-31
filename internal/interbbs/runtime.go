@@ -182,12 +182,16 @@ func (r realm) run(ctx context.Context, mode string, slot time.Time) error {
 	return r.cycle(ctx, transportErr, process)
 }
 
+func transientExchange(err error) bool {
+	var request *url.Error
+	return errors.As(err, &request) || errors.Is(err, leaf.ErrBREQueueFull)
+}
+
 func (r realm) cycle(ctx context.Context, transportErr error, process func(context.Context, string) error) error {
 	// Only network outages and queue backpressure permit offline processing. Local staging, trust
 	// and configuration errors still require intervention.
 	if transportErr != nil {
-		var request *url.Error
-		if ctx.Err() != nil || (!errors.As(transportErr, &request) && !errors.Is(transportErr, leaf.ErrBREQueueFull)) {
+		if ctx.Err() != nil || !transientExchange(transportErr) {
 			return transportErr
 		}
 		if _, err := os.Lstat(filepath.Join("drive", game, "INUSE.FLG")); !os.IsNotExist(err) {

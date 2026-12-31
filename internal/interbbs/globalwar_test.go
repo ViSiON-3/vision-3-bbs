@@ -3,11 +3,14 @@ package interbbs
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -271,7 +274,7 @@ cp ../fixture.zip SPOOL/BOARD2.ZIP
 	}
 	lines, e := Status(root, "globalwar")
 	must(e)
-	if !strings.Contains(strings.Join(lines, " "), "done: 1") {
+	if !strings.Contains(strings.Join(lines, " "), "done: 1") || !strings.Contains(strings.Join(lines, " "), "Awaiting transport: 2") {
 		t.Fatal(lines)
 	}
 	must(dispatch("gw-status"))
@@ -333,5 +336,58 @@ func TestWarRecoveryKeepsJournalUntilGameAndReceiptDirectoriesAreDurable(t *test
 	}
 	if !removed {
 		t.Fatal("did not sync journal removal")
+	}
+}
+
+func TestWarExchangeStopsAtUnfinishedJournal(t *testing.T) {
+	warFixture(t)
+	for _, n := range []string{"a", "b"} {
+		if e := os.WriteFile("spool/in/"+n, nil, 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+	calls, imports := 0, 0
+	err := warExchange(t.Context(), func() error { calls++; return nil }, func(_ context.Context, n string) error {
+		imports++
+		if e := warSave("pending.json", warCommit{"game/WAR01.DAT": []byte(n)}); e != nil {
+			t.Fatal(e)
+		}
+		return os.ErrPermission
+	})
+	if !errors.Is(err, os.ErrPermission) || calls != 1 || imports != 1 {
+		t.Fatalf("exchange continued after partial commit: calls=%d imports=%d err=%v", calls, imports, err)
+	}
+}
+
+func TestWarExchangeImportsStagedPacketsOnlyOnTransientFailure(t *testing.T) {
+	warFixture(t)
+	if e := os.WriteFile("spool/in/packet", nil, 0600); e != nil {
+		t.Fatal(e)
+	}
+	for _, tc := range []struct {
+		err  error
+		want int
+	}{{&url.Error{Op: "send", Err: io.EOF}, 1}, {os.ErrPermission, 0}} {
+		calls, imports := 0, 0
+		err := warExchange(t.Context(), func() error { calls++; return tc.err }, func(context.Context, string) error { imports++; return nil })
+		if !errors.Is(err, tc.err) || calls != 1 || imports != tc.want {
+			t.Fatalf("calls=%d imports=%d err=%v", calls, imports, err)
+		}
+	}
+}
+
+func TestWarExchangeStopsBacklogOnCancellation(t *testing.T) {
+	warFixture(t)
+	for _, n := range []string{"a", "b"} {
+		if e := os.WriteFile("spool/in/"+n, nil, 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	calls, imports := 0, 0
+	err := warExchange(ctx, func() error { calls++; return nil }, func(context.Context, string) error { imports++; cancel(); return nil })
+	if !errors.Is(err, context.Canceled) || calls != 1 || imports != 1 {
+		t.Fatalf("calls=%d imports=%d err=%v", calls, imports, err)
 	}
 }

@@ -62,7 +62,11 @@ read the additional V3InterBBS envelope.
    roster order fixed. Use handles of 1–30 ASCII letters, digits, spaces,
    underscores or hyphens.
 
-Choose **D** for queue counts and the last cycle result. Run
+Choose **D** for queue counts and the last cycle result. **Awaiting
+transport** counts outgoing packets already moved to transport queues
+but still waiting for V3Net or binkd delivery. The exchange uses a shared
+45-second budget so the event has time to release the game lock.
+A network outage can defer sends while staged packets still import. Run
 `../../v3interbbs globalwar cycle` from the game home for a manual pass.
 Busy doors defer the event. Allow several passes for a round trip.
 GWIBBS handles game snapshots and board 1 assigns new game numbers.
