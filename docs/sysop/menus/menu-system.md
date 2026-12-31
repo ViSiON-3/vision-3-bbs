@@ -861,7 +861,8 @@ that file, so add the command there, for example in `menuedit` on `MAIN`:
 ```
 
 To take pages only from some callers, set its `ACS`; to take none, delete the
-command and its entry in `MAIN.ANS`.
+command and its entry in the art. Make either change in your own copies in
+`menus.d/` (`MAIN.CFG` and `MAIN.ANS`), not in the shipped files.
 
 The wait and the cooldown between one caller's pages are **Page Timeout** and
 **Page Cooldown** in `./config` → **Access & Security → WFC & Paging**; the caller's prompts are the `pageSysop*` strings in `./strings`.
