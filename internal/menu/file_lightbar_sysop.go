@@ -18,8 +18,8 @@ import (
 
 // fileLightbar file-management commands: edit description, kill, move,
 // rename — plus the pure decision helpers they share. They are offered to
-// whoever manages the area (files.manage: a co-sysop, or a role granting it
-// there, #1044), and each one checks again, against the stored record and
+// whoever manages the area (files.manage: a co-sysop, its sponsor, or a role
+// granting it there, #1044), and each one checks again, against the stored record and
 // the area as they are, just before it changes anything.
 
 // msgNoLongerManage is the notice when files.manage was taken away while

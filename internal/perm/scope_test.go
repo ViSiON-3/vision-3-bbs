@@ -180,6 +180,10 @@ func TestFilesManage(t *testing.T) {
 		{"co-sysop", &user.User{AccessLevel: 250}, Scope{Area: "GAMES"}, "co-sysop level"},
 		{"a file area called PRIVMAIL", member("utils"), Scope{Area: "PRIVMAIL"}, ""},
 		{"no area", member("utils"), Scope{}, ""},
+		{"the area's sponsor", &user.User{ID: 7, AccessLevel: 20}, Scope{Area: "GAMES", SponsorID: 7}, "sponsor of GAMES"},
+		{"sponsor of another area", &user.User{ID: 7, AccessLevel: 20}, Scope{Area: "UTILS", SponsorID: 8}, ""},
+		{"an area with no sponsor", &user.User{AccessLevel: 20}, Scope{Area: "UTILS"}, ""},
+		{"deleted sponsor", &user.User{ID: 7, AccessLevel: 20, DeletedUser: true}, Scope{Area: "GAMES", SponsorID: 7}, ""},
 	} {
 		d := Check(tt.u, FilesManage, tt.at, levels, roles)
 		if d.Source() != tt.want {

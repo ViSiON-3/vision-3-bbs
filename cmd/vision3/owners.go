@@ -14,7 +14,7 @@ import (
 	"github.com/ViSiON-3/vision-3-bbs/internal/user"
 )
 
-// accountIDFor is idFor for BindSponsors and BindUploaders: the ID of the
+// accountIDFor is idFor for the BindSponsors methods and BindUploaders: the ID of the
 // live account with handle, 0 when there is none. A retired handle (a
 // purged or renamed account had it, #1048) binds to nobody, whoever might
 // hold it after a sysop released it: a name from before IDs that matches a
@@ -32,7 +32,7 @@ func accountIDFor(um *user.UserMgr) func(string) int {
 	}
 }
 
-// accountNameFor is nameFor for BindSponsors: the current handle of the
+// accountNameFor is nameFor for the BindSponsors methods: the current handle of the
 // live account with ID id.
 func accountNameFor(um *user.UserMgr) func(int) (string, bool) {
 	return func(id int) (string, bool) {
@@ -67,6 +67,23 @@ func bindSponsors(um *user.UserMgr, mm *message.MessageManager) error {
 	return nil
 }
 
+// bindFileSponsors is bindSponsors for the file areas (#1206): at startup
+// and after file_areas.json reloads.
+func bindFileSponsors(um *user.UserMgr, fm *file.FileManager) error {
+	if um == nil || fm == nil {
+		return nil
+	}
+	if err := um.RetiredListError(); err != nil {
+		slog.Error("not binding file area sponsors: the retired-handle list can't be read", "error", err)
+		return err
+	}
+	if _, _, err := fm.BindSponsors(accountIDFor(um), accountNameFor(um)); err != nil {
+		slog.Error("binding file area sponsors to accounts failed; the areas left unbound have no sponsor until it succeeds", "error", err)
+		return err
+	}
+	return nil
+}
+
 // bindUploaders binds file records with no uploader ID to the accounts
 // holding their uploaders' handles (#1020): at startup, and after the file
 // areas reload (#1053), so a record restored or edited in while the BBS
@@ -95,17 +112,31 @@ func bindUploaders(um *user.UserMgr, fm *file.FileManager) error {
 	return nil
 }
 
-// checkSponsors adds doctor's findings on message area sponsors (#1020): a
-// sponsor that names no account, one whose account is gone, and one whose
+// checkSponsors adds doctor's findings on message area sponsors (#1020).
+func checkSponsors(configDir, root string, add func(string, doctorSeverity, string, string)) {
+	checkAreaSponsors("message area sponsors", filepath.Join(configDir, "message_areas.json"), "the Sponsor Menu or the config editor", root, add)
+}
+
+// checkFileSponsors adds doctor's findings on file area sponsors (#1206).
+func checkFileSponsors(configDir, root string, add func(string, doctorSeverity, string, string)) {
+	checkAreaSponsors("file area sponsors", filepath.Join(configDir, "file_areas.json"), "the config editor", root, add)
+}
+
+// checkAreaSponsors reports, as the check name, on the sponsors in the areas
+// file at path, which are set from setFrom: a sponsor that names no account, one whose account is gone, and one whose
 // name no longer matches its account (a rename, or a hand edit of "sponsor"
 // that left the old "sponsor_id"). An unbound sponsor is fine: the BBS binds
 // it at its next start.
-func checkSponsors(configDir, root string, add func(string, doctorSeverity, string, string)) {
-	data, err := os.ReadFile(filepath.Join(configDir, "message_areas.json"))
+func checkAreaSponsors(name, path, setFrom, root string, add func(string, doctorSeverity, string, string)) {
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return // reported by the areas check
 	}
-	var areas []message.MessageArea
+	var areas []struct {
+		Tag       string `json:"tag"`
+		Sponsor   string `json:"sponsor"`
+		SponsorID int    `json:"sponsor_id"`
+	}
 	if json.Unmarshal(data, &areas) != nil {
 		return
 	}
@@ -124,7 +155,6 @@ func checkSponsors(configDir, root string, add func(string, doctorSeverity, stri
 			byID[u.ID] = u.Handle
 		}
 	}
-	const name = "message area sponsors"
 	problems := 0
 	for _, a := range areas {
 		if a.Sponsor == "" || a.SponsorID == 0 {
@@ -132,15 +162,15 @@ func checkSponsors(configDir, root string, add func(string, doctorSeverity, stri
 		}
 		handle, live := byID[a.SponsorID]
 		switch {
-		case a.SponsorID == message.NoSponsorID:
+		case a.SponsorID < 0: // NoSponsorID, in both kinds of area
 			add(name, doctorWarn, fmt.Sprintf("area %s: sponsor %q matched no account, so the area has no sponsor", a.Tag, a.Sponsor),
-				"Set the sponsor again from the Sponsor Menu or the config editor once the account exists.")
+				"Set the sponsor again from "+setFrom+" once the account exists.")
 		case !live:
 			add(name, doctorWarn, fmt.Sprintf("area %s: sponsor %q was account #%d, which no longer exists or is deleted, so the area has no sponsor", a.Tag, a.Sponsor, a.SponsorID),
 				"Set a new sponsor, or clear it.")
 		case !strings.EqualFold(handle, a.Sponsor):
 			add(name, doctorWarn, fmt.Sprintf("area %s: sponsor is account #%d, now %q, but the area names %q", a.Tag, a.SponsorID, handle, a.Sponsor),
-				"If the account was renamed, nothing is wrong: the BBS updates the name the next time it loads the areas. If you meant to change the sponsor, set it from the Sponsor Menu or the config editor: an edit to \"sponsor\" alone leaves \"sponsor_id\" on the old account.")
+				"If the account was renamed, nothing is wrong: the BBS updates the name the next time it loads the areas. If you meant to change the sponsor, set it from "+setFrom+": an edit to \"sponsor\" alone leaves \"sponsor_id\" on the old account.")
 		default:
 			continue
 		}

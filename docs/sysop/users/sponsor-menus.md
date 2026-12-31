@@ -10,6 +10,8 @@ Sysops and co-sysops automatically have sponsor access to all areas.
 
 A sponsor also moderates their area's messages from the message reader: they can delete any message in it, edit one in a local area, or move one to another local area. See [Moderating Messages](#moderating-messages).
 
+File areas have sponsors too. They have no menu of their own: see [Sponsors](files/file-areas.md#sponsors) under File Areas.
+
 ## Access Levels
 
 The Sponsor Menu (`%` in the Messages Menu) is accessible to:

@@ -68,6 +68,56 @@ func TestCheckSponsors(t *testing.T) {
 	}
 }
 
+// Doctor reads file area sponsors as it does message area ones, and points
+// at the config editor: file areas have no Sponsor Menu.
+func TestCheckFileSponsors(t *testing.T) {
+	root := t.TempDir()
+	writeOwnersFile(t, root, "configs/file_areas.json", `[
+		{"id": 1, "tag": "OK", "path": "ok", "sponsor": "Alice", "sponsor_id": 2},
+		{"id": 2, "tag": "GONE", "path": "gone", "sponsor": "Bob", "sponsor_id": 9}
+	]`)
+	writeOwnersFile(t, root, "data/users/users.json", `[{"id": 2, "handle": "Alice"}]`)
+	var got []sponsorFinding
+	checkFileSponsors(filepath.Join(root, "configs"), root, func(name string, status doctorSeverity, message, fix string) {
+		got = append(got, sponsorFinding{name, message, status})
+		if strings.Contains(fix, "Sponsor Menu") {
+			t.Errorf("fix names the Sponsor Menu: %s", fix)
+		}
+	})
+	if len(got) != 1 || got[0].status != doctorWarn || got[0].name != "file area sponsors" ||
+		!strings.Contains(got[0].message, `area GONE: sponsor "Bob" was account #9, which no longer exists`) {
+		t.Errorf("findings = %+v", got)
+	}
+	if s := doctorSection("file area sponsors"); s != doctorSection("file areas") {
+		t.Errorf("file area sponsors are listed under %q, file areas under %q", s, doctorSection("file areas"))
+	}
+}
+
+// A sponsor set by name in the config editor is bound when the file areas
+// reload, not at the next start (#1206).
+func TestFileAreasReloadBindsSponsors(t *testing.T) {
+	tmp := t.TempDir()
+	configDir := filepath.Join(tmp, "configs")
+	writeOwnersFile(t, tmp, "configs/file_areas.json", `[{"id":1,"tag":"ONE","name":"One","path":"one"}]`)
+	fileMgr, err := file.NewFileManager(filepath.Join(tmp, "data"), configDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	um, err := user.NewUserManager(filepath.Join(tmp, "users"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ann, _ := um.AddUser("password1", "Ann", "Ann Here", "")
+	writeOwnersFile(t, tmp, "configs/file_areas.json", `[{"id":1,"tag":"ONE","name":"One","path":"one","sponsor":"ann"}]`)
+	cw := &ConfigWatcher{rootConfigPath: configDir, menuExecutor: &menu.MenuExecutor{FileMgr: fileMgr}, userMgr: um}
+	if err := cw.applyFileAreas(); err != nil {
+		t.Fatal(err)
+	}
+	if a, _ := fileMgr.GetAreaByID(1); a == nil || !a.SponsoredBy(ann.ID) {
+		t.Errorf("area = %+v, want sponsor #%d", a, ann.ID)
+	}
+}
+
 func TestCheckUserIDMark(t *testing.T) {
 	for _, tc := range []struct {
 		mark string
