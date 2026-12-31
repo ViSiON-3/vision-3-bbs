@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ViSiON-3/vision-3-bbs/internal/atomicfile"
 	"github.com/ViSiON-3/vision-3-bbs/internal/breftn"
 	"github.com/ViSiON-3/vision-3-bbs/internal/config"
 )
@@ -298,5 +299,46 @@ func TestBRERosterEditKeepsLongHostLists(t *testing.T) {
 	m = press(t, m, "e", "enter")
 	if m.bre.problem != "" || len(m.bre.entries[0].Hosts) != 89 {
 		t.Fatalf("hosts after edit: %d %q", len(m.bre.entries[0].Hosts), m.bre.problem)
+	}
+}
+
+// Catches a half-applied update: if board.json cannot be written, the
+// installed roster must go back, or the exchange runs on mismatched files.
+func TestBRERosterUpdateRestoresRosterWhenBoardJSONFails(t *testing.T) {
+	m, root := installedLeague(t)
+	before := readRoster(t, root, "drive/1/BRNODES.DAT")
+	breWrite = func(path string, data []byte, perm os.FileMode) error {
+		if filepath.Base(path) == "board.json" {
+			return os.ErrPermission
+		}
+		return atomicfile.WriteFile(path, data, perm)
+	}
+	t.Cleanup(func() { breWrite = atomicfile.WriteFile })
+	m = typeText(t, press(t, m, "a"), "East; 21:400/103")
+	m = press(t, m, "enter", "enter")
+	wantScreen(t, m, "permission denied")
+	if got := readRoster(t, root, "drive/1/BRNODES.DAT"); got != before {
+		t.Fatalf("installed roster left ahead of board.json:\n%q", got)
+	}
+}
+
+// Catches an installed game taking another network's addresses and links
+// when two networks share a local address, and an entry that cannot be
+// saved again because its name holds the field separator.
+func TestBRERosterUpdateRefusesAnotherNetworkAndEditsSeparatorInNames(t *testing.T) {
+	m, root := installedLeague(t)
+	before := readRoster(t, root, "board.json")
+	m.configs.FTN.Networks["other"] = m.configs.FTN.Networks["lab"]
+	m = press(t, m, "esc", "esc", "esc", "esc", "f", "down", "c", "7", "enter", "enter")
+	m = typeText(t, press(t, m, "a"), "East; 21:400/103")
+	m = press(t, m, "enter", "enter")
+	wantScreen(t, m, "another league or FTN network")
+	if got := readRoster(t, root, "board.json"); got != before {
+		t.Fatalf("board.json changed:\n%s", got)
+	}
+	m.bre.entries[1].Name = "North; Annex"
+	m = press(t, m, "up", "e", "enter")
+	if m.bre.problem != "" || m.bre.entries[1].Name != "North, Annex" {
+		t.Fatalf("edit of a name with a separator: %q %q", m.bre.entries[1].Name, m.bre.problem)
 	}
 }

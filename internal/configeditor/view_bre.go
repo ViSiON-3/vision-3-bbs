@@ -199,6 +199,9 @@ func (m Model) viewBRE() string {
 		default:
 			line("Authenticated binkd links found for boards " + strings.Trim(fmt.Sprint(w.roster.NextHops()), "[]") + ".")
 		}
+		if w.roster.Local != 0 && len(w.entries) > 1 {
+			line("This follows HOST routing. Check a ROUTE.CFG override yourself.")
+		}
 		if w.held {
 			line("The installed game keeps its old roster until those links exist.")
 		}

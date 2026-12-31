@@ -37,7 +37,9 @@ subscription is needed.
    to directly.
 5. The export screen lists the boards yours exchanges files with and
    names any that lack a password-protected binkd link. Add those links
-   in FTN setup, then return. Once none are missing, **Enter** continues
+   in FTN setup, then return. The list follows the roster's HOST
+   routing. If you override it with your own **ROUTE.CFG**, check those
+   links yourself. Once none are missing, **Enter** continues
    with step 3 of the join instructions below to install your own board.
 
 ### Changing the roster later

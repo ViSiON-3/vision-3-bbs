@@ -67,7 +67,9 @@ func rosterLine(e breftn.Entry) string {
 	for i, h := range e.Hosts {
 		hosts[i] = strconv.Itoa(h)
 	}
-	return strings.Join([]string{strconv.Itoa(e.Board), e.Name, e.Address, e.City, e.State, e.Country, strings.Join(hosts, " ")}, "; ")
+	// A roster from elsewhere can hold the field separator in its text.
+	text := func(v string) string { return strings.ReplaceAll(v, ";", ",") }
+	return strings.Join([]string{strconv.Itoa(e.Board), text(e.Name), e.Address, text(e.City), text(e.State), text(e.Country), strings.Join(hosts, " ")}, "; ")
 }
 
 func rosterEntry(line string) (breftn.Entry, error) {
@@ -221,7 +223,7 @@ func (m Model) exportRoster() error {
 	if _, e := os.Stat(filepath.Join(filepath.Dir(path), "board.json")); e == nil && len(w.missing) > 0 {
 		w.held = true
 	} else if r.Local != 0 {
-		if w.live, err = breUpdateInstalled(filepath.Dir(path), r, links, w.config.League); err != nil {
+		if w.live, err = breUpdateInstalled(filepath.Dir(path), r, links, w.config.League, w.domains[w.cursor]); err != nil {
 			return err
 		}
 	}
@@ -231,12 +233,18 @@ func (m Model) exportRoster() error {
 
 // A roster edit reaches an installed game without a reset. Game data,
 // BBS.CFG and the board's own number stay as they are.
-func breUpdateInstalled(base string, r breftn.Roster, links map[int]bool, league int) (bool, error) {
+func breUpdateInstalled(base string, r breftn.Roster, links map[int]bool, league int, network string) (bool, error) {
 	file := filepath.Join(base, "board.json")
-	raw, err := os.ReadFile(file)
-	if errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(file); errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
+	lock := filepath.Join(base, "cycle.lock")
+	if err := os.Mkdir(lock, 0700); err != nil {
+		return false, errors.New("the game or its exchange is busy, try again in a minute")
+	}
+	defer func() { _ = os.Remove(lock) }()
+	// Read under the lock, so another update cannot commit in between.
+	raw, err := os.ReadFile(file)
 	if err != nil {
 		return false, err
 	}
@@ -244,8 +252,8 @@ func breUpdateInstalled(base string, r breftn.Roster, links map[int]bool, league
 	if err = json.Unmarshal(raw, &c); err != nil {
 		return false, err
 	}
-	if c.FTN == nil || c.League != league {
-		return false, fmt.Errorf("%s holds another league, use a different league number or home", base)
+	if c.FTN == nil || c.League != league || c.Network != network {
+		return false, errors.New("this home holds another league or FTN network")
 	}
 	// BBS.CFG carries the installed number and address. The exchange finds
 	// this board by them, so neither can change without a fresh install.
@@ -255,11 +263,6 @@ func breUpdateInstalled(base string, r breftn.Roster, links map[int]bool, league
 	if len(r.Addresses) < 2 {
 		return false, errors.New("an installed league needs at least two boards")
 	}
-	lock := filepath.Join(base, "cycle.lock")
-	if err = os.Mkdir(lock, 0700); err != nil {
-		return false, errors.New("the game or its exchange is busy, try again in a minute")
-	}
-	defer func() { _ = os.Remove(lock) }()
 	// A manual v3bre exchange and BRE itself reserve the game this way.
 	flag := filepath.Join(c.Game, "INUSE.FLG")
 	inUse, err := os.OpenFile(flag, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
@@ -288,16 +291,26 @@ func breUpdateInstalled(base string, r breftn.Roster, links map[int]bool, league
 	if err != nil {
 		return false, err
 	}
-	for _, f := range []breFile{{filepath.Join(c.Game, c.RosterName()), r.Data}, local} {
-		if old, e := os.ReadFile(f.path); e == nil && bytes.Equal(old, f.data) {
-			continue
-		}
-		if err = atomicfile.WriteFile(f.path, f.data, 0600); err != nil {
+	roster := filepath.Join(c.Game, c.RosterName())
+	old, err := os.ReadFile(roster)
+	if err != nil {
+		return false, err
+	}
+	if !bytes.Equal(old, r.Data) {
+		if err = breWrite(roster, r.Data, 0600); err != nil {
 			return true, err
+		}
+	}
+	if !bytes.Equal(raw, local.data) {
+		// The exchange must never see a roster that board.json does not match.
+		if err = breWrite(file, local.data, 0600); err != nil {
+			return true, errors.Join(err, breWrite(roster, old, 0600))
 		}
 	}
 	return true, nil
 }
+
+var breWrite = atomicfile.WriteFile
 
 // continueRoster hands the exported roster to the join steps, which install
 // the coordinator's own board like any other.
