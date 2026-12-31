@@ -204,6 +204,26 @@ status before clearing stale locks. To roll back, stop the board, save
 current files and restore the backed-up files, preserving later
 edits. Archive the game and spool separately.
 
+## Announce the league
+
+Once a BRE league is installed, the wizard drafts a public announcement
+for you to post. From **Door Programs → InterBBS League Setup** press
+**A**, confirm the BRE home, then enter an optional public contact and an
+optional note such as rules or a deadline.
+
+The preview starts with the draft for players on your board. **T**
+switches to the draft for SysOps of other boards, which lists the steps
+to join over the league's transport. **C** asks your terminal to copy the
+draft to its clipboard. **X** writes `ANNOUNCE-PLAYERS.TXT` or
+`ANNOUNCE-BOARDS.TXT` in the BRE home. Edit the file as you like. A
+second **X** is needed before a changed file is replaced.
+
+The wizard never posts or sends anything. A draft carries the game,
+league number, season, transport, network name, your board's name and
+number, the board count and what you typed. It leaves out member
+addresses, the roster, hub keys and local paths. Keep passwords and
+league secrets out of the contact and note.
+
 ## Configure the hub manually
 
 Build and run ViSiON/3 with the updated hub. Each participating board needs
