@@ -7,7 +7,7 @@ This page explains every door setting and how doors behave while they run. **Set
 ## InterBBS leagues
 
 In `./config`, choose **7 Door Programs → 3 InterBBS League Setup**.
-Press **E** for [Falcon’s Eye](#falcons-eye-106), **P** for [The Pit shared sessions](#the-pit-shared-sessions),
+Press **S** for [Solar Realms Elite](#solar-realms-elite), **E** for [Falcon’s Eye](#falcons-eye-106), **P** for [The Pit shared sessions](#the-pit-shared-sessions),
 **R**, **U** or **O** for [Iron Ox](#iron-ox-310), **B** for [Barren Realms Elite](v3net/bre.md) or **L** for
 [LORD with Inter-LORD](v3net/interlord.md). Use a separate working
 directory for each game. BRE and Inter-LORD can share a V3Net
@@ -126,6 +126,54 @@ from `.009` to `.00A`. Check the game log (`colony/OX0.LOG` for Rust,
 for maintenance exit code 10 and verify results
 in the game. After an interruption check for a running DOS session and
 back up the game before investigating stale locks or pending deliveries.
+
+### Solar Realms Elite
+
+Three boards can take turns in one Solar Realms Elite 0.994b galaxy.
+The host runs the game. Guests need only the ViSiON/3 helper and their
+own private invitation. The helper uses a direct TLS connection, so you
+don't need an FTN or V3Net subscription.
+
+1. Put `v3interbbs` in each BBS root. On the host, unpack the game and
+   its data under `doors/sre/game`. Use a dedicated directory. Back up an
+   existing galaxy before copying it, and never run a second writer.
+2. Choose an engine and prepare a reset galaxy before running the wizard.
+   Keep the original uppercase DOS filenames, including `DATA/SYSTEM.II`,
+   `DATA/GALAXY.II` and `DATA/EMPIRE.II`. Create `NEWS` and `BACKUP`
+   if missing. **Reset erases a galaxy. Only reset a fresh installation.**
+   - **N** selects the [native C++ reconstruction](https://github.com/joeshaw/sre-reconstructed).
+     Build it separately and copy the executable to `doors/sre/sre-native`.
+     From the game directory, run `../sre-native reset` for a new game.
+   - **H** selects DOSBox-X. Put `dosbox-x` on the host's PATH and
+     `SRE.EXE` in the game directory. For a new game, mount that directory
+     as C:, set the DOS guest date to today **minus 44 years**, and run
+     `SRE RESET`. Leave COM1 available for direct serial I/O.
+   - Both adapters use that shifted year because of the game's calendar.
+     This supports host dates through December 11, 2043. Keep the same
+     calendar when importing saves. Test engine changes on an offline copy.
+     Check the galaxy start time during reset. Players can join and read
+     mail before the first turn becomes available.
+3. In **7 → 3 → S**, select **N** or **H**. Enter a host IP and TCP port
+   reachable by all three boards. The default `127.0.0.1:35791` works
+   only on one machine. Allow guest boards through the firewall.
+4. From `doors/sre`, run `../../v3interbbs sre host` continuously.
+   Keep `host.json` and `play.json` private. Securely send `invite2.json`
+   to one guest and `invite3.json` to the other. On each guest select
+   **7 → 3 → S → J** and enter its invitation path. Keep board assignments
+   stable. SRE identifies players by board number and BBS user ID.
+5. Restart each BBS and select **Solar Realms Elite** in Doors.
+   Only one caller can enter at a time. After a dropped connection the
+   same caller can reopen the door within 90 seconds, subject to their
+   original time limit. After expiry the process ends and unsaved progress
+   may be lost.
+
+The host checks at startup and every minute for daily maintenance.
+It waits for an idle galaxy, runs `SRE MAINTENANCE` and records the
+successful local date in `maintenance.date`. Failures go to the host log
+and retry on the next idle check. No separate BBS event is needed.
+If a crash leaves `sre.lock` or `game/INUSE.SR`, stop the host, confirm
+no game or maintenance process remains and back up the galaxy before
+clearing stale locks.
 
 ### The Pit shared sessions
 

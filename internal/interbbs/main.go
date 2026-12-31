@@ -30,6 +30,8 @@ func Run(mode string) int {
 			fmt.Print("\r\nFalcon's Eye unavailable. Try again later.\r\n")
 		case "ox-play":
 			fmt.Print("\r\nIron Ox unavailable. Check league initialization or try later.\r\n")
+		case "sre-play":
+			fmt.Print("\r\nSolar Realms Elite is unavailable. Please try again later.\r\n")
 		case "pit-play":
 			fmt.Print("\r\nThe Pit is unavailable. Please try again later.\r\n")
 		case "lord-play":

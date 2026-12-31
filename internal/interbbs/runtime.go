@@ -25,10 +25,12 @@ var game string
 
 func dispatch(mode string) (result error) {
 	switch mode {
+	case "sre-host", "sre-play":
+		return runShared("sre", mode[4:])
 	case "pit-host":
-		return runPit("host")
+		return runShared("pit", "host")
 	case "pit-play":
-		return runPit("play")
+		return runShared("pit", "play")
 	}
 	if mode == "ox-status" || mode == "fe-status" || mode == "bre-status" || mode == "lord-status" {
 		name := "bre"

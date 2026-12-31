@@ -154,7 +154,7 @@ exec cat <&3 >&3
 	}()
 	dial := func(board int, user uint32) *tls.Conn {
 		p := pitInvite{h.Address, h.Certificate, board, h.Tokens[board-1]}
-		cfg, e := p.client()
+		cfg, e := p.clientFor("pit")
 		if e != nil {
 			t.Fatal(e)
 		}

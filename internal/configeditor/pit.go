@@ -10,17 +10,22 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/config"
 	"github.com/ViSiON-3/vision-3-bbs/internal/interbbs"
 )
 
-func (m Model) installPit() (err error) {
+func (m Model) installShared() (err error) {
 	if m.dirty {
 		return errors.New("save pending configuration changes first")
 	}
 	w := m.bre
-	base := filepath.Join(w.root, "doors", "pit")
+	game, name := "pit", "The Pit"
+	if strings.HasPrefix(w.step, "sre") {
+		game, name = "sre", "Solar Realms Elite"
+	}
+	base := filepath.Join(w.root, "doors", game)
 	exe := filepath.Join(w.root, "v3interbbs")
 	if runtime.GOOS == "windows" {
 		exe += ".exe"
@@ -31,6 +36,11 @@ func (m Model) installPit() (err error) {
 	var files map[string][]byte
 	address := w.input.Value()
 	switch w.step {
+	case "sreNative", "sreHost":
+		if address == "" {
+			return errors.New("enter a listen address")
+		}
+		files, err = interbbs.SREFiles(base, address, nil, w.step == "sreNative")
 	case "pitHost":
 		if _, err = exec.LookPath("dosbox-x"); err != nil {
 			return err
@@ -43,19 +53,23 @@ func (m Model) installPit() (err error) {
 		files, err = interbbs.PitFiles(address, nil)
 	case "pitNative":
 		files, err = interbbs.NativePitFiles(base, address)
-	case "pitJoin":
+	case "pitJoin", "sreJoin":
 		invite, e := os.ReadFile(brePath(w.root, address))
 		if e != nil {
 			return e
 		}
-		files, err = interbbs.PitFiles("", invite)
+		if game == "sre" {
+			files, err = interbbs.SREFiles(base, "", invite, false)
+		} else {
+			files, err = interbbs.PitFiles("", invite)
+		}
 	default:
 		return errors.New("unknown Pit setup option")
 	}
 	if err != nil {
 		return err
 	}
-	if w.step != "pitJoin" {
+	if w.step != game+"Join" {
 		// The invitation endpoint doubles as the host listener.
 		listener, e := net.Listen("tcp", address)
 		if e != nil {
@@ -65,7 +79,7 @@ func (m Model) installPit() (err error) {
 			return err
 		}
 	}
-	d := config.DoorConfig{Code: "PIT", Name: "The Pit", Type: "native", Commands: []string{exe, "pit", "play"}, WorkingDirectory: "doors/pit"}
+	d := config.DoorConfig{Code: strings.ToUpper(game), Name: name, Type: "native", Commands: []string{exe, game, "play"}, WorkingDirectory: "doors/" + game}
 	for _, cat := range m.configs.Server.DoorCategories {
 		if cat.Code == "GAMES" {
 			d.Category = "GAMES"

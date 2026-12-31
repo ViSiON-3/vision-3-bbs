@@ -35,17 +35,18 @@ type pitInvite struct {
 	Token       []byte
 }
 type pitHost struct {
+	SRE               bool `json:",omitempty"`
 	Native            bool `json:",omitempty"`
 	Address           string
 	Certificate, Seed []byte
 	Tokens            [][]byte
 }
 
-func (p pitInvite) client() (*tls.Config, error) {
+func (p pitInvite) clientFor(kind string) (*tls.Config, error) {
 	host, port, e := net.SplitHostPort(p.Address)
 	n, _ := strconv.Atoi(port)
 	if e != nil || host == "" || net.ParseIP(host).IsUnspecified() || n < 1 || n > 65535 || len(p.Token) != 32 || p.Board < 1 || p.Board > 3 {
-		return nil, errors.New("invalid Pit invitation")
+		return nil, errors.New("invalid shared game invitation")
 	}
 	cert, e := x509.ParseCertificate(p.Certificate)
 	if e != nil {
@@ -53,10 +54,10 @@ func (p pitInvite) client() (*tls.Config, error) {
 	}
 	pool := x509.NewCertPool()
 	pool.AddCert(cert)
-	if _, e = cert.Verify(x509.VerifyOptions{Roots: pool, DNSName: "pit.invalid"}); e != nil {
+	if _, e = cert.Verify(x509.VerifyOptions{Roots: pool, DNSName: kind + ".invalid"}); e != nil {
 		return nil, e
 	}
-	return &tls.Config{RootCAs: pool, ServerName: "pit.invalid", MinVersion: tls.VersionTLS13}, nil
+	return &tls.Config{RootCAs: pool, ServerName: kind + ".invalid", MinVersion: tls.VersionTLS13}, nil
 }
 
 // PitFiles prepares private host and board credentials or validates a join invitation.
@@ -65,13 +66,16 @@ func PitFiles(address string, invite []byte) (map[string][]byte, error) {
 }
 
 func pitFiles(address string, invite []byte, native bool) (map[string][]byte, error) {
+	return sharedFiles("pit", address, invite, native)
+}
+func sharedFiles(kind, address string, invite []byte, native bool) (map[string][]byte, error) {
 	files := map[string][]byte{}
 	if address == "" {
 		var p pitInvite
 		if e := json.Unmarshal(invite, &p); e != nil {
 			return nil, e
 		}
-		if _, e := p.client(); e != nil {
+		if _, e := p.clientFor(kind); e != nil {
 			return nil, e
 		}
 		files["play.json"] = invite
@@ -82,18 +86,18 @@ func pitFiles(address string, invite []byte, native bool) (map[string][]byte, er
 		return nil, e
 	}
 	now := time.Now()
-	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), DNSNames: []string{"pit.invalid"}, NotBefore: now.Add(-time.Hour), NotAfter: now.AddDate(10, 0, 0), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), DNSNames: []string{kind + ".invalid"}, NotBefore: now.Add(-time.Hour), NotAfter: now.AddDate(10, 0, 0), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
 	der, e := x509.CreateCertificate(rand.Reader, tmpl, tmpl, pub, key)
 	if e != nil {
 		return nil, e
 	}
-	h := pitHost{Native: native, Address: address, Certificate: der, Seed: key.Seed()}
+	h := pitHost{SRE: kind == "sre", Native: native, Address: address, Certificate: der, Seed: key.Seed()}
 	for i := 1; i <= 3; i++ {
 		token := make([]byte, 32)
 		rand.Read(token)
 		h.Tokens = append(h.Tokens, token)
 		p := pitInvite{address, der, i, token}
-		if _, e = p.client(); e != nil {
+		if _, e = p.clientFor(kind); e != nil {
 			return nil, e
 		}
 		name := fmt.Sprintf("invite%d.json", i)
@@ -125,7 +129,7 @@ func pitMinutes(value string) uint16 {
 	return uint16(minutes)
 }
 
-func runPit(mode string) error {
+func runShared(kind, mode string) error {
 	b, e := os.ReadFile(mode + ".json")
 	if e != nil {
 		return e
@@ -137,20 +141,23 @@ func runPit(mode string) error {
 		if e = json.Unmarshal(b, &h); e != nil {
 			return e
 		}
+		if h.SRE != (kind == "sre") {
+			return errors.New("wrong game host file")
+		}
 		return h.serve(ctx)
 	}
 	var p pitInvite
 	if e = json.Unmarshal(b, &p); e != nil {
 		return e
 	}
-	cfg, e := p.client()
+	cfg, e := p.clientFor(kind)
 	if e != nil {
 		return e
 	}
 	id, parseErr := strconv.ParseUint(os.Getenv("BBS_USERID"), 10, 32)
 	mins := pitMinutes(os.Getenv("BBS_TIMELEFT"))
 	if parseErr != nil || id == 0 || mins == 0 {
-		return errors.New("invalid Pit caller or time limit")
+		return errors.New("invalid shared game caller or time limit")
 	}
 	c, e := tls.DialWithDialer(&net.Dialer{Timeout: 10 * time.Second}, "tcp", p.Address, cfg)
 	if e != nil {
@@ -176,10 +183,11 @@ func pitStreams(charset string, input, output io.Reader) (io.Reader, io.Reader) 
 }
 
 type pitHub struct {
-	native bool
-	mu     sync.Mutex
-	nodes  [3]*pitSession
-	entry  chan struct{}
+	sre, maintaining bool
+	native           bool
+	mu               sync.Mutex
+	nodes            [3]*pitSession
+	entry            chan struct{}
 }
 
 // A session owns a node until the game exits. Only the authenticated peer can
@@ -198,7 +206,13 @@ func (h pitHost) serve(ctx context.Context) error {
 	if len(h.Seed) != 32 || len(h.Tokens) != 3 {
 		return errors.New("invalid host credentials")
 	}
-	if h.Native {
+	lock := "pit.lock"
+	if h.SRE {
+		lock = "sre.lock"
+		if err := checkSRE(".", h.Native); err != nil {
+			return err
+		}
+	} else if h.Native {
 		if e := checkNativePit("."); e != nil {
 			return e
 		}
@@ -207,7 +221,7 @@ func (h pitHost) serve(ctx context.Context) error {
 	} else if _, e := os.Stat("drive/PIT4/PIT.EXE"); e != nil {
 		return e
 	}
-	release, e := reserve("pit.lock")
+	release, e := reserve(lock)
 	if e != nil {
 		return e
 	}
@@ -224,10 +238,14 @@ func (h pitHost) serve(ctx context.Context) error {
 func (h pitHost) accept(ctx context.Context, ln net.Listener) error {
 	ctx, cancel := context.WithCancel(ctx)
 	context.AfterFunc(ctx, func() { _ = ln.Close() })
-	hub := &pitHub{native: h.Native, entry: make(chan struct{}, 1)}
+	hub := &pitHub{sre: h.SRE, native: h.Native, entry: make(chan struct{}, 1)}
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	defer cancel()
+	if h.SRE {
+		wg.Add(1)
+		go func() { defer wg.Done(); hub.scheduleSRE(ctx) }()
+	}
 	slots := make(chan struct{}, 24)
 	for {
 		c, e := ln.Accept()
@@ -269,6 +287,9 @@ func (h *pitHub) attach(ctx context.Context, c net.Conn, l pitLogin, wg *sync.Wa
 	var s *pitSession
 	free := -1
 	for i, v := range h.nodes {
+		if h.sre && (i > 0 || h.maintaining) {
+			break
+		}
 		if v == nil && free < 0 {
 			free = i
 		}
@@ -285,14 +306,16 @@ func (h *pitHub) attach(ctx context.Context, c net.Conn, l pitLogin, wg *sync.Wa
 			defer wg.Done()
 			defer cancel()
 			var e error
-			if h.native {
+			if h.sre {
+				e = runGalaxy(run, h.native, s, int(l.Minutes), time.Now())
+			} else if h.native {
 				e = s.launchNative(run, free+1, int(l.Minutes))
 			} else {
 				e = s.launch(run, h.entry, free+1, int(l.Minutes))
 			}
 			if e != nil {
-				slog.Warn("Pit session ended", "player", name, "error", e)
-				s.output([]byte("\r\nPit session ended.\r\n"))
+				slog.Warn("shared session ended", "player", name, "error", e)
+				s.output([]byte("\r\nGame session ended.\r\n"))
 			}
 			s.mu.Lock()
 			if s.peer != nil {
@@ -307,7 +330,11 @@ func (h *pitHub) attach(ctx context.Context, c net.Conn, l pitLogin, wg *sync.Wa
 	}
 	h.mu.Unlock()
 	if s == nil {
-		_, _ = fmt.Fprint(c, "\r\nAll Pit nodes busy.\r\n")
+		if h.sre {
+			_, _ = fmt.Fprint(c, "\r\nSRE busy. One player per galaxy. Please try again later.\r\n")
+		} else {
+			_, _ = fmt.Fprint(c, "\r\nAll Pit nodes busy.\r\n")
+		}
 		return
 	}
 	s.mu.Lock()
@@ -317,7 +344,9 @@ func (h *pitHub) attach(ctx context.Context, c net.Conn, l pitLogin, wg *sync.Wa
 		return
 	}
 	s.peer = c
-	if s.serial == nil {
+	if s.serial == nil && h.sre {
+		s.send([]byte("\r\nWaiting for Solar Realms Elite.\r\n"))
+	} else if s.serial == nil {
 		if h.native {
 			s.send([]byte("\r\nWaiting for The Pit.\r\n"))
 		} else {

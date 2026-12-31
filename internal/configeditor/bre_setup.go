@@ -248,7 +248,7 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	w := m.bre
 	w.problem = ""
 	key := k.String()
-	if w.step == "pitReady" && key == "enter" {
+	if (w.step == "pitReady" || w.step == "sreReady") && key == "enter" {
 		key = "esc"
 	}
 	if key == "esc" || w.step == "done" && key == "enter" {
@@ -298,30 +298,37 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "enter":
 			w.step = "diagnostics"
 		}
-	case "pit":
+	case "pit", "sre":
+		prefix, addr := w.step, "127.0.0.1:35790"
+		if prefix == "sre" {
+			addr = "127.0.0.1:35791"
+		}
 		switch key {
 		case "n", "N":
-			w.field("pitNative", "127.0.0.1:35790")
+			w.field(prefix+"Native", addr)
 		case "h", "H":
-			w.field("pitHost", "127.0.0.1:35790")
+			w.field(prefix+"Host", addr)
 		case "j", "J":
-			w.field("pitJoin", "")
+			w.field(prefix+"Join", "")
 		}
-	case "pitNative", "pitHost", "pitJoin":
+	case "pitNative", "pitHost", "pitJoin", "sreNative", "sreHost", "sreJoin":
 		if key != "enter" {
 			var cmd tea.Cmd
 			w.input, cmd = w.input.Update(k)
 			return m, cmd
 		}
-		if err := m.installPit(); err != nil {
+		if err := m.installShared(); err != nil {
 			w.problem = err.Error()
 		} else {
-			w.installed = w.step != "pitJoin"
-			w.step = "pitReady"
+			prefix := w.step[:3]
+			w.installed = w.step != prefix+"Join"
+			w.step = prefix + "Ready"
 		}
-	case "pitReady":
+	case "pitReady", "sreReady":
 	case "network":
 		switch key {
+		case "s", "S":
+			w.step = "sre"
 		case "p", "P":
 			w.step = "pit"
 		case "up":
