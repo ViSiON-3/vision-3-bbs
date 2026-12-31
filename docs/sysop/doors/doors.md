@@ -7,7 +7,7 @@ This page explains every door setting and how doors behave while they run. **Set
 ## InterBBS leagues
 
 In `./config`, choose **7 Door Programs → 3 InterBBS League Setup**.
-Press **S** for [Solar Realms Elite](#solar-realms-elite), **E** for [Falcon’s Eye](#falcons-eye-106), **P** for [The Pit shared sessions](#the-pit-shared-sessions),
+Press **G** for [Global War](#global-war), **S** for [Solar Realms Elite](#solar-realms-elite), **E** for [Falcon’s Eye](#falcons-eye-106), **P** for [The Pit shared sessions](#the-pit-shared-sessions),
 **R**, **U** or **O** for [Iron Ox](#iron-ox-310), **B** for [Barren Realms Elite](v3net/bre.md) or **L** for
 [LORD with Inter-LORD](v3net/interlord.md). Use a separate working
 directory for each game. BRE and Inter-LORD can share a V3Net
@@ -23,6 +23,47 @@ identify candidates. The cycle validates the sender inside Inter-LORD
 archives before staging them. An inbound pass means
 the DOS command ran with files waiting. Verify individual game results
 inside the game. A transport receipt alone only confirms staging.
+
+### Global War
+
+Use this for a **fresh league** of trusted ViSiON/3 boards running Global War
+3.0 beta 6. Every member needs the adapter. A stock GWIBBS mailer cannot
+read the additional V3InterBBS envelope.
+
+1. Build `v3interbbs` in the BBS root and install DOSBox-X on Unix. Put
+   the unpacked uppercase game files, your configured `WAR.CFG`, matching
+   `GWIBBS.EXE` and DOS PKZIP and PKUNZIP 2.04g in
+   `doors/globalwar/source/`. Keep registration details private.
+2. On the coordinator, create a private random secret with
+   `(umask 077 && openssl rand -hex 32 > doors/globalwar/league.secret)`
+   **once**. Give each member the same file privately. Keep the game
+   directory and backups private. Use a different secret for each league.
+3. Select **G**. On V3Net, use **C** on the hub, pick the league and season,
+   include the subscribers and save. Use **J** on every board including the
+   coordinator. For FTN choose **F**, the binkd domain, league and season.
+   All boards enter the same ordered list, for example
+   `1:100/1,1:100/2,1:100/3`. Board 1 coordinates. Configure authenticated
+   links between each member and board 1 and a separate secure inbound.
+4. Use the home directory containing `source/`. **A** installs a fresh
+   `game/`, a GWAR door and a one-minute exchange event. Restart each BBS.
+   The wizard assigns virtual DOS addresses by board number. Keep the
+   roster order fixed. Use handles of 1–30 ASCII letters, digits, spaces,
+   underscores or hyphens.
+
+Choose **D** for queue counts and the last cycle result. Run
+`../../v3interbbs globalwar cycle` from the game home for a manual pass.
+Busy doors defer the event. Allow several passes for a round trip.
+GWIBBS handles game snapshots and board 1 assigns new game numbers.
+V3InterBBS sends message additions separately, even outside a turn.
+Reading or deleting mail stays local. Members share the league secret,
+so treat every member as trusted with league data.
+
+Back up the entire home together. Preserve `spool/done`, `pending.json`
+and `before.json` when present. After a crash verify the door and DOSBox-X
+have exited before removing a stale `globalwar.lock` directory and running
+the cycle again. Failed imports remain in `spool/in`. The limit is 47 KiB
+per encrypted packet. This mode excludes HUBINIT, arbitrary attachments
+and direct exchanges with legacy nodes.
 
 ### Falcon's Eye 1.06
 

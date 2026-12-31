@@ -32,13 +32,16 @@ func dispatch(mode string) (result error) {
 	case "pit-play":
 		return runShared("pit", "play")
 	}
-	if mode == "ox-status" || mode == "fe-status" || mode == "bre-status" || mode == "lord-status" {
+	if mode == "gw-status" || mode == "ox-status" || mode == "fe-status" || mode == "bre-status" || mode == "lord-status" {
 		name := "bre"
 		if mode == "fe-status" {
 			name = "fe"
 		}
 		if mode == "ox-status" {
 			name = "ironox"
+		}
+		if mode == "gw-status" {
+			name = "globalwar"
 		}
 		if mode == "lord-status" {
 			name = "interlord"
@@ -56,6 +59,9 @@ func dispatch(mode string) (result error) {
 		name = "fe"
 		adapter = func(ctx context.Context, action string) error { return realm("fe").run(ctx, action, slot) }
 		mode = strings.TrimPrefix(mode, "fe-")
+	case "gw-play", "gw-cycle", "gw-sync":
+		name, lock, adapter = "globalwar", "globalwar.lock", globalWar
+		mode = strings.TrimPrefix(mode, "gw-")
 	case "ox-play", "ox-cycle", "ox-sync":
 		name, lock, adapter = "ironox", "ironox.lock", ironOx
 		mode = strings.TrimPrefix(mode, "ox-")
@@ -111,7 +117,7 @@ func (r realm) run(ctx context.Context, mode string, slot time.Time) error {
 	if err = json.Unmarshal(raw, &cfg); err != nil {
 		return err
 	}
-	if cfg.FalconsEye != (r == "fe") || cfg.IronOx || cfg.InterLORD != nil {
+	if cfg.GlobalWar || cfg.FalconsEye != (r == "fe") || cfg.IronOx || cfg.InterLORD != nil {
 		return errors.New("wrong game configuration")
 	}
 	if mode == "sync" {

@@ -23,8 +23,12 @@ const breSchema = `CREATE TABLE IF NOT EXISTS bre_queue (
 func (h *Hub) handleBRE(w http.ResponseWriter, r *http.Request, network, path string) {
 	lord := strings.HasSuffix(path, "/interlord")
 	ox := strings.HasSuffix(path, "/ironox")
+	gw := strings.HasSuffix(path, "/globalwar")
 	fe := strings.HasSuffix(path, "/falconseye")
 	file := "bre.json"
+	if gw {
+		file = "globalwar.json"
+	}
 	if fe {
 		file = "falconseye.json"
 	}
@@ -37,13 +41,16 @@ func (h *Hub) handleBRE(w http.ResponseWriter, r *http.Request, network, path st
 	raw, err := os.ReadFile(filepath.Join(h.cfg.DataDir, file))
 	var g protocol.BRELeague
 	node := r.Header.Get(headerNodeID)
-	if err != nil || json.Unmarshal(raw, &g) != nil || g.FalconsEye != fe || g.IronOx != ox || g.Network != network || g.Board(node) == 0 || lord != (g.InterLORD != nil) {
+	if err != nil || json.Unmarshal(raw, &g) != nil || g.GlobalWar != gw || g.FalconsEye != fe || g.IronOx != ox || g.Network != network || g.Board(node) == 0 || lord != (g.InterLORD != nil) {
 		jsonError(w, "BRE disabled or not a league member", 403)
 		return
 	}
 	// BRE league numbers are strictly positive. Reserve negative keys for
 	// Inter-LORD so both games can use the same network and season.
 	queue := g.League
+	if gw {
+		queue += 3000
+	}
 	if fe {
 		queue += 2000
 	}

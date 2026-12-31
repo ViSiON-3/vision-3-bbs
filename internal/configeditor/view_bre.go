@@ -91,7 +91,7 @@ func (m Model) viewBRE() string {
 		}
 		help = "Enter Return"
 	case "network":
-		line("B BRE   E Falcon's Eye   L Inter-LORD   F FTN/binkd   P The Pit")
+		line("G Global War  B BRE   E Falcon's Eye   L Inter-LORD   F FTN/binkd   P The Pit")
 		line("Iron Ox    R Native Rust    U DOSEMU2    O DOSBox-X    S SRE")
 		v := m.configs.V3Net
 		if !v.Enabled || len(v.Leaves) == 0 {
@@ -106,7 +106,9 @@ func (m Model) viewBRE() string {
 		}
 		help = "D Status  F FTN  Up/Down V3Net  C Create  Enter Join  Esc Cancel"
 	case "ftn":
-		if w.ox {
+		if w.gw {
+			line("Global War via binkd. Board 1 hosts.")
+		} else if w.ox {
 			line("Iron Ox via binkd. Board 1 hosts, all others join.")
 		} else if w.lord {
 			line("Inter-LORD via binkd. DOS roster sets hub and member roles.")
@@ -126,6 +128,11 @@ func (m Model) viewBRE() string {
 		line("League number supplied by the coordinator (1-999)")
 		input()
 	case "roster":
+		if w.gw {
+			line("Comma-separated FTN addresses, coordinator first, include yours")
+			input()
+			break
+		}
 		if w.ox {
 			line("Path to the coordinator's OXNODES.DAT (board 1 hosts)")
 		} else {
@@ -158,6 +165,11 @@ func (m Model) viewBRE() string {
 		}
 		help = "Up/Down Select   Space Include   Enter Review   Esc Back"
 	case "directory":
+		if w.gw {
+			line("Global War home with source/ and league.secret (32+ characters)")
+			input()
+			break
+		}
 		if w.ox {
 			line("Iron Ox home directory under the BBS root")
 			input()
@@ -197,11 +209,21 @@ func (m Model) viewBRE() string {
 			line(fmt.Sprintf("%s  %d binkd links for %d other boards", w.roster.Name, len(f.Links), len(w.config.Boards)-1))
 			line("Secure inbound " + f.Inbound)
 			line("BSO " + f.Outbound)
-			if !w.lord && len(f.Links) < len(w.config.Boards)-1 {
+			if !w.gw && !w.lord && len(f.Links) < len(w.config.Boards)-1 {
 				line("Check HOST/ROUTE.CFG for boards without direct links.")
 			}
 		}
 		line("")
+		if w.gw && w.hubFile == "" {
+			line(fmt.Sprintf("Board %d   Global War   DOSBox-X", w.board()))
+			line(w.files[len(w.files)-1].path)
+			if w.installed {
+				line("Installed door and minute exchange. Restart the board.")
+			} else {
+				help = "A Install door and minute exchange   Esc Cancel"
+			}
+			break
+		}
 		for _, f := range w.files {
 			line(f.path)
 		}
@@ -291,6 +313,9 @@ func (m Model) viewBRE() string {
 	}
 	line(help)
 	title := "BRE League Setup"
+	if w.gw {
+		title = "Global War League Setup"
+	}
 	if w.fe {
 		title = "Falcon's Eye League Setup"
 	}

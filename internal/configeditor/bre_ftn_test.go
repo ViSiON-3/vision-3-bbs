@@ -178,3 +178,28 @@ echo fresh >DATA/GAME.DAT
 	}
 	t.Fatal("missing FE exchange")
 }
+
+func TestGlobalWarGuestNeedsCoordinatorLinkAndPreservesRosterOrder(t *testing.T) {
+	m, dir := newDiskModel(t)
+	m.splashActive = false
+	m.configs.V3Net = config.V3NetConfig{}
+	m.configs.FTN = config.FTNConfig{SecureInboundPath: "secure", Networks: map[string]config.FTNNetworkConfig{"lab": {OwnAddress: "1:1/3", BinkdOutboundPath: "out", Links: []config.FTNLinkConfig{{Address: "1:1/1", SessionPassword: "private"}}}}}
+	for _, d := range []string{"secure", "out"} {
+		if e := os.MkdirAll(filepath.Join(filepath.Dir(dir), d), 0700); e != nil {
+			t.Fatal(e)
+		}
+	}
+	m = press(t, m, "7", "3", "g", "f", "enter", "1", "1", "7", "enter", "enter")
+	for _, bad := range []string{"1:1/2,1:1/1,1:1/3", "1:1/1,1:1/3,1:1/3", "1:1/1,1:1/2"} {
+		m.bre.input.SetValue(bad)
+		m = press(t, m, "enter")
+		if m.bre.step != "roster" || m.bre.problem == "" {
+			t.Fatal("accepted bad roster", bad)
+		}
+	}
+	m.bre.input.SetValue("1:1/1,1:1/2,1:1/3")
+	m = press(t, m, "enter")
+	if m.bre.step != "directory" || !m.bre.config.GlobalWar || m.bre.board() != 3 || m.bre.config.Boards[1] != "1:1/1" || m.bre.config.Season != 1 || m.bre.config.League != 117 {
+		t.Fatalf("wrong guest setup %s %s", m.bre.step, m.bre.problem)
+	}
+}
