@@ -35,12 +35,16 @@ type kitMember struct {
 	rows []string
 }
 
-// kitName is one archive per league and season, in a DOS 8.3 name.
-func (a breAnnouncement) kitName() string {
-	if a.season > 0 && a.season < 100 {
-		return fmt.Sprintf("BRE%03dS%d.ZIP", a.league, a.season)
+// kitName is one archive per league and season, in a DOS 8.3 name. Two
+// digits are all the name has room for, so a later season has no kit name.
+func (a breAnnouncement) kitName() (string, error) {
+	switch {
+	case a.season < 1:
+		return fmt.Sprintf("BRE%03d.ZIP", a.league), nil
+	case a.season > 99:
+		return "", errors.New("kit names cover seasons 1 to 99 only")
 	}
-	return fmt.Sprintf("BRE%03d.ZIP", a.league)
+	return fmt.Sprintf("BRE%03d%02d.ZIP", a.league, a.season), nil
 }
 
 // kitMembers builds every file of the setup kit from the announcement
@@ -93,13 +97,24 @@ func (a breAnnouncement) kitMembers() ([]kitMember, error) {
 // kitPreview lists the archive name and every member in full, so the SysOp
 // sees all that would be published.
 func (a breAnnouncement) kitPreview() []string {
+	name, err := a.kitName()
+	if err != nil {
+		return []string{err.Error()}
+	}
 	members, err := a.kitMembers()
 	if err != nil {
 		return []string{err.Error()}
 	}
-	rows := []string{a.kitName()}
+	rows := []string{name}
 	for _, m := range members {
-		rows = append(append(rows, "", "== "+m.name+" =="), m.rows...)
+		rows = append(rows, "", "== "+m.name+" ==")
+		for _, row := range m.rows {
+			// The panel elides a wider row. Show all of it instead.
+			for ; len(row) > announceWidth; row = row[announceWidth:] {
+				rows = append(rows, row[:announceWidth])
+			}
+			rows = append(rows, row)
+		}
 	}
 	return rows
 }
@@ -141,8 +156,13 @@ func (m Model) updateKit(key string) {
 	case "down":
 		w.cursor = min(max(0, len(w.announce.kitPreview())-11), w.cursor+1)
 	case "x", "X":
-		path := filepath.Join(w.home, w.announce.kitName())
-		if _, err := os.Lstat(path); err == nil && w.replace != path {
+		name, err := w.announce.kitName()
+		if err != nil {
+			w.problem = err.Error()
+			return
+		}
+		path := filepath.Join(w.home, name)
+		if _, err = os.Lstat(path); err == nil && w.replace != path {
 			w.replace = path
 			w.problem = "that kit exists, press X again to replace it"
 			return

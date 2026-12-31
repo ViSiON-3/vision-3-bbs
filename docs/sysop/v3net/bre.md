@@ -228,7 +228,8 @@ league secrets out of the contact and note.
 
 From the announcement preview press **K** to preview a setup kit for
 SysOps joining the league. It is one ZIP per league and season, named
-like `BRE007.ZIP` or `BRE007S2.ZIP`, and holds three files.
+like `BRE007.ZIP`, or `BRE00702.ZIP` for season 2 (seasons 1 to 99), and
+holds three files.
 
 | File | Contents |
 |------|----------|

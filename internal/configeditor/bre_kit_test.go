@@ -122,8 +122,32 @@ func TestBRESetupKitExportNeverReplacesSilently(t *testing.T) {
 	if kit := readKit(t, path); kit["README.TXT"] == "" {
 		t.Fatalf("confirmed export is not a kit: %v", kit)
 	}
-	a := breAnnouncement{league: 7, season: 2}
-	if a.kitName() != "BRE007S2.ZIP" || len(a.kitName()) > 12 {
-		t.Fatalf("season kit name = %s", a.kitName())
+	for season, want := range map[int]string{0: "BRE007.ZIP", 2: "BRE00702.ZIP", 10: "BRE00710.ZIP", 99: "BRE00799.ZIP"} {
+		if got, err := (breAnnouncement{league: 7, season: season}).kitName(); err != nil || got != want || len(got) > 12 {
+			t.Errorf("season %d kit name = %q, %v, want %s", season, got, err, want)
+		}
+	}
+}
+
+// Catches seasons past 99 sharing the seasonless kit's filename, and a
+// manifest row wider than the panel being shown with its middle elided.
+func TestBRESetupKitRefusesUnnameableSeasonAndShowsWideRows(t *testing.T) {
+	m, home := announceModel(t, ftnLeague())
+	m = press(t, m, "7", "3", "a", "enter", "enter", "enter")
+	m.bre.announce.season = 100
+	m = press(t, m, "k", "x")
+	wantScreen(t, m, "kit names cover seasons 1 to 99 only")
+	if names, _ := filepath.Glob(filepath.Join(home, "*.ZIP")); len(names) != 0 {
+		t.Fatalf("unnameable season wrote %v", names)
+	}
+	network := strings.Repeat("n", 64)
+	rows := (breAnnouncement{bbs: "Night Owl", network: network, league: 7, boards: 2}).kitPreview()
+	for _, row := range rows {
+		if len(row) > announceWidth {
+			t.Errorf("preview row would be elided: %q", row)
+		}
+	}
+	if !strings.Contains(strings.Join(rows, ""), `"network": "`+network+`"`) {
+		t.Errorf("preview lost part of the manifest:\n%s", strings.Join(rows, "\n"))
 	}
 }
