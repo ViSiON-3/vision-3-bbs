@@ -154,7 +154,7 @@ func (m Model) loadAnnounce() error {
 	} else if ks, e := loadAdminKeystore(c.Key); e == nil {
 		a.board = c.Board(ks.NodeID())
 	}
-	if c.GlobalWar || c.FalconsEye || c.IronOx || c.InterLORD != nil || a.league < 1 || a.boards < 2 || a.network == "" {
+	if c.GlobalWar || c.FalconsEye || c.IronOx || c.InterLORD != nil || a.league < 1 || a.league > 999 || a.boards < 2 || a.network == "" {
 		return errors.New("that directory does not hold a BRE league")
 	}
 	if a.bbs == "" {

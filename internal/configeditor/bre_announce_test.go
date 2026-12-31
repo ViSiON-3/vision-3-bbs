@@ -118,7 +118,8 @@ func TestBREAnnouncementExportKeepsEditsUntilConfirmed(t *testing.T) {
 }
 
 // Catches an announcement drafted for a directory with no league, another
-// game's league, or a game the drafts do not describe.
+// game's league, a league number BRE cannot use, or a game the drafts do
+// not describe.
 func TestBREAnnouncementNeedsAnInstalledBRELeague(t *testing.T) {
 	war := ftnLeague()
 	war.GlobalWar = true
@@ -130,6 +131,17 @@ func TestBREAnnouncementNeedsAnInstalledBRELeague(t *testing.T) {
 	}
 	m = press(t, m, "enter")
 	wantScreen(t, m, "no installed BRE league there, set one up first")
+	big := ftnLeague()
+	big.League = 1000
+	raw, err := json.Marshal(big)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(home, "board.json"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m = press(t, m, "enter")
+	wantScreen(t, m, "that directory does not hold a BRE league")
 	m = press(t, m, "esc", "g", "a", "enter")
 	wantScreen(t, m, "announcements cover BRE only, press B first")
 }
