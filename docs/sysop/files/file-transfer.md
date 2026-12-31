@@ -21,7 +21,7 @@ program can be added alongside sexyz.
 ## Installing sexyz
 
 The [ViSiON/3 bundles](https://github.com/ViSiON-3/vision-3-bbs/releases)
-include the transfer helper. Version 0.9.10 ships **sexyz 3.7** on all six
+include the transfer helper. Version 0.9.11 ships **sexyz 3.7** on all six
 targets. If you build ViSiON/3 from source, the simplest way to get the
 matching helper is to extract the bundle for your platform into a separate
 directory and copy the binary into your board's `bin/` directory.
@@ -31,7 +31,7 @@ directory and copy the binary into your board's `bin/` directory.
 For an upstream Unix build, use the public
 [Synchronet source](https://github.com/SynchronetBBS/sbbs/tree/ec922cc6528fb987592ffb5c719b75c2e91c9350/src/sbbs3).
 With Git, GNU Make, pkg-config and a C toolchain installed, fetch the revision
-used by ViSiON/3 v0.9.10 and use the standalone makefile. The resulting
+used by ViSiON/3 v0.9.11 and use the standalone makefile. The resulting
 binary is `out/sexyz` under the source directory.
 
 ```bash

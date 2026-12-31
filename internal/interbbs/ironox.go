@@ -14,29 +14,6 @@ import (
 	"time"
 )
 
-func (s syncer) oxSync(ctx context.Context) error {
-	if err := os.MkdirAll(s.dir, 0700); err != nil {
-		return err
-	}
-	out := filepath.Join(s.cfg.Game, "OUTBOUND")
-	if f := s.cfg.FTN; f != nil {
-		if err := s.moveFTN(ctx, f.Inbound, filepath.Join(s.cfg.Game, "INBOUND"), true); err != nil {
-			return err
-		}
-		if err := s.moveFTN(ctx, out, s.dir, false); err != nil {
-			return err
-		}
-		return s.queueFTN(ctx)
-	}
-	if err := s.receive(ctx); err != nil {
-		return err
-	}
-	if err := s.send(ctx, s.dir); err != nil {
-		return err
-	}
-	return s.send(ctx, out)
-}
-
 func oxFile(c config, name string) string {
 	if c.OxEngine == "dosemu2" {
 		name = strings.ToLower(name)
@@ -211,6 +188,10 @@ func oxPlay(ctx context.Context, c config) error {
 }
 
 func oxDOS(ctx context.Context, serial, command string) (*exec.Cmd, error) {
+	return dosBoxAt(ctx, serial, command, "drive")
+}
+
+func dosBoxAt(ctx context.Context, serial, command, mount string) (*exec.Cmd, error) {
 	bin, err := os.ReadFile("dosbox.path")
 	if err != nil {
 		return nil, err
@@ -219,8 +200,8 @@ func oxDOS(ctx context.Context, serial, command string) (*exec.Cmd, error) {
 	if err = os.WriteFile("dos.conf", []byte(cfg), 0600); err != nil {
 		return nil, err
 	}
-	args := []string{"-fastlaunch", "-conf", "dos.conf", "-c", "mount c drive", "-c", "c:", "-c", "config -securemode"}
-	if serial == "disabled" {
+	args := []string{"-fastlaunch", "-conf", "dos.conf", "-c", "mount c " + mount, "-c", "c:", "-c", "config -securemode"}
+	if mount == "drive" && serial == "disabled" {
 		args = append(args, "-c", "cd ox")
 	}
 	args = append(args, "-c", command, "-c", "exit")

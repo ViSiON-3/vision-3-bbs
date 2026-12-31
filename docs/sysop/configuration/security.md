@@ -66,6 +66,17 @@ Limits how many simultaneous connections a single IP address can make.
 - **Default:** 3 — prevents connection flooding from a single source
 - Useful for preventing multi-connection abuse and mitigating simple DoS attempts
 
+### SSH connections without a session
+
+An SSH client has two minutes from connection to start a shell or subsystem
+(such as WFC administration). This includes time spent confirming the host
+key and signing in. Authentication alone does not stop the timer.
+
+The timer stays off while any session is active. When the last session ends,
+the client has another two minutes to start a new one before the server closes
+the connection. This fixed timeout applies automatically and does not limit
+the length of an active session.
+
 ## Bot Defense
 
 ViSiON/3 offers two optional, pre-login defenses aimed specifically at automated
