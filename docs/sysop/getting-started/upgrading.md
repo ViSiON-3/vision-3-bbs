@@ -393,4 +393,4 @@ effect on restart and needs no configuration. Active sessions are unaffected.
 Check **D** on the main menu after upgrading. The stock menu opens the
 searchable door picker. Existing `MAIN.CFG` overrides and customized
 `DOORSM` menus are preserved. To opt in, follow the
-[generated menu instructions](../doors/generated-menu.md#upgrading-a-customized-doors-menu).
+[generated menu instructions](doors/generated-menu.md#upgrading-a-customized-doors-menu).
