@@ -184,6 +184,10 @@ configuration outside it.
 3. Allow several minute cycles. Ask the other SysOp to check **Play Game**,
    reply and exit. Confirm the reply arrives in your game.
 
+Once the round trip works, press **A** in League Setup to draft an
+announcement for your callers or for other SysOps. See
+[Announce the league](v3net/bre.md#announce-the-league).
+
 If the message stalls, check the `bre_exchange` event log and spool.
 A V3Net receipt confirms staging at the peer. With FTN, look for a
 `.dlo` flow and a `GOT` response for the filename in the binkd log.

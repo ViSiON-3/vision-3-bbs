@@ -42,6 +42,10 @@ type breSetup struct {
 	entries                    []breftn.Entry
 	cursor2                    int
 	missing                    []int
+	// Public announcement drafting.
+	announce        breAnnouncement
+	forBoards       bool
+	replace, notice string
 }
 type breLoaded struct {
 	owner  *breSetup
@@ -374,6 +378,8 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 				dir = "doors/lord"
 			}
 			w.field("diagnostics", dir)
+		case "a", "A":
+			w.field("announce", w.realmHome())
 		case "w", "W", "g", "G", "e", "E", "r", "R", "u", "U", "o", "O", "l", "L", "b", "B":
 			choice := strings.ToLower(key)
 			engine, ox := map[string]string{"r": "rust", "u": "dosemu2", "o": ""}[choice]
@@ -441,11 +447,28 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 				w.problem = err.Error()
 			}
 		}
-	case "diagnostics", "league", "season", "directory", "ftnLeague", "ftnSeason", "roster", "rosterEntry", "rosterHome":
+	case "announceDraft":
+		m.updateAnnounce(key)
+	case "diagnostics", "league", "season", "directory", "ftnLeague", "ftnSeason", "roster", "rosterEntry", "rosterHome", "announce", "announceContact", "announceNote":
 		if key != "enter" {
 			var cmd tea.Cmd
 			w.input, cmd = w.input.Update(k)
 			return m, cmd
+		}
+		switch w.step {
+		case "announce":
+			if e := m.loadAnnounce(); e != nil {
+				w.problem = e.Error()
+			}
+			return m, nil
+		case "announceContact":
+			w.announce.contact = announceText(w.input.Value())
+			w.field("announceNote", "")
+			return m, nil
+		case "announceNote":
+			w.announce.note = announceText(w.input.Value())
+			w.step, w.cursor, w.forBoards = "announceDraft", 0, false
+			return m, nil
 		}
 		if w.step == "rosterEntry" {
 			if e := w.saveEntry(); e != nil {

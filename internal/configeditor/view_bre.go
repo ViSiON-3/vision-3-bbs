@@ -40,6 +40,32 @@ func (m Model) viewBRE() string {
 	case "diagnostics":
 		line("Check status in the game directory")
 		input()
+	case "announce":
+		line("Announce the league installed in this game directory")
+		input()
+	case "announceContact":
+		line("Public contact for questions, or leave empty")
+		line("For example: netmail to the SysOp, or an email address.")
+		input()
+		line("Never enter a password or league secret here.")
+	case "announceNote":
+		line("Rules, deadline or other note to add, or leave empty")
+		input()
+	case "announceDraft":
+		rows := w.announce.draft(w.forBoards)
+		for _, row := range rows[w.cursor:min(len(rows), w.cursor+11)] {
+			line(row)
+		}
+		line("")
+		audience := "For players here"
+		if w.forBoards {
+			audience = "For SysOps of other boards"
+		}
+		if w.notice != "" {
+			audience = w.notice
+		}
+		line(audience)
+		help = "T Audience  C Copy  X Export text  Up/Down Scroll  Esc Done"
 	case "report":
 		for _, row := range w.report[w.cursor:min(len(w.report), w.cursor+11)] {
 			line(row)
@@ -122,7 +148,7 @@ func (m Model) viewBRE() string {
 		if !v.Enabled || len(v.Leaves) == 0 {
 			heading("League network")
 			line("Enable a V3Net subscription in section 6 or press F for FTN.")
-			help = "F FTN/binkd    D Status    Esc Back"
+			help = "F FTN/binkd    D Status    A Announce    Esc Back"
 		} else {
 			heading(fmt.Sprintf("V3Net subscriptions   %d of %d     Up/Down to select", w.network+1, len(v.Leaves)))
 			start := min(max(0, w.network-1), max(0, len(v.Leaves)-3))
@@ -131,7 +157,7 @@ func (m Model) viewBRE() string {
 				choice(i == w.network, fmt.Sprintf("%-18s %s", sub.Network, sub.HubURL))
 			}
 			line("Create on the hub first. Then join on each board.")
-			help = "C Create   Enter Join   F FTN/binkd   D Status   Esc Back"
+			help = "C Create  Enter Join  F FTN/binkd  D Status  A Announce  Esc Back"
 		}
 	case "ftn":
 		if w.gw {
