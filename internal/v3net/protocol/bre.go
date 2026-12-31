@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/breftn"
 	"github.com/ViSiON-3/vision-3-bbs/internal/lha"
@@ -118,11 +119,17 @@ type BREConfig struct {
 	Spool string `json:"spool"`
 }
 
-// ValidateBREHub restricts game traffic to HTTPS or local test hubs.
+// ValidateBREHub restricts game traffic to HTTPS or a hub on this machine.
+// The hosting wizard subscribes a hub to itself at http://localhost.
 func ValidateBREHub(origin string) error {
 	u, err := url.Parse(origin)
-	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" ||
-		(u.Scheme != "https" && (u.Scheme != "http" || (u.Hostname() != "127.0.0.1" && u.Hostname() != "::1"))) {
+	host := ""
+	if err == nil {
+		host = u.Hostname()
+	}
+	loopback := host == "127.0.0.1" || host == "::1" || strings.EqualFold(host, "localhost")
+	if err != nil || host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" ||
+		(u.Scheme != "https" && (u.Scheme != "http" || !loopback)) {
 		return errors.New("use an HTTPS hub origin or HTTP loopback")
 	}
 	return nil
