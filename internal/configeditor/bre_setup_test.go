@@ -42,7 +42,7 @@ func TestBREWizardSignedCreateJoinAndNoOverwrite(t *testing.T) {
 		m.configs.V3Net.Enabled = true
 		m.configs.V3Net.Leaves = []config.V3NetLeafConfig{{Network: "pilot", HubURL: ts.URL, HubPubKey: host.PubKeyBase64()}}
 		*m = press(t, *m, "7", "3")
-		wantScreen(t, *m, "BRE League Setup", "pilot")
+		wantScreen(t, *m, "InterBBS League Setup", "Selected league game   BRE", "pilot")
 	}
 	a.configs.V3Net.Hub = config.V3NetHubConfig{Enabled: true, DataDir: data, Networks: []config.V3NetHubNetwork{{Name: "pilot"}}}
 	load := func(m Model, k string) Model {
@@ -204,4 +204,24 @@ func TestBREWizardAssignsConsecutiveNumbersAndPreservesCoordinator(t *testing.T)
 		t.Fatalf("bad selection: %+v", w.config.BRELeague)
 	}
 	wantScreen(t, m, "Bad?[2J??Name")
+}
+
+func TestLeagueSetupSeparatesGamesFromSubscriptionsAndShowsPrerequisites(t *testing.T) {
+	m, _ := newDiskModel(t)
+	m.splashActive = false
+	m.configs.V3Net = config.V3NetConfig{Enabled: true}
+	for _, n := range []string{"first", "second", "third", "last"} {
+		m.configs.V3Net.Leaves = append(m.configs.V3Net.Leaves, config.V3NetLeafConfig{Network: n, HubURL: "https://example.org"})
+	}
+	m = press(t, m, "7", "3")
+	wantScreen(t, m, "Supported league games", "Shared games", "Solar Realms Elite", "doors/bre/drive/N/", "register the door", "V3Net subscriptions", "first")
+	m = press(t, m, "g", "down", "down", "down")
+	wantScreen(t, m, "Global War - DOSBox-X", "doors/globalwar/source/", "4 of 4", "> last")
+	if strings.Count(m.View(), "https://example.org") != 3 || strings.Count(m.View(), "\n") >= m.height {
+		t.Fatal("subscriptions overflowed the panel")
+	}
+	m = press(t, m, "r")
+	wantScreen(t, m, "Iron Ox - Rust", "data/ directory")
+	m = press(t, m, "l")
+	wantScreen(t, m, "Install LORD and Inter-LORD")
 }

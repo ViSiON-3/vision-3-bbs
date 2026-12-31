@@ -7,6 +7,13 @@ This page explains every door setting and how doors behave while they run. **Set
 ## InterBBS leagues
 
 In `./config`, choose **7 Door Programs → 3 InterBBS League Setup**.
+The first screen lists all supported games. Select a league game to
+see which files to prepare and where to put them. Supply the game files
+yourself. Choose **Install** in this wizard to register the door without
+adding it to Door Programs first. Saving files alone skips registration.
+For The Pit and Solar Realms Elite, only the host needs the game files.
+Joining boards use the host’s invitation instead of a V3Net subscription.
+
 Press **G** or **W** for [Global War](#global-war), **S** for [Solar Realms Elite](#solar-realms-elite), **E** for [Falcon’s Eye](#falcons-eye-106), **P** for [The Pit shared sessions](#the-pit-shared-sessions),
 **R**, **U** or **O** for [Iron Ox](#iron-ox-310), **B** for [Barren Realms Elite](v3net/bre.md) or **L** for
 [LORD with Inter-LORD](v3net/interlord.md). Use a separate working

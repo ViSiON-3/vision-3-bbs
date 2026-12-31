@@ -91,21 +91,47 @@ func (m Model) viewBRE() string {
 		}
 		help = "Enter Return"
 	case "network":
-		line("Global War  G DOSBox-X  W DOSEMU2   B BRE   E Falcon's Eye")
-		line("L Inter-LORD   F FTN/binkd   P The Pit")
-		line("Iron Ox    R Native Rust    U DOSEMU2    O DOSBox-X    S SRE")
+		heading := func(text string) { lines = append(lines, menuHeaderStyle.Render(fmt.Sprintf(" %-69s", text))) }
+		heading("Supported league games   Press a letter to select")
+		line("[B] BRE             [E] Falcon's Eye       [L] Inter-LORD")
+		line("Global War          [G] DOSBox-X           [W] DOSEMU2")
+		line("Iron Ox             [O] DOSBox-X           [U] DOSEMU2   [R] Rust")
+		line("")
+		heading("Shared games   Host or join by invitation")
+		line("[P] The Pit         [S] Solar Realms Elite")
+		line("")
+		heading("Selected league game   " + w.leagueName())
+		switch {
+		case w.gw:
+			line("Put game files in doors/globalwar/source/ and league.secret")
+			line("in doors/globalwar/. Use the same secret on all boards.")
+		case w.ox && w.engine == "rust":
+			line("Put ironox and its data/ directory in doors/ironox/.")
+		case w.ox:
+			line("Unpack Iron Ox 3.10 into doors/ironox/drive/OX/.")
+		case w.lord:
+			line("Install LORD and Inter-LORD in doors/lord/ first.")
+		default:
+			line("Get your board number N from the league, then unpack the game")
+			line("in " + w.realmHome() + "/drive/N/ before the directory step.")
+		}
+		line("At review, press A to register the door. No need to add it first.")
+		line("")
 		v := m.configs.V3Net
 		if !v.Enabled || len(v.Leaves) == 0 {
-			line("For V3Net, enable a subscription first in section 6.")
+			heading("League network")
+			line("Enable a V3Net subscription in section 6 or press F for FTN.")
+			help = "F FTN/binkd    D Status    Esc Back"
 		} else {
-			for i := max(0, w.network-6); i < min(len(v.Leaves), max(0, w.network-6)+7); i++ {
+			heading(fmt.Sprintf("V3Net subscriptions   %d of %d     Up/Down to select", w.network+1, len(v.Leaves)))
+			start := min(max(0, w.network-1), max(0, len(v.Leaves)-3))
+			for i := start; i < min(len(v.Leaves), start+3); i++ {
 				sub := v.Leaves[i]
 				choice(i == w.network, fmt.Sprintf("%-18s %s", sub.Network, sub.HubURL))
 			}
-			line("")
-			line("Create on the hub first. Each invited board then chooses Join.")
+			line("Create on the hub first. Then join on each board.")
+			help = "C Create   Enter Join   F FTN/binkd   D Status   Esc Back"
 		}
-		help = "D Status  F FTN  Up/Down V3Net  C Create  Enter Join  Esc Cancel"
 	case "ftn":
 		if w.gw {
 			line("Global War via binkd. Board 1 hosts.")
@@ -313,18 +339,9 @@ func (m Model) viewBRE() string {
 		line("")
 	}
 	line(help)
-	title := "BRE League Setup"
-	if w.gw {
-		title = "Global War League Setup - " + w.warEngineName()
-	}
-	if w.fe {
-		title = "Falcon's Eye League Setup"
-	}
-	if w.ox {
-		title = "Iron Ox League Setup - " + map[string]string{"": "DOSBox-X", "rust": "Rust", "dosemu2": "DOSEMU2"}[w.engine]
-	}
-	if w.lord {
-		title = "Inter-LORD League Setup"
+	title := w.leagueName() + " League Setup"
+	if w.step == "network" {
+		title = "InterBBS League Setup"
 	}
 	if strings.HasPrefix(w.step, "sre") {
 		title = "Solar Realms Elite - Shared Sessions"
@@ -334,4 +351,19 @@ func (m Model) viewBRE() string {
 	}
 	box := lipgloss.NewStyle().Border(lipgloss.NormalBorder()).Render(menuHeaderStyle.Render(centerText(title, 70)) + "\n" + strings.Join(lines, "\n"))
 	return m.globalHeaderLine() + "\n" + lipgloss.Place(m.width, m.height-1, lipgloss.Center, lipgloss.Center, box)
+}
+
+func (w *breSetup) leagueName() string {
+	switch {
+	case w.gw:
+		return "Global War - " + w.warEngineName()
+	case w.fe:
+		return "Falcon's Eye"
+	case w.ox:
+		return "Iron Ox - " + map[string]string{"": "DOSBox-X", "rust": "Rust", "dosemu2": "DOSEMU2"}[w.engine]
+	case w.lord:
+		return "Inter-LORD"
+	default:
+		return "BRE"
+	}
 }

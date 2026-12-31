@@ -212,7 +212,7 @@ func TestGlobalWarDosemuSelectionSurvivesFTNSetup(t *testing.T) {
 	if !m.bre.gw || m.bre.ox || m.bre.engine != "dosemu2" {
 		t.Fatal("lost Global War DOSEMU2 selection")
 	}
-	wantScreen(t, m, "Global War League Setup - DOSEMU2")
+	wantScreen(t, m, "Global War - DOSEMU2 League Setup")
 }
 
 func TestGlobalWarInstallRegistersCoordinatorWithoutPublishingSecrets(t *testing.T) {
