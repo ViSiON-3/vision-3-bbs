@@ -10,7 +10,6 @@ import (
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/breftn"
 	"github.com/ViSiON-3/vision-3-bbs/internal/ftn"
-	"github.com/ViSiON-3/vision-3-bbs/internal/jam"
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/protocol"
 )
 
@@ -84,17 +83,7 @@ func (m Model) configureMailer(roster breftn.Roster) error {
 	if other, e := os.Stat(brePath(w.root, insecure)); e == nil && os.SameFile(secureInfo, other) {
 		return errors.New("separate secure and nonsecure binkd inbound directories")
 	}
-	for _, l := range network.Links {
-		a, e := jam.ParseAddress(l.Address)
-		if e != nil || strings.TrimSpace(l.SessionPassword) == "" || strings.TrimSpace(l.SessionPassword) == "-" {
-			continue
-		}
-		for id, addr := range roster.Addresses {
-			if id != roster.Local && addr == a.String() {
-				f.Links[id] = true
-			}
-		}
-	}
+	f.Links = breLinks(network, roster)
 	if len(f.Links) == 0 {
 		return errors.New("add an authenticated binkd link to a league peer first")
 	}

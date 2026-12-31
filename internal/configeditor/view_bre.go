@@ -143,7 +143,8 @@ func (m Model) viewBRE() string {
 			if w.fe {
 				line("Falcon's Eye via binkd. Board 1 hosts, all others join.")
 			} else {
-				line("Join an existing BRE league via binkd")
+				line("BRE via binkd. Join with a coordinator's roster, or press C to")
+				line("create a league or update its roster.")
 			}
 		}
 		for i := max(0, w.cursor-6); i < min(len(w.domains), max(0, w.cursor-6)+7); i++ {
@@ -151,9 +152,56 @@ func (m Model) viewBRE() string {
 			choice(i == w.cursor, domain+"   "+m.configs.FTN.Networks[domain].OwnAddress)
 		}
 		help = "Up/Down Select FTN network   Enter Next   Esc Back"
+		if !w.gw && !w.fe && !w.ox && !w.lord {
+			help = "Up/Down Select network   Enter Join   C Create/Update   Esc Back"
+		}
 	case "ftnLeague":
-		line("League number supplied by the coordinator (1-999)")
+		if w.create {
+			line("League number (1-999). Keep it for the life of the league.")
+		} else {
+			line("League number supplied by the coordinator (1-999)")
+		}
 		input()
+	case "rosterEdit":
+		line(fmt.Sprintf("League %03d roster   %s", w.config.League, w.rosterFile()))
+		line("  No  Name                  Address          Hosts")
+		start := min(max(0, w.cursor2-4), max(0, len(w.entries)-9))
+		for i := start; i < min(len(w.entries), start+9); i++ {
+			e := w.entries[i]
+			choice(i == w.cursor2, fmt.Sprintf("%3d  %-20.20s  %-15.15s  %s", e.Board, e.Name, e.Address, strings.Trim(fmt.Sprint(e.Hosts), "[]")))
+		}
+		line("Hosts are the boards that send everything through that board.")
+		help = "A Add   E Edit   D Delete   Enter Export   Esc Back"
+	case "rosterEntry":
+		line("board; name; address; city; state; country; hosted boards")
+		input()
+		line("Example: 2; Pier 7; 21:1/102; Houston; TX; USA; 3 4")
+		line("Only the first three are required. Use full FTN addresses.")
+		help = "Enter Save   Esc Cancel"
+	case "rosterDone":
+		line("Exported " + w.rosterFile())
+		line("Send this file and the league number to every board. It holds")
+		line("names and addresses only. Exchange passwords privately.")
+		line("")
+		switch {
+		case w.roster.Local == 0:
+			line("This board is not on the roster yet.")
+		case len(w.entries) < 2:
+			line("Add the other boards, then export again.")
+		case len(w.missing) > 0:
+			line("This board exchanges files with: " + strings.Trim(fmt.Sprint(w.roster.NextHops()), "[]"))
+			line("No password-protected binkd link yet for: " + strings.Trim(fmt.Sprint(w.missing), "[]"))
+		default:
+			line("Authenticated binkd links found for boards " + strings.Trim(fmt.Sprint(w.roster.NextHops()), "[]") + ".")
+		}
+		if w.live {
+			line("The installed game and board.json now use this roster.")
+			help = "Esc Back"
+		} else if w.roster.Local == 0 || len(w.entries) < 2 || len(w.missing) > 0 {
+			help = "Esc Back to the roster"
+		} else {
+			help = "Enter Install this board   Esc Back"
+		}
 	case "roster":
 		if w.gw {
 			line("Comma-separated FTN addresses, coordinator first, include yours")
