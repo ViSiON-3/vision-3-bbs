@@ -45,14 +45,18 @@ selects BRE. The network choices appear on the same screen.
 3. Make the hub [reachable over HTTPS](v3net/hub-tls.md). Give the other
    SysOps the network name, hub URL and hub public key through a trusted
    channel. BRE allows plain HTTP only on loopback.
-4. Follow the subscription steps below on your own board too. In
-   **Hosted Networks**, select the network, press **N** for nodes and
-   approve pending participants with **A**.
+4. The hosting wizard has already subscribed your board to its own
+   network at `http://localhost:<port>`. Keep that subscription and do
+   not add a second one. After the restart, check its **Hub Key** as in
+   step 3 below.
+5. As other boards subscribe, open **Hosted Networks**, select the
+   network, press **N** for nodes and approve pending participants
+   with **A**.
 
-### Subscribe every board, including the host
+### Subscribe each joining board
 
-1. If joining someone else's league, get the network name, URL and hub
-   key from the coordinator. Enable **V3Net** in **1 → 2 Server Setup**.
+1. Get the network name, URL and hub key from the coordinator. Enable
+   **V3Net** in **1 → 2 Server Setup**.
    Leave **V3Net Hub** off on a joining board.
 2. Open **6 ViSiON/3 Networking → 2 Subscriptions** and press **I**.
    Enter the network name and hub URL, configure the subscription,
