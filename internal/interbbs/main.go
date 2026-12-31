@@ -26,6 +26,9 @@ type config = protocol.BREConfig
 func Run(mode string) int {
 	if err := dispatch(mode); err != nil {
 		switch mode {
+		case "gw-play":
+			record("gw-play.log", err.Error())
+			fmt.Print("\r\nGlobal War unavailable. Please try again later.\r\n")
 		case "fe-play":
 			fmt.Print("\r\nFalcon's Eye unavailable. Try again later.\r\n")
 		case "ox-play":
@@ -61,6 +64,9 @@ func exchange(ctx context.Context, path string) error {
 	var cfg config
 	if err = json.Unmarshal(data, &cfg); err != nil {
 		return err
+	}
+	if cfg.GlobalWar {
+		return errors.New("use globalwar sync")
 	}
 	if cfg.IronOx {
 		return errors.New("use ironox sync")
@@ -111,6 +117,9 @@ type syncer struct {
 func (s syncer) call(ctx context.Context, q protocol.BRERequest) (protocol.BREResponse, error) {
 	q.League = s.cfg.League
 	q.Season = s.cfg.Season
+	if s.cfg.GlobalWar {
+		return s.client.ExchangeGlobalWar(ctx, q)
+	}
 	if s.cfg.IronOx {
 		return s.client.ExchangeIronOx(ctx, q)
 	} else if s.cfg.FalconsEye {
@@ -123,8 +132,11 @@ func (s syncer) call(ctx context.Context, q protocol.BRERequest) (protocol.BRERe
 }
 
 func (s syncer) sync(ctx context.Context) (err error) {
+	if s.cfg.GlobalWar {
+		return s.syncQueues(ctx, filepath.Join(s.cfg.Spool, "in"), filepath.Join(s.cfg.Spool, "out"))
+	}
 	if s.cfg.IronOx {
-		return s.oxSync(ctx)
+		return s.syncQueues(ctx, filepath.Join(s.cfg.Game, "INBOUND"), filepath.Join(s.cfg.Game, "OUTBOUND"))
 	}
 	flag := filepath.Join(s.cfg.Game, "INUSE.FLG")
 	f, err := os.OpenFile(flag, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
@@ -261,6 +273,9 @@ func (s syncer) deliver(r protocol.BREResponse) error {
 		return err
 	}
 	target := filepath.Join(s.cfg.Game, "IN", p.Name)
+	if s.cfg.GlobalWar {
+		target = filepath.Join(s.cfg.Spool, "in", p.Name)
+	}
 	if s.cfg.IronOx {
 		target = filepath.Join(s.cfg.Game, "INBOUND", p.Name)
 	}
@@ -308,4 +323,27 @@ func (s syncer) deliver(r protocol.BREResponse) error {
 	}
 	slog.Info("game packet staged for import", "file", p.Name, "bytes", len(p.Data), "id", r.ID)
 	return nil
+}
+
+func (s syncer) syncQueues(ctx context.Context, in, out string) error {
+	if err := os.MkdirAll(s.dir, 0700); err != nil {
+		return err
+	}
+
+	if f := s.cfg.FTN; f != nil {
+		if err := s.moveFTN(ctx, f.Inbound, in, true); err != nil {
+			return err
+		}
+		if err := s.moveFTN(ctx, out, s.dir, false); err != nil {
+			return err
+		}
+		return s.queueFTN(ctx)
+	}
+	if err := s.receive(ctx); err != nil {
+		return err
+	}
+	if err := s.send(ctx, s.dir); err != nil {
+		return err
+	}
+	return s.send(ctx, out)
 }

@@ -123,6 +123,9 @@ func breRegistration(root, configs string, d config.DoorConfig, event config.Eve
 		}
 	}
 	key, title := "B", "Barren Realms Elite"
+	if strings.HasPrefix(d.Code, "GWAR") {
+		key, title = "G", d.Name
+	}
 	if strings.HasPrefix(d.Code, "FE") {
 		key, title = "F", d.Name
 	}
@@ -248,7 +251,7 @@ func (m *Model) installBRE() (err error) {
 	game := filepath.Dir(w.files[0].path)
 	exe := filepath.Join(w.root, "v3interbbs")
 	shared := true
-	if _, e := os.Stat(exe); os.IsNotExist(e) && !w.fe && !w.lord && !w.ox {
+	if _, e := os.Stat(exe); os.IsNotExist(e) && !w.fe && !w.lord && !w.ox && !w.gw {
 		exe = filepath.Join(w.root, "v3bre")
 		shared = false
 	}
@@ -256,7 +259,7 @@ func (m *Model) installBRE() (err error) {
 		return e
 	}
 	emulator, err := exec.LookPath("dosbox")
-	if w.ox {
+	if w.ox || w.gw {
 		emulator, err = exec.LookPath("dosbox-x")
 	}
 	if w.engine == "rust" {
@@ -273,7 +276,7 @@ func (m *Model) installBRE() (err error) {
 			return errors.New("use an absolute DOSEMU2 binary path")
 		}
 		emulator, err = exec.LookPath(emulator)
-	} else if w.lord || w.ox {
+	} else if w.lord || w.ox || w.gw {
 		if raw, e := os.ReadFile(filepath.Join(base, "dosbox.path")); e == nil {
 			bin := strings.TrimSpace(string(raw))
 			if !filepath.IsAbs(bin) {
@@ -307,7 +310,14 @@ func (m *Model) installBRE() (err error) {
 	}
 	event := config.EventConfig{ID: "bre_exchange", Name: "BRE exchange and daily maintenance", Command: exe, Args: []string{"cycle"}, WorkingDirectory: base, Enabled: true, Schedule: "* * * * *", TimeoutSeconds: 55}
 	lockName := "cycle.lock"
-	if w.lord {
+	if w.gw {
+		door.SingleInstance = false
+		lockName = "globalwar.lock"
+		door.Code, door.Name = fmt.Sprintf("GWAR%d", w.board()), "Global War"
+		event.ID, event.Name = "globalwar_exchange", "Global War exchange"
+		door.Commands = []string{exe, "globalwar", "play"}
+		event.Args = []string{"globalwar", "cycle"}
+	} else if w.lord {
 		lockName = "lord.lock"
 		door.Code, door.Name = fmt.Sprintf("LORD%d", w.board()), "Legend of the Red Dragon"
 		event.ID, event.Name = "interlord_exchange", "Inter-LORD exchange and daily maintenance"
@@ -355,7 +365,7 @@ func (m *Model) installBRE() (err error) {
 	}
 	defer func() { _ = os.Remove(lock) }()
 	var names []string
-	if !w.lord && !w.ox {
+	if !w.lord && !w.ox && !w.gw {
 		names = []string{"BRREG.DAT", "COORD.KEY", "BACKUP", "BULLETIN", "DATA"}
 		if w.fe {
 			names[0] = "FEREG.DAT"
@@ -378,6 +388,15 @@ func (m *Model) installBRE() (err error) {
 		if err != nil {
 			return err
 		}
+	} else if w.gw {
+		if err = os.Mkdir(game, 0700); err != nil {
+			return err
+		}
+		defer func() {
+			if err != nil {
+				_ = os.Remove(game)
+			}
+		}()
 	} else if err = saveBRE(files); err != nil {
 		return err
 	}
@@ -387,13 +406,13 @@ func (m *Model) installBRE() (err error) {
 			pathName = "dosemu.path"
 		}
 		path := breFile{filepath.Join(base, pathName), []byte(emulator)}
-		if w.ox {
+		if w.ox || w.gw {
 			files = append(files, path)
 		} else if err = saveBRE([]breFile{path}); err != nil {
 			return err
 		}
 	}
-	if w.ox {
+	if w.ox || w.gw {
 		var published []breFile
 		defer func() {
 			if err == nil {
@@ -421,7 +440,7 @@ func (m *Model) installBRE() (err error) {
 		}
 	}
 	var dest string
-	if !w.lord && !w.ox {
+	if !w.lord && !w.ox && !w.gw {
 		stage, err := w.stageBRE(base, game, exe)
 		if stage != "" {
 			defer func() { _ = os.RemoveAll(stage) }()

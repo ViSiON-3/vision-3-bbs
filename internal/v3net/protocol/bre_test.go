@@ -27,3 +27,22 @@ func TestBRERefusesAmbiguousRosterAndUnsafeDOSNames(t *testing.T) {
 		t.Fatal("ambiguous membership")
 	}
 }
+
+func TestGlobalWarRoutesOnlyThroughCoordinator(t *testing.T) {
+	g := BRELeague{Network: "pilot", GlobalWar: true, League: 117, Season: 1, Boards: map[int]string{1: "0123456789abcdef", 2: "123456789abcdef0", 3: "23456789abcdef01"}}
+	const suffix = ".0123456789ABCDEF0123456789ABCDEF"
+	for _, route := range []string{"117G0102", "117G0301"} {
+		if _, _, err := BREPacketRoute(route+suffix, g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, bad := range []string{"117G0203" + suffix, "117G0104" + suffix, "117G0101" + suffix, "118G0102" + suffix, "117B0102.001", "117G0102.001", "117G0102" + suffix + ".1", ""} {
+		if _, _, err := BREPacketRoute(bad, g); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+	g.IronOx = true
+	if g.Board(g.Boards[1]) != 0 {
+		t.Fatal("ambiguous game roster accepted")
+	}
+}

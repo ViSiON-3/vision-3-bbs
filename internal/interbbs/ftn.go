@@ -67,7 +67,7 @@ func (s syncer) exchangeFTN(ctx context.Context, address string) error {
 }
 
 // binkd's postfix rename style appends .1, .2, ... on collision.
-var binkdCollision = regexp.MustCompile(`^([0-9]{3}[BFX][0-9A-F]{4}\.[0-9A-F]{3})\.[1-9][0-9]*$`)
+var binkdCollision = regexp.MustCompile(`^([0-9]{3}[BFX][0-9A-F]{4}\.[0-9A-F]{3}|[0-9]{3}G[0-9A-F]{4}\.[0-9A-F]{32})\.[1-9][0-9]*$`)
 
 // Link before unlink prevents overwriting a reused DOS filename. Both
 // directories must share a volume. A retry can finish an interrupted move.

@@ -14,6 +14,7 @@ import (
 
 // BRELeague maps door links to subscribers or FTN addresses. InterLORD selects the ZIP-based routing rules.
 type BRELeague struct {
+	GlobalWar  bool           `json:"globalwar,omitempty"`
 	FalconsEye bool           `json:"falconseye,omitempty"`
 	IronOx     bool           `json:"ironox,omitempty"`
 	InterLORD  *InterLORD     `json:"interlord,omitempty"`
@@ -26,10 +27,14 @@ type BRELeague struct {
 var breNetwork = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
 var breNode = regexp.MustCompile(`^[0-9a-f]{16}$`)
 var decimalSequence = regexp.MustCompile(`^[0-9]{3}$`)
+var gwFile = regexp.MustCompile(`^[0-9]{3}G[0-9A-F]{4}\.[0-9A-F]{32}$`)
 var breFile = regexp.MustCompile(`^[0-9]{3}[BFX][0-9A-F]{4}\.[0-9A-F]{3}$`)
 
 // Board returns zero for an unknown subscriber or invalid roster.
 func (g BRELeague) Board(node string) int {
+	if g.GlobalWar && (g.FalconsEye || g.IronOx || g.InterLORD != nil || g.Boards[1] == "") {
+		return 0
+	}
 	if g.FalconsEye && (g.InterLORD != nil || g.IronOx || g.Boards[1] == "") {
 		return 0
 	}
@@ -74,12 +79,16 @@ func (p BREPacket) Route(g BRELeague) (int, int, error) {
 
 // BREPacketRoute validates the DOS filename independently of transport size limits.
 func BREPacketRoute(name string, g BRELeague) (int, int, error) {
-	if !breFile.MatchString(name) || name[:4] != g.PacketPrefix() || !g.IronOx && !decimalSequence.MatchString(name[9:]) {
+	valid := breFile.MatchString(name) && (g.IronOx || decimalSequence.MatchString(name[9:]))
+	if g.GlobalWar {
+		valid = gwFile.MatchString(name)
+	}
+	if !valid || name[:4] != g.PacketPrefix() {
 		return 0, 0, fmt.Errorf("invalid BRE filename: %q", name)
 	}
 	src, _ := strconv.ParseUint(name[4:6], 16, 8)
 	dst, _ := strconv.ParseUint(name[6:8], 16, 8)
-	if src == dst || g.Boards[int(src)] == "" || g.Boards[int(dst)] == "" {
+	if g.GlobalWar && src != 1 && dst != 1 || src == dst || g.Boards[int(src)] == "" || g.Boards[int(dst)] == "" {
 		return 0, 0, fmt.Errorf("invalid BRE route: %s", name)
 	}
 	return int(src), int(dst), nil
@@ -108,8 +117,9 @@ type BREResponse struct {
 
 // BREConfig holds the local paths and transport settings for a BRE board.
 type BREConfig struct {
-	OxEngine string         `json:"ox_engine,omitempty"`
-	FTN      *breftn.Config `json:"ftn,omitempty"`
+	WarEngine string         `json:"war_engine,omitempty"`
+	OxEngine  string         `json:"ox_engine,omitempty"`
+	FTN       *breftn.Config `json:"ftn,omitempty"`
 	BRELeague
 	Hub   string `json:"hub"`
 	Pin   string `json:"pin"`
@@ -130,6 +140,9 @@ func ValidateBREHub(origin string) error {
 
 // PacketPrefix selects files belonging to the configured DOS league.
 func (g BRELeague) PacketPrefix() string {
+	if g.GlobalWar {
+		return fmt.Sprintf("%03dG", g.League)
+	}
 	if g.FalconsEye {
 		return fmt.Sprintf("%03dF", g.League)
 	}
