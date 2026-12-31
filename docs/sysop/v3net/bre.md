@@ -224,6 +224,27 @@ number, the board count and what you typed. It leaves out member
 addresses, the roster, hub keys and local paths. Keep passwords and
 league secrets out of the contact and note.
 
+### Build a setup kit
+
+From the announcement preview press **K** to preview a setup kit for
+SysOps joining the league. It is one ZIP per league and season, named
+like `BRE007.ZIP` or `BRE007S2.ZIP`, and holds three files.
+
+| File | Contents |
+|------|----------|
+| `FILE_ID.DIZ` | A short description for file listings |
+| `README.TXT` | The board-facing announcement, prerequisites, where files go, and how to check the first exchange |
+| `MANIFEST.JSON` | Format version, game, transport, network, league, season and your board's name |
+
+The preview shows every file in full. **X** writes the ZIP in the BRE
+home. An existing kit needs a second **X** before it is replaced. The
+wizard does not add the kit to a file area. Upload it to one yourself
+for now.
+
+The kit never includes the game, the roster, addresses, passwords, keys
+or league secrets. Send a joining board its number and anything private
+directly.
+
 ## Configure the hub manually
 
 Build and run ViSiON/3 with the updated hub. Each participating board needs

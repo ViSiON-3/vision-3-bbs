@@ -42,11 +42,15 @@ func announceText(s string) string {
 }
 
 func wrapAnnounce(text, indent string) []string {
+	return wrapWidth(text, indent, announceWidth)
+}
+
+func wrapWidth(text, indent string, width int) []string {
 	var lines []string
 	row := ""
 	for _, word := range strings.Fields(text) {
 		// A token with no space, such as a URL, is cut to keep the width.
-		for room := announceWidth - len(indent); len(word) > room; word = word[room:] {
+		for room := width - len(indent); len(word) > room; word = word[room:] {
 			if row != "" {
 				lines = append(lines, row)
 			}
@@ -63,7 +67,7 @@ func wrapAnnounce(text, indent string) []string {
 		switch {
 		case row == "":
 			row = word
-		case len(row)+1+len(word) > announceWidth-len(indent):
+		case len(row)+1+len(word) > width-len(indent):
 			lines = append(lines, row)
 			row = indent + word
 		default:
@@ -212,6 +216,8 @@ func (m Model) updateAnnounce(key string) {
 	case "c", "C":
 		breCopy(strings.Join(w.announce.draft(w.forBoards), "\n") + "\n")
 		w.notice = "Copy sent to your terminal. If nothing arrives, press X."
+	case "k", "K":
+		w.step, w.cursor = "announceKit", 0
 	case "x", "X":
 		if err := w.exportAnnounce(); err != nil {
 			w.problem = err.Error()

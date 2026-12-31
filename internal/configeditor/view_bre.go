@@ -1,6 +1,7 @@
 package configeditor
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -65,7 +66,15 @@ func (m Model) viewBRE() string {
 			audience = w.notice
 		}
 		line(audience)
-		help = "T Audience  C Copy  X Export text  Up/Down Scroll  Esc Done"
+		help = "T Audience  C Copy  X Export  K Setup kit  Up/Down  Esc Done"
+	case "announceKit":
+		rows := w.announce.kitPreview()
+		for _, row := range rows[w.cursor:min(len(rows), w.cursor+11)] {
+			line(row)
+		}
+		line("")
+		line(cmp.Or(w.notice, "Setup kit for SysOps joining. Nothing is published."))
+		help = "X Export ZIP   Up/Down Scroll   Esc Back"
 	case "report":
 		for _, row := range w.report[w.cursor:min(len(w.report), w.cursor+11)] {
 			line(row)
