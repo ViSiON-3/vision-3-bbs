@@ -44,6 +44,28 @@ func (m Model) viewBRE() string {
 			line(row)
 		}
 		help = "Up/Down Scroll   Enter Refresh directory   Esc Back"
+	case "sre":
+		line("One caller per galaxy. Host runs daily maintenance when idle.")
+		line("Host needs a reset galaxy in doors/sre/game (year minus 44).")
+		line("N  Native C++ executable at doors/sre/sre-native")
+		line("H  DOSBox-X with game/SRE.EXE")
+		line("J  Join with a private invitation from the host")
+	case "sreNative", "sreHost", "sreJoin":
+		if w.step == "sreJoin" {
+			line("Private invitation JSON path (absolute or BBS-relative)")
+		} else {
+			line("Listen address reachable by all boards (IP:port)")
+		}
+		input()
+		line("Enter creates credentials in doors/sre and registers SRE.")
+		help = "Enter Install   Esc Cancel"
+	case "sreReady":
+		line("Solar Realms Elite registered. Restart the BBS.")
+		if w.installed {
+			line("From doors/sre run ../../v3interbbs sre host")
+			line("Send invite2.json and invite3.json privately, one per board.")
+		}
+		help = "Enter Return"
 	case "pit":
 		line("One shared game, three concurrent callers over TLS.")
 		line("N  Host native The PIT 4.21 in doors/pit/native (Linux/macOS)")
@@ -70,7 +92,7 @@ func (m Model) viewBRE() string {
 		help = "Enter Return"
 	case "network":
 		line("B BRE   E Falcon's Eye   L Inter-LORD   F FTN/binkd   P The Pit")
-		line("Iron Ox    R Native Rust    U DOSEMU2    O DOSBox-X")
+		line("Iron Ox    R Native Rust    U DOSEMU2    O DOSBox-X    S SRE")
 		v := m.configs.V3Net
 		if !v.Enabled || len(v.Leaves) == 0 {
 			line("For V3Net, enable a subscription first in section 6.")
@@ -277,6 +299,9 @@ func (m Model) viewBRE() string {
 	}
 	if w.lord {
 		title = "Inter-LORD League Setup"
+	}
+	if strings.HasPrefix(w.step, "sre") {
+		title = "Solar Realms Elite - Shared Sessions"
 	}
 	if strings.HasPrefix(w.step, "pit") {
 		title = "The Pit - Shared Sessions"
