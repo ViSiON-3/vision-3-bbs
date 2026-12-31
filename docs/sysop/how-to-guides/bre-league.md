@@ -7,7 +7,7 @@ your league uses, then follow the same installation steps on every board.
 | Transport | Starting a league | Joining a league |
 | --- | --- | --- |
 | [V3Net](how-to-guides/bre-league.md#v3net) | Host a network and invite subscribers in the wizard. | Subscribe to the hub and get a league invitation. |
-| [FTN with binkd](how-to-guides/bre-league.md#ftn-with-binkd) | Prepare the roster and routes yourself, then use the join wizard. | Get the coordinator's roster and set up authenticated mailer links. |
+| [FTN with binkd](how-to-guides/bre-league.md#ftn-with-binkd) | Build the roster and routes in the wizard and send it to the other boards. | Get the coordinator's roster and set up authenticated mailer links. |
 
 V3Net is experimental. For a traditional BRE league, you can skip V3Net
 entirely.
@@ -92,19 +92,30 @@ Continue to [Install BRE](how-to-guides/bre-league.md#install-bre).
 
 ### If you are coordinating a new league
 
-The BRE wizard accepts an existing FTN roster. Prepare it outside ViSiON/3
-using the BRE distribution's roster format.
+Build the roster in the wizard. You need your own FTN address saved, as
+in step 2 of the joining steps below, but no V3Net subscription.
 
-1. Agree on a league number from 1 to 999. Use a distinct number for
-   each league sharing a secure inbound directory.
-2. Assign each BBS a unique board number and record its FTN address in
-   the master `BRNODES.DAT`. Include your own board.
-3. Agree on direct links or routed delivery. Supply any required `HOST`
-   entries and `ROUTE.CFG` overrides. Exchange connection details and
-   session passwords privately with each direct peer.
-4. Distribute the roster, league number and routing instructions.
-   Follow the joining steps on your board too. Distribute future roster
-   changes yourself and coordinate resets with all participants.
+1. Open **BRE setup**, press **F**, highlight the FTN network and press
+   **C**. Enter a league number from 1 to 999. Use a distinct number for
+   each league sharing a secure inbound directory. Keep the default
+   league home, `doors/bre`.
+2. Your board is already listed as board 1. Press **A** for each other
+   board and enter `board; name; address`, for example
+   `2; Pier 7; 21:1/102`. Use full FTN addresses.
+3. For direct links between all boards, stop there. For hub routing, edit
+   the hub with **E** and list the boards that send everything through it
+   as the last field. BRE routes from the roster, so nobody needs a
+   `ROUTE.CFG`.
+4. Press **Enter** to export `doors/bre/BRNODES.DAT`. Send that file and
+   the league number to every SysOp. Exchange connection details and
+   session passwords privately with each board you link to directly.
+5. The wizard names any board you still need a password-protected binkd
+   link for. Add the links, return to this screen and press **Enter**
+   to continue to [Install BRE](how-to-guides/bre-league.md#install-bre).
+
+To change the roster later, repeat these steps. Boards keep their
+numbers and installed games are updated without a reset. See
+[Changing the roster later](v3net/bre.md#changing-the-roster-later).
 
 ### Join on every FTN board
 

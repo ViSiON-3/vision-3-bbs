@@ -1,12 +1,66 @@
 # Barren Realms Elite league setup
 
 In `./config`, choose **7 Door Programs → 3 InterBBS League Setup** and press **B**.
-Choose **F** for a coordinator's existing FTN league, or select a V3Net
+Choose **F** to create or join an FTN league, or select a V3Net
 subscription to create or join a private V3Net league. Use trusted peers
 and back up the game. BRE packets can contain a league reset.
 
 For status and manual operations see [V3InterBBS](doors/doors.md#interbbs-leagues).
 The wizard can still use `v3bre` if the shared helper is absent.
+
+## Create or update an FTN league
+
+The coordinator builds the league roster in the wizard. No V3Net
+subscription is needed.
+
+1. Set up [FTN and binkd](messages/ftn-echomail.md) and save your local
+   address. Press **F**, highlight the network and press **C**. Enter a
+   league number from 1 to 999 and keep it for the life of the league.
+   Then confirm the league home, `doors/bre` by default. The roster is
+   kept there and the game installs there.
+2. The roster starts with your board as number 1, the board BRE treats as
+   league manager. Press **A** to add a board and type its line as
+   `board; name; address; city; state; country; hosted boards`. Only the
+   first three are required. The wizard suggests the lowest free number.
+   Use full addresses such as `21:1/102`. **E** edits the highlighted
+   board and **D** removes it. The wizard refuses repeated numbers or
+   addresses, and names that BRE's roster layout cannot hold.
+3. Leave **hosted boards** empty for a league where every board exchanges
+   files with every other. For hub routing, list on the hub's line the
+   boards that send everything through it, for example `2; Hub; 21:1/102;
+   ; ; ; 3 4`. This writes BRE's `HOST` line. A board can have one host,
+   and hosts can be chained. BRE works out every route from the roster, so
+   no board needs a **ROUTE.CFG**.
+4. Press **Enter** to export `BRNODES.DAT` in the league home. It holds numbers,
+   names and addresses only. Send it and the league number to every board,
+   and exchange binkd session passwords privately with the boards you link
+   to directly.
+5. The export screen lists the boards yours exchanges files with and
+   names any that lack a password-protected binkd link. Add those links
+   in FTN setup, then return. The list follows the roster's HOST
+   routing. If you override it with your own **ROUTE.CFG**, check those
+   links yourself. Once none are missing, **Enter** continues
+   with step 3 of the join instructions below to install your own board.
+
+### Changing the roster later
+
+Repeat the steps above with the same league number and home. The wizard
+reloads the roster from that home. Existing boards keep their numbers, so add new
+boards rather than renumbering. On export, an installed game receives the
+new roster and `board.json` accepts the new boards, without a reset. Game
+data and BBS.CFG are untouched. If a caller is playing or the exchange is
+running, the wizard says the game is busy. Try again a minute later.
+Your own board keeps its number and address. To remove a board or give
+its number a new address, wait until packets queued for it are delivered.
+
+If the new roster makes your board exchange files with a board it has no
+password-protected binkd link for, the file is still exported but the
+installed game keeps its old roster. Add the link and export again.
+
+Send the new file to every board. A member replaces the `BRNODES.DAT`
+in its league home with it and follows the same steps: **F**, **C**,
+the league number, then **Enter** to export. That applies the roster to
+the member's installed game. A member must not edit the roster.
 
 ## Join an FTN league with binkd
 

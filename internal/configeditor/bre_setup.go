@@ -36,6 +36,12 @@ type breSetup struct {
 	input                               textinput.Model
 	installed                           bool
 	files                               []breFile
+	// FTN coordinator roster editing.
+	create, adding, live, held bool
+	home                       string
+	entries                    []breftn.Entry
+	cursor2                    int
+	missing                    []int
 }
 type breLoaded struct {
 	owner  *breSetup
@@ -277,7 +283,18 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 		case "ftnLeague":
 			w.step = "ftn"
+		case "rosterEntry", "rosterDone":
+			w.step = "rosterEdit"
+		case "rosterEdit":
+			w.field("rosterHome", w.realmHome())
+		case "rosterHome":
+			w.home = ""
+			w.field("ftnLeague", fmt.Sprint(w.config.League))
 		case "roster", "ftnSeason":
+			if w.create {
+				w.step = "rosterDone"
+				break
+			}
 			w.field("ftnLeague", fmt.Sprint(w.config.League))
 		case "directory":
 			if w.lord && w.hubFile != "" {
@@ -377,8 +394,39 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			w.cursor = max(0, w.cursor-1)
 		case "down":
 			w.cursor = min(len(w.domains)-1, w.cursor+1)
+		case "c", "C":
+			if !w.gw && !w.fe && !w.ox && !w.lord {
+				w.create = true
+				w.field("ftnLeague", "")
+			}
 		case "enter":
+			w.create = false
 			w.field("ftnLeague", "")
+		}
+	case "rosterEdit":
+		var err error
+		switch key {
+		case "up":
+			w.cursor2 = max(0, w.cursor2-1)
+		case "down":
+			w.cursor2 = min(len(w.entries)-1, w.cursor2+1)
+		case "a", "A":
+			w.editEntry(true)
+		case "e", "E":
+			w.editEntry(false)
+		case "d", "D":
+			err = w.deleteEntry()
+		case "enter":
+			err = m.exportRoster()
+		}
+		if err != nil {
+			w.problem = err.Error()
+		}
+	case "rosterDone":
+		if key == "enter" {
+			if err := m.continueRoster(); err != nil {
+				w.problem = err.Error()
+			}
 		}
 	case "members":
 		switch key {
@@ -393,11 +441,25 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 				w.problem = err.Error()
 			}
 		}
-	case "diagnostics", "league", "season", "directory", "ftnLeague", "ftnSeason", "roster":
+	case "diagnostics", "league", "season", "directory", "ftnLeague", "ftnSeason", "roster", "rosterEntry", "rosterHome":
 		if key != "enter" {
 			var cmd tea.Cmd
 			w.input, cmd = w.input.Update(k)
 			return m, cmd
+		}
+		if w.step == "rosterEntry" {
+			if e := w.saveEntry(); e != nil {
+				w.problem = e.Error()
+			}
+			break
+		}
+		if w.step == "rosterHome" {
+			if w.home = strings.TrimSpace(w.input.Value()); w.home == "" {
+				w.problem = "Enter the league home directory."
+			} else if e := m.beginRoster(); e != nil {
+				w.problem = e.Error()
+			}
+			break
 		}
 		if w.step == "diagnostics" {
 			name := "bre"
@@ -464,6 +526,8 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 			if w.lord {
 				w.field("ftnSeason", "1")
+			} else if w.create {
+				w.field("rosterHome", w.realmHome())
 			} else {
 				w.field("roster", w.realmHome()+"/"+w.config.RosterName())
 			}
@@ -502,6 +566,9 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 func (w *breSetup) realmHome() string {
+	if w.home != "" {
+		return w.home
+	}
 	if w.gw {
 		return "doors/globalwar"
 	}
