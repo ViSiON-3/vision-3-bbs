@@ -2,11 +2,13 @@ package configeditor
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/ViSiON-3/vision-3-bbs/internal/breftn"
 	"github.com/ViSiON-3/vision-3-bbs/internal/config"
 )
 
@@ -228,5 +230,73 @@ func TestBRERosterUpdateFindsLeagueInItsOwnHome(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join(game, "BRNODES.DAT"))
 	if err != nil || !strings.Contains(string(b), "3\r\nEast\r\n21:400/103") {
 		t.Fatalf("installed roster: %q %v", b, err)
+	}
+}
+
+func installedLeague(t *testing.T) (Model, string) {
+	t.Helper()
+	m, root := rosterModel(t, "21:400/102", "21:400/103")
+	m = press(t, m, "7", "3", "f", "c", "7", "enter", "enter")
+	m = typeText(t, press(t, m, "a"), "South; 21:400/102")
+	m = press(t, m, "enter", "enter", "enter", "enter", "s")
+	wantScreen(t, m, "Files ready")
+	return press(t, m, "enter", "7", "3", "f", "c", "7", "enter", "enter"), root
+}
+
+// Catches an update that strands the installed game: a changed local
+// address no longer matches BBS.CFG, a held INUSE.FLG means BRE or a manual
+// exchange owns the files, and a queued packet must not be delivered to
+// whichever board later takes its number.
+func TestBRERosterUpdateRefusesChangesTheInstalledGameCannotFollow(t *testing.T) {
+	m, root := installedLeague(t)
+	before := readRoster(t, root, "board.json")
+	game := filepath.Join(root, "doors/bre/drive/1")
+
+	flag := filepath.Join(game, "INUSE.FLG")
+	if err := os.WriteFile(flag, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	m = typeText(t, press(t, m, "a"), "East; 21:400/103")
+	m = press(t, m, "enter", "enter")
+	wantScreen(t, m, "INUSE.FLG")
+	if err := os.Remove(flag); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(game, "OUTBOUND", "007B0102.001"), []byte("queued"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	m = press(t, m, "up", "d", "enter")
+	wantScreen(t, m, "packets for board 2 are queued")
+	if err := os.Remove(filepath.Join(game, "OUTBOUND", "007B0102.001")); err != nil {
+		t.Fatal(err)
+	}
+
+	m.configs.FTN.Networks["lab"] = config.FTNNetworkConfig{OwnAddress: "21:400/199", BinkdOutboundPath: "out", Links: m.configs.FTN.Networks["lab"].Links}
+	m.bre.entries[0].Address = "21:400/199"
+	m = press(t, m, "enter")
+	wantScreen(t, m, "installed as board 1 at 21:400/101")
+
+	if got := readRoster(t, root, "board.json"); got != before {
+		t.Fatalf("board.json changed:\n%s", got)
+	}
+	for _, name := range []string{"cycle.lock", "drive/1/INUSE.FLG"} {
+		if _, err := os.Stat(filepath.Join(root, "doors/bre", name)); !os.IsNotExist(err) {
+			t.Fatalf("%s left behind", name)
+		}
+	}
+}
+
+// Catches a long HOST list being cut off when a hub entry is edited.
+func TestBRERosterEditKeepsLongHostLists(t *testing.T) {
+	m, _ := rosterModel(t)
+	m = press(t, m, "7", "3", "f", "c", "7", "enter", "enter")
+	for i := 2; i <= 90; i++ {
+		m.bre.entries = append(m.bre.entries, breftn.Entry{Board: i, Name: "Board", Address: fmt.Sprintf("21:400/%d", 200+i)})
+		m.bre.entries[0].Hosts = append(m.bre.entries[0].Hosts, i)
+	}
+	m = press(t, m, "e", "enter")
+	if m.bre.problem != "" || len(m.bre.entries[0].Hosts) != 89 {
+		t.Fatalf("hosts after edit: %d %q", len(m.bre.entries[0].Hosts), m.bre.problem)
 	}
 }

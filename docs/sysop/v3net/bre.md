@@ -48,6 +48,8 @@ boards rather than renumbering. On export, an installed game receives the
 new roster and `board.json` accepts the new boards, without a reset. Game
 data and BBS.CFG are untouched. If a caller is playing or the exchange is
 running, the wizard says the game is busy. Try again a minute later.
+Your own board keeps its number and address. To remove a board or give
+its number a new address, wait until packets queued for it are delivered.
 
 If the new roster makes your board exchange files with a board it has no
 password-protected binkd link for, the file is still exported but the

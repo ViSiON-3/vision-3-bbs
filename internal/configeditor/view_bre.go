@@ -2,6 +2,7 @@ package configeditor
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -167,7 +168,7 @@ func (m Model) viewBRE() string {
 		line("game installs here. Use the home of a league you already run.")
 		input()
 	case "rosterEdit":
-		line(fmt.Sprintf("League %03d roster   %s", w.config.League, w.rosterFile()))
+		line(fmt.Sprintf("League %03d roster   %s", w.config.League, filepath.ToSlash(w.rosterFile())))
 		line("  No  Name                  Address          Hosts")
 		start := min(max(0, w.cursor2-4), max(0, len(w.entries)-9))
 		for i := start; i < min(len(w.entries), start+9); i++ {
@@ -183,7 +184,7 @@ func (m Model) viewBRE() string {
 		line("Only the first three are required. Use full FTN addresses.")
 		help = "Enter Save   Esc Cancel"
 	case "rosterDone":
-		line("Exported " + w.rosterFile())
+		line("Exported " + filepath.ToSlash(w.rosterFile()))
 		line("Send this file and the league number to every board. It holds")
 		line("names and addresses only. Exchange passwords privately.")
 		line("")

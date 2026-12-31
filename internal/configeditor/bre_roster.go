@@ -112,7 +112,12 @@ func (w *breSetup) editEntry(add bool) {
 	} else if w.cursor2 < len(w.entries) {
 		line = rosterLine(w.entries[w.cursor2])
 	}
-	w.field("rosterEntry", line)
+	w.field("rosterEntry", "")
+	// A hub can host every other board. The default limit would cut the
+	// list short and saving would drop routes.
+	w.input.CharLimit = 2048
+	w.input.SetValue(line)
+	w.input.CursorEnd()
 }
 
 func (w *breSetup) saveEntry() error {
@@ -242,8 +247,10 @@ func breUpdateInstalled(base string, r breftn.Roster, links map[int]bool, league
 	if c.FTN == nil || c.League != league {
 		return false, fmt.Errorf("%s holds another league, use a different league number or home", base)
 	}
-	if c.FTN.Board != r.Local {
-		return false, fmt.Errorf("this board is installed as board %d, keep that number", c.FTN.Board)
+	// BBS.CFG carries the installed number and address. The exchange finds
+	// this board by them, so neither can change without a fresh install.
+	if c.FTN.Board != r.Local || c.Boards[c.FTN.Board] != r.Addresses[r.Local] {
+		return false, fmt.Errorf("this board is installed as board %d at %s, keep both", c.FTN.Board, c.Boards[c.FTN.Board])
 	}
 	if len(r.Addresses) < 2 {
 		return false, errors.New("an installed league needs at least two boards")
@@ -253,6 +260,29 @@ func breUpdateInstalled(base string, r breftn.Roster, links map[int]bool, league
 		return false, errors.New("the game or its exchange is busy, try again in a minute")
 	}
 	defer func() { _ = os.Remove(lock) }()
+	// A manual v3bre exchange and BRE itself reserve the game this way.
+	flag := filepath.Join(c.Game, "INUSE.FLG")
+	inUse, err := os.OpenFile(flag, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return false, errors.New("the game is in use or was interrupted, check INUSE.FLG")
+	}
+	defer func() { _ = os.Remove(flag) }()
+	if err = inUse.Close(); err != nil {
+		return false, err
+	}
+	// A packet already queued is named for a board number. It must still
+	// reach the address that number had when BRE wrote it.
+	for _, dir := range []string{filepath.Join(c.Game, "OUTBOUND"), filepath.Join(c.Spool, fmt.Sprintf("ftn-%03d", c.League))} {
+		queued, e := os.ReadDir(dir)
+		if e != nil && !errors.Is(e, os.ErrNotExist) {
+			return false, e
+		}
+		for _, q := range queued {
+			if _, to, e := protocol.BREPacketRoute(q.Name(), c.BRELeague); e == nil && r.Addresses[to] != c.Boards[to] {
+				return false, fmt.Errorf("packets for board %d are queued, wait for delivery first", to)
+			}
+		}
+	}
 	c.Boards, c.FTN.Links = r.Addresses, links
 	local, err := breJSON(file, c)
 	if err != nil {
