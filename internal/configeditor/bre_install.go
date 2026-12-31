@@ -123,6 +123,9 @@ func breRegistration(root, configs string, d config.DoorConfig, event config.Eve
 		}
 	}
 	key, title := "B", "Barren Realms Elite"
+	if strings.HasPrefix(d.Code, "GWAR") {
+		key, title = "G", d.Name
+	}
 	if strings.HasPrefix(d.Code, "FE") {
 		key, title = "F", d.Name
 	}

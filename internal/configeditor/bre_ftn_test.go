@@ -2,6 +2,7 @@ package configeditor
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -197,11 +198,24 @@ func TestGlobalWarGuestNeedsCoordinatorLinkAndPreservesRosterOrder(t *testing.T)
 			t.Fatal("accepted bad roster", bad)
 		}
 	}
-	m.bre.input.SetValue("1:1/1,1:1/2,1:1/3")
+	addresses := []string{"1:1/1", "1:1/2", "1:1/3"}
+	for n := 4; n <= 255; n++ {
+		addresses = append(addresses, fmt.Sprintf("1:100/%d", n))
+	}
+	roster := strings.Join(addresses, ", ")
+	m.bre.input.SetValue(roster)
 	m = press(t, m, "enter")
 	if m.bre.step != "directory" || !m.bre.config.GlobalWar || m.bre.board() != 3 || m.bre.config.Boards[1] != "1:1/1" || m.bre.config.Season != 1 || m.bre.config.League != 117 {
 		t.Fatalf("wrong guest setup %s %s", m.bre.step, m.bre.problem)
 	}
+	if m.bre.config.Boards[255] != "1:100/255" {
+		t.Fatal("large FTN roster truncated")
+	}
+	m = press(t, m, "esc")
+	if m.bre.step != "roster" || m.bre.input.Value() != roster {
+		t.Fatal("Back lost the accepted FTN roster")
+	}
+
 }
 
 func TestGlobalWarDosemuSelectionSurvivesFTNSetup(t *testing.T) {
@@ -238,7 +252,7 @@ func TestGlobalWarInstallRegistersCoordinatorWithoutPublishingSecrets(t *testing
 	m.configs.eventSnapshot = []byte(`{"events":[]}`)
 	write("configs/doors.json", string(m.configs.doorSnapshot))
 	write("configs/events.json", string(m.configs.eventSnapshot))
-	write("menus/v3/cfg/DOORSM.CFG", "[]")
+	write("menus/v3/cfg/DOORSM.CFG", `[{"KEYS":"B","CMD":"DOOR:BRE1"}]`)
 	write("menus/v3/mnu/DOORSM.MNU", `{"PROMPT1":"test"}`)
 	for _, exe := range []string{"dosbox-x", "v3interbbs"} {
 		write(exe, "#!/bin/sh\nexit 1\n")
@@ -264,6 +278,10 @@ func TestGlobalWarInstallRegistersCoordinatorWithoutPublishingSecrets(t *testing
 	m = press(t, m, "enter", "a")
 	if !m.bre.installed {
 		t.Fatal(m.bre.problem)
+	}
+	prompt, err := os.ReadFile(filepath.Join(root, "menus/v3/mnu/DOORSM.MNU"))
+	if err != nil || !bytes.Contains(prompt, []byte("[G] |11Global War")) {
+		t.Fatalf("bad static menu %s: %v", prompt, err)
 	}
 	door := m.configs.Doors["GWAR1"]
 	if door.SingleInstance || len(door.Commands) != 3 || door.Commands[1] != "globalwar" {

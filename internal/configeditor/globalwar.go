@@ -44,6 +44,7 @@ func (m Model) warRoster(own string) error {
 			return fmt.Errorf("missing authenticated link to board %d", id)
 		}
 	}
+	w.rosterPath = w.input.Value()
 	w.field("directory", w.realmHome())
 	return nil
 }

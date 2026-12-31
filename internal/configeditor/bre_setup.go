@@ -150,6 +150,10 @@ func (w *breSetup) field(step, value string) {
 	w.input = textinput.New()
 	w.input.Width = 52
 	w.input.CharLimit = 240
+	if step == "roster" && w.gw {
+		// Allow all 255 FTN addresses including points and separators.
+		w.input.CharLimit = 255 * 32
+	}
 	w.input.SetValue(value)
 	w.input.CursorEnd()
 	w.input.Focus()
