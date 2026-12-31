@@ -45,6 +45,21 @@ func wrapAnnounce(text, indent string) []string {
 	var lines []string
 	row := ""
 	for _, word := range strings.Fields(text) {
+		// A token with no space, such as a URL, is cut to keep the width.
+		for room := announceWidth - len(indent); len(word) > room; word = word[room:] {
+			if row != "" {
+				lines = append(lines, row)
+			}
+			if row = ""; len(lines) > 0 {
+				row = indent
+			}
+			lines = append(lines, row+word[:room])
+			row = ""
+		}
+		if row == "" && len(lines) > 0 {
+			row = indent + word
+			continue
+		}
 		switch {
 		case row == "":
 			row = word
@@ -82,11 +97,13 @@ func (a breAnnouncement) draft(boards bool) []string {
 		para("To play, log in to %s, open Doors and choose Barren Realms Elite. Your empire plays for this board. Messages and moves travel between the boards automatically.", a.bbs)
 	} else {
 		para("Barren Realms Elite InterBBS %s is looking for boards", league)
-		role := fmt.Sprintf("is board %d", a.board)
+		role := fmt.Sprintf(" %s is board %d.", a.bbs, a.board)
 		if a.board == 1 {
-			role = "coordinates the league as board 1"
+			role = fmt.Sprintf(" %s coordinates the league as board 1.", a.bbs)
+		} else if a.board < 1 {
+			role = ""
 		}
-		para("The league runs over %s and has %d boards. %s %s.", transport, a.boards, a.bbs, role)
+		para("The league runs over %s and has %d boards.%s", transport, a.boards, role)
 		para("To join with ViSiON/3:")
 		out = out[:len(out)-1]
 		if a.ftn {

@@ -148,3 +148,24 @@ func TestBREAnnouncementDescribesV3NetJoinForMemberBoard(t *testing.T) {
 		t.Errorf("draft carries FTN steps or an empty contact:\n%s", text)
 	}
 }
+
+// Catches a signup URL wider than the page exporting an overlong row that
+// the preview would show elided, and a board whose number is unknown
+// announcing itself as board 0.
+func TestBREAnnouncementCutsLongTokensAndOmitsUnknownBoard(t *testing.T) {
+	url := "https://example.org/" + strings.Repeat("signup-", 20) + "end"
+	a := breAnnouncement{bbs: "Night Owl", network: "pilot", league: 7, boards: 2, contact: "see " + url, note: url}
+	rows := a.draft(true)
+	for _, row := range rows {
+		if len(row) > announceWidth {
+			t.Errorf("row wider than the preview: %q", row)
+		}
+	}
+	text := strings.Join(rows, "")
+	if !strings.Contains(text, "Contact: see"+url) || !strings.HasSuffix(text, url) {
+		t.Errorf("long token lost characters:\n%s", strings.Join(rows, "\n"))
+	}
+	if strings.Contains(text, "board 0") || strings.Contains(text, "Night Owl is") {
+		t.Errorf("unknown board number announced:\n%s", strings.Join(rows, "\n"))
+	}
+}
