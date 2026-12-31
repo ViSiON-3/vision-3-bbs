@@ -69,7 +69,7 @@ func (m Model) viewBRE() string {
 		}
 		help = "Enter Return"
 	case "network":
-		line("B BRE    L Inter-LORD    F FTN/binkd    P The Pit")
+		line("B BRE   E Falcon's Eye   L Inter-LORD   F FTN/binkd   P The Pit")
 		line("Iron Ox    R Native Rust    U DOSEMU2    O DOSBox-X")
 		v := m.configs.V3Net
 		if !v.Enabled || len(v.Leaves) == 0 {
@@ -89,7 +89,11 @@ func (m Model) viewBRE() string {
 		} else if w.lord {
 			line("Inter-LORD via binkd. DOS roster sets hub and member roles.")
 		} else {
-			line("Join an existing BRE league via binkd")
+			if w.fe {
+				line("Falcon's Eye via binkd. Board 1 hosts, all others join.")
+			} else {
+				line("Join an existing BRE league via binkd")
+			}
 		}
 		for i := max(0, w.cursor-6); i < min(len(w.domains), max(0, w.cursor-6)+7); i++ {
 			domain := w.domains[i]
@@ -103,7 +107,7 @@ func (m Model) viewBRE() string {
 		if w.ox {
 			line("Path to the coordinator's OXNODES.DAT (board 1 hosts)")
 		} else {
-			line("Path to the coordinator's BRNODES.DAT")
+			line("Path to the coordinator's " + w.config.RosterName())
 		}
 		input()
 		line("Your configured FTN address selects your board automatically.")
@@ -154,11 +158,11 @@ func (m Model) viewBRE() string {
 		}
 		board := w.board()
 		line(w.summary())
-		line("BRE home directory (absolute or relative to BBS root)")
+		line(w.config.DOSName() + " home directory (absolute or relative to BBS root)")
 		input()
-		line(fmt.Sprintf("Install BRE.EXE and BRE.OVR under drive/%d in this directory.", board))
+		line(fmt.Sprintf("Install %s.EXE, %s.OVR and GAME/ under drive/%d.", w.config.DOSName(), w.config.DOSName(), board))
 		if w.config.FTN != nil {
-			line("Place any required ROUTE.CFG alongside BRE.EXE.")
+			line("Place any required ROUTE.CFG alongside the executable.")
 		} else {
 			line("Use a fresh game. The DOS drive folder must be mounted as C:.")
 		}
@@ -210,6 +214,9 @@ func (m Model) viewBRE() string {
 			if w.hubFile == "" {
 				if w.lord {
 					line("A registers LORD and a five-minute cycle. No DOS reset.")
+				} else if w.fe {
+					line("A initializes local FE 1.06 only. Use DOSBox Staging.")
+					line("Registers the door, staggered exchange and daily PLANETARY.")
 				} else {
 					line("A initializes fresh BRE 0.988 with DOSBox Staging.")
 					line("Registers BRE and minute exchange with daily PLANETARY.")
@@ -230,6 +237,14 @@ func (m Model) viewBRE() string {
 						line("LORD ready. Restart the BBS. Exchange runs every five minutes.")
 					} else {
 						line("Files saved. Register interlord play and interlord cycle.")
+					}
+					break
+				}
+				if w.fe {
+					if w.installed {
+						line("Falcon's Eye ready. Restart the BBS for play and exchange.")
+					} else {
+						line("Files ready. Initialize locally before v3interbbs fe cycle.")
 					}
 					break
 				}
@@ -254,6 +269,9 @@ func (m Model) viewBRE() string {
 	}
 	line(help)
 	title := "BRE League Setup"
+	if w.fe {
+		title = "Falcon's Eye League Setup"
+	}
 	if w.ox {
 		title = "Iron Ox League Setup - " + map[string]string{"": "DOSBox-X", "rust": "Rust", "dosemu2": "DOSEMU2"}[w.engine]
 	}

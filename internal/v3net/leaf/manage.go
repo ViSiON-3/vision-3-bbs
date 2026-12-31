@@ -127,7 +127,7 @@ func (l *Leaf) signedCall(ctx context.Context, method, path string, body []byte)
 
 	data, readErr := io.ReadAll(io.LimitReader(resp.Body, maxRespBytes))
 	if resp.StatusCode != http.StatusOK {
-		if resp.StatusCode == http.StatusTooManyRequests && (strings.HasSuffix(path, "/bre") || strings.HasSuffix(path, "/ironox") || strings.HasSuffix(path, "/interlord")) {
+		if resp.StatusCode == http.StatusTooManyRequests && (strings.HasSuffix(path, "/bre") || strings.HasSuffix(path, "/falconseye") || strings.HasSuffix(path, "/ironox") || strings.HasSuffix(path, "/interlord")) {
 			return nil, ErrBREQueueFull
 		}
 		var hubErr struct {

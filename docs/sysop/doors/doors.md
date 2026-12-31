@@ -7,7 +7,7 @@ This page explains every door setting and how doors behave while they run. **Set
 ## InterBBS leagues
 
 In `./config`, choose **7 Door Programs → 3 InterBBS League Setup**.
-Press **P** for [The Pit shared sessions](#the-pit-shared-sessions),
+Press **E** for [Falcon’s Eye](#falcons-eye-106), **P** for [The Pit shared sessions](#the-pit-shared-sessions),
 **R**, **U** or **O** for [Iron Ox](#iron-ox-310), **B** for [Barren Realms Elite](v3net/bre.md) or **L** for
 [LORD with Inter-LORD](v3net/interlord.md). Use a separate working
 directory for each game. BRE and Inter-LORD can share a V3Net
@@ -15,7 +15,7 @@ subscription or binkd domain. On V3Net, **C** creates a roster on the local hub 
 it on each board. **F** uses the FTN network and coordinator files already
 on disk. FTN roles come from the game's roster.
 
-For BRE, Iron Ox and Inter-LORD, choose **D** and enter the game directory to inspect its lock,
+For Falcon’s Eye, BRE, Iron Ox and Inter-LORD, choose **D** and enter the game directory to inspect its lock,
 daily marker, last inbound pass, last cycle result and pending files.
 The list includes older spool directories, Inter-LORD exports awaiting
 netmail and matching FTN packets still in secure inbound. Inbound names
@@ -23,6 +23,49 @@ identify candidates. The cycle validates the sender inside Inter-LORD
 archives before staging them. An inbound pass means
 the DOS command ran with files waiting. Verify individual game results
 inside the game. A transport receipt alone only confirms staging.
+
+### Falcon's Eye 1.06
+
+Install `v3interbbs` in the BBS root and DOSBox Staging as `dosbox` on
+Unix. Select **E** in InterBBS League Setup before choosing the transport.
+
+- **V3Net** — On the subscribed hub, press **C**, choose the league number
+  and season, select active members with Space and save with **S**. The
+  coordinator is board 1. The hub stores `falconseye.json` and uses a
+  separate queue from BRE. On every board including the coordinator,
+  select that subscription and press **J**.
+- **FTN/binkd** — Press **F**, choose the configured domain and enter the
+  league number. Supply the coordinator's `FENODES.DAT` on every board.
+  The local address identifies the board. Board 1 hosts. Use a unique FE
+  league number per secure inbound, configure direct links or the league's
+  `ROUTE.CFG`, and keep secure inbound, BSO and game files on one volume.
+  Only join trusted leagues. Game packets can reset the league.
+
+Copy the unpacked `FE.EXE`, `FE.OVR` and `GAME/` into
+`doors/fe/drive/N/` where N is the assigned decimal board number. Review
+the directory and press **A** to initialize a fresh local game, register
+the door and schedule `fe_exchange`. Restart the BBS. **S** on the board
+preview writes configuration only. Back up existing games separately.
+
+The event polls every minute. Keep clocks synchronized. Boards start
+four seconds apart in board-number order, rotating groups of eight each
+minute. Slots start at second 2 of the minute. A busy door or late
+scheduler skips that invocation. Make sure the scheduler has capacity
+before the assigned slot. The adapter starts PLANETARY or OUTBOUND
+ten seconds after the assigned start. If preparation overruns that
+second, the cycle reports a missed export and retains pending work for
+the next eligible invocation. The first idle cycle each local day
+runs PLANETARY. Player sessions trigger recon and export. Use
+`../../v3interbbs fe status` from `doors/fe` to check progress.
+`fe sync` transfers files only.
+
+FE can discard distinct packets sharing the first 12 bytes. The cycle
+archives inbound bytes under `fe-packets/` before import. Monitor disk
+space and keep this private archive for the season. On a header collision,
+the cycle stops before import. Preserve the archive and IN, compare the
+reported files, and coordinate regeneration with the sender before
+moving the conflicting packet out of IN. Delaying delivery cannot change
+a header that FE already generated. Never edit packet bytes.
 
 ### Iron Ox 3.10
 

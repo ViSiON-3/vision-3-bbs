@@ -14,21 +14,25 @@ import (
 
 // BRELeague maps door links to subscribers or FTN addresses. InterLORD selects the ZIP-based routing rules.
 type BRELeague struct {
-	IronOx    bool           `json:"ironox,omitempty"`
-	InterLORD *InterLORD     `json:"interlord,omitempty"`
-	Network   string         `json:"network"`
-	League    int            `json:"league"`
-	Season    int            `json:"season"`
-	Boards    map[int]string `json:"boards"`
+	FalconsEye bool           `json:"falconseye,omitempty"`
+	IronOx     bool           `json:"ironox,omitempty"`
+	InterLORD  *InterLORD     `json:"interlord,omitempty"`
+	Network    string         `json:"network"`
+	League     int            `json:"league"`
+	Season     int            `json:"season"`
+	Boards     map[int]string `json:"boards"`
 }
 
 var breNetwork = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
 var breNode = regexp.MustCompile(`^[0-9a-f]{16}$`)
 var decimalSequence = regexp.MustCompile(`^[0-9]{3}$`)
-var breFile = regexp.MustCompile(`^[0-9]{3}[BX][0-9A-F]{4}\.[0-9A-F]{3}$`)
+var breFile = regexp.MustCompile(`^[0-9]{3}[BFX][0-9A-F]{4}\.[0-9A-F]{3}$`)
 
 // Board returns zero for an unknown subscriber or invalid roster.
 func (g BRELeague) Board(node string) int {
+	if g.FalconsEye && (g.InterLORD != nil || g.IronOx || g.Boards[1] == "") {
+		return 0
+	}
 	if g.IronOx && (g.InterLORD != nil || g.Boards[1] == "") {
 		return 0
 	}
@@ -126,6 +130,9 @@ func ValidateBREHub(origin string) error {
 
 // PacketPrefix selects files belonging to the configured DOS league.
 func (g BRELeague) PacketPrefix() string {
+	if g.FalconsEye {
+		return fmt.Sprintf("%03dF", g.League)
+	}
 	if g.IronOx {
 		return fmt.Sprintf("%03dX", g.League)
 	}
@@ -140,4 +147,20 @@ func CheckOx(data []byte) error {
 	}
 	_, err = files[0].Extract(4 << 20)
 	return err
+}
+
+// DOSName selects the executable stem for BRE-compatible installations.
+func (g BRELeague) DOSName() string {
+	if g.FalconsEye {
+		return "FE"
+	}
+	return "BRE"
+}
+
+// RosterName selects the DOS roster for BRE-compatible installations.
+func (g BRELeague) RosterName() string {
+	if g.FalconsEye {
+		return "FENODES.DAT"
+	}
+	return "BRNODES.DAT"
 }

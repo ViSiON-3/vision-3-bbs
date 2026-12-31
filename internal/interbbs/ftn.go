@@ -32,7 +32,8 @@ func flowPath(dir string, local, dest *jam.FidoAddress) string {
 func (s syncer) exchangeFTN(ctx context.Context, address string) error {
 	c := s.cfg
 	f := c.FTN
-	raw, err := os.ReadFile(filepath.Join(c.Game, "BRNODES.DAT"))
+	rosterName := c.RosterName()
+	raw, err := os.ReadFile(filepath.Join(c.Game, rosterName))
 	if err != nil {
 		return err
 	}
@@ -66,7 +67,7 @@ func (s syncer) exchangeFTN(ctx context.Context, address string) error {
 }
 
 // binkd's postfix rename style appends .1, .2, ... on collision.
-var binkdCollision = regexp.MustCompile(`^([0-9]{3}[BX][0-9A-F]{4}\.[0-9A-F]{3})\.[1-9][0-9]*$`)
+var binkdCollision = regexp.MustCompile(`^([0-9]{3}[BFX][0-9A-F]{4}\.[0-9A-F]{3})\.[1-9][0-9]*$`)
 
 // Link before unlink prevents overwriting a reused DOS filename. Both
 // directories must share a volume. A retry can finish an interrupted move.

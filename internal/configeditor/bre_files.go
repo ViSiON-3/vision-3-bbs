@@ -59,10 +59,10 @@ func breJoinFiles(base string, c protocol.BREConfig, node, sysop string, r breft
 		secure, _ := os.Stat(c.FTN.Inbound)
 		gameIn, _ := os.Stat(in)
 		if filepath.Clean(c.FTN.Inbound) == in || (secure != nil && gameIn != nil && os.SameFile(secure, gameIn)) {
-			return nil, errors.New("keep secure binkd inbound separate from BRE IN")
+			return nil, errors.New("keep secure binkd inbound separate from game IN")
 		}
 	}
-	for _, file := range []string{"BRE.EXE", "BRE.OVR"} {
+	for _, file := range []string{c.DOSName() + ".EXE", c.DOSName() + ".OVR"} {
 		info, e := os.Lstat(filepath.Join(c.Game, file))
 		if e != nil || !info.Mode().IsRegular() {
 			return nil, fmt.Errorf("install %s in %s", file, c.Game)
@@ -90,7 +90,7 @@ func breJoinFiles(base string, c protocol.BREConfig, node, sysop string, r breft
 	}
 	return []breFile{
 		{filepath.Join(c.Game, "BBS.CFG"), []byte(cfg)},
-		{filepath.Join(c.Game, "BRNODES.DAT"), []byte(roster.String())},
+		{filepath.Join(c.Game, c.RosterName()), []byte(roster.String())},
 		local,
 	}, nil
 }
