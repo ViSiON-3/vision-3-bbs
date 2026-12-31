@@ -4,6 +4,7 @@ import (
 	"io"
 	"net"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/gliderlabs/ssh"
@@ -149,4 +150,53 @@ func TestSignInLimitStopsWhenClosed(t *testing.T) {
 	if c.timer.Stop() {
 		t.Error("the timer was still running")
 	}
+}
+
+func TestSignInLimitStaleExpiryCannotCloseActiveOrRearmedConnection(t *testing.T) {
+	a, b := net.Pipe()
+	defer func() { _ = b.Close() }()
+	c := newUnsignedConn(a, time.Hour)
+	defer func() { _ = c.Close() }()
+	old := c.generation
+	if !c.begin() {
+		t.Fatal("first session rejected")
+	}
+	c.expire(old)
+	if err := a.SetDeadline(time.Time{}); err != nil {
+		t.Fatal("active session disconnected", err)
+	}
+	c.end()
+	c.expire(old)
+	if err := a.SetDeadline(time.Time{}); err != nil {
+		t.Fatal("old timeout closed rearmed connection", err)
+	}
+	c.expire(c.generation)
+	if c.begin() {
+		t.Fatal("session admitted after timeout won")
+	}
+}
+
+func TestSignInLimitWaitsForLastOverlappingSession(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, b := net.Pipe()
+		defer func() { _ = b.Close() }()
+		c := newUnsignedConn(a, time.Second)
+		defer func() { _ = c.Close() }()
+		c.begin()
+		c.begin()
+		c.end()
+		time.Sleep(2 * time.Second)
+		if err := a.SetDeadline(time.Time{}); err != nil {
+			t.Fatal("remaining session disconnected", err)
+		}
+		c.end()
+		time.Sleep(time.Second / 2)
+		if err := a.SetDeadline(time.Time{}); err != nil {
+			t.Fatal("last session did not get a fresh timeout", err)
+		}
+		time.Sleep(time.Second)
+		if err := a.SetDeadline(time.Time{}); err == nil {
+			t.Fatal("connection survived last session timeout")
+		}
+	})
 }

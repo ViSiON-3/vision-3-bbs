@@ -66,12 +66,16 @@ Limits how many simultaneous connections a single IP address can make.
 - **Default:** 3 — prevents connection flooding from a single source
 - Useful for preventing multi-connection abuse and mitigating simple DoS attempts
 
-### SSH Sign-In Time Limit
+### SSH connections without a session
 
-An SSH connection that goes 2 minutes without a session on it is closed: one
-that never signs in, or that stays connected after logging off. Scanners often connect and then say nothing, and those connections
-don't count toward the limits above. Callers on the board aren't affected. This
-is always on and has no setting.
+An SSH client has two minutes from connection to start a shell or subsystem
+(such as WFC administration). This includes time spent confirming the host
+key and signing in. Authentication alone does not stop the timer.
+
+The timer stays off while any session is active. When the last session ends,
+the client has another two minutes to start a new one before the server closes
+the connection. This fixed timeout applies automatically and does not limit
+the length of an active session.
 
 ## Bot Defense
 
