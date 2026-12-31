@@ -103,3 +103,40 @@ func TestMenuArtHotkeysAreBound(t *testing.T) {
 		}
 	}
 }
+
+// TestStockMainMenuPages guards the two pages against being swapped or
+// mislabelled: P rings another caller's node and A rings the SysOp, and what
+// WHOISONLINE says a caller is doing has to match (#1205). It also keeps the
+// Top Ten reachable from the stock menus.
+func TestStockMainMenuPages(t *testing.T) {
+	commands, err := LoadCommands("MAIN", menuset.Bare(filepath.Join("..", "..", "menus", "v3")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][2]string{
+		"P": {"RUN:PAGE", "Paging User"},
+		"A": {"RUN:PAGESYSOP", "Paging SysOp"},
+		"Z": {"RUN:TOPTEN", "Viewing Top Ten"},
+	}
+	found := map[string]bool{}
+	for _, cmd := range commands {
+		for _, key := range strings.Fields(cmd.Keys) {
+			w, ok := want[key]
+			if !ok {
+				continue
+			}
+			if found[key] {
+				t.Errorf("%s is bound twice on MAIN", key)
+			}
+			found[key] = true
+			if cmd.Command != w[0] || cmd.NodeActivity != w[1] {
+				t.Errorf("%s = %s, %q; want %s, %q", key, cmd.Command, cmd.NodeActivity, w[0], w[1])
+			}
+		}
+	}
+	for key := range want {
+		if !found[key] {
+			t.Errorf("%s is not bound on MAIN", key)
+		}
+	}
+}

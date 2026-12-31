@@ -844,20 +844,24 @@ Every command available to `RUN:` is listed, with the data it accepts and the ac
 connected [WFC console](how-to-guides/wfc-console.md#pages) shows a `PAGE`
 badge and rings, and the caller watches a countdown until you answer with
 split-screen chat or `pageSysopTimeout` seconds pass. With no console
-connected they are told at once that the SysOp is not available. The shipped
-`P` on the main menu is `RUN:PAGE`, which pages *another caller's node*; the
-SysOp page is not bound anywhere, so add it where you like, for example in
-`menuedit` on `MAIN`:
+connected they are told at once that the SysOp is not available.
+
+On the stock main menu `A` pages you, and `P` is `RUN:PAGE`, which pages
+*another caller's node*. A board whose `menus.d/` has its own `MAIN.CFG` keeps
+that file, so add the command there, for example in `menuedit` on `MAIN`:
 
 ```json
 {
-    "KEYS": "!",
+    "KEYS": "A",
     "CMD": "RUN:PAGESYSOP",
     "ACS": "*",
     "HIDDEN": false,
-    "NODE_ACTIVITY": "Paging the SysOp"
+    "NODE_ACTIVITY": "Paging SysOp"
 }
 ```
+
+To take pages only from some callers, set its `ACS`; to take none, delete the
+command and its entry in `MAIN.ANS`.
 
 The wait and the cooldown between one caller's pages are **Page Timeout** and
 **Page Cooldown** in `./config` → **Access & Security → WFC & Paging**; the caller's prompts are the `pageSysop*` strings in `./strings`.
@@ -1010,7 +1014,8 @@ fetched, the key help (`A`, `R`) on Last Callers, and the pause prompt.
 ### Top Ten (`RUN:TOPTEN`)
 
 `TOPTEN` shows the board's ten users with the most of one thing, as
-ViSiON/2's Top Ten did. Its argument picks the list:
+ViSiON/2's Top Ten did. `Z` on the stock main menu runs it with no argument,
+the posts list. The argument picks the list:
 
 | Argument | Ranks users by |
 |----------|----------------|
