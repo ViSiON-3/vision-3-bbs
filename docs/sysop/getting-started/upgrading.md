@@ -291,7 +291,7 @@ logging directory and rolling settings. The full list is under
 
 ## Coming from a version older than v0.9.8
 
-The examples below cover v0.9.8 through v0.9.10. Upgrade notes are
+The examples below cover v0.9.8 through v0.9.11. Upgrade notes are
 cumulative: coming from further back, work through each release you are
 skipping, oldest first, before the examples below. The notes for v0.9.0 to v0.9.3
 are in the guide as it stood at v0.9.3, and the later ones in the guide as it
@@ -382,3 +382,15 @@ If you use `sexyz`, keep your existing `bin/sexyz.ini`. If it is missing,
 copy your v0.9.9 `configs/sexyz.ini` there or use the new bundle's
 `bin/sexyz.ini`. The macOS setup fix applies to new installations.
 You do not need to rerun setup on a working board.
+
+## Worked example: upgrading to v0.9.11
+
+From v0.9.10, back up the board, replace the programs as described above
+and restart ViSiON/3. Boards that accept SSH connections should upgrade
+promptly. The two-minute limit for connections without a session takes
+effect on restart and needs no configuration. Active sessions are unaffected.
+
+Check **D** on the main menu after upgrading. The stock menu opens the
+searchable door picker. Existing `MAIN.CFG` overrides and customized
+`DOORSM` menus are preserved. To opt in, follow the
+[generated menu instructions](../doors/generated-menu.md#upgrading-a-customized-doors-menu).
