@@ -66,6 +66,13 @@ Limits how many simultaneous connections a single IP address can make.
 - **Default:** 3 — prevents connection flooding from a single source
 - Useful for preventing multi-connection abuse and mitigating simple DoS attempts
 
+### SSH Sign-In Time Limit
+
+An SSH connection that goes 2 minutes without a session on it is closed: one
+that never signs in, or that stays connected after logging off. Scanners often connect and then say nothing, and those connections
+don't count toward the limits above. Callers on the board aren't affected. This
+is always on and has no setting.
+
 ## Bot Defense
 
 ViSiON/3 offers two optional, pre-login defenses aimed specifically at automated
