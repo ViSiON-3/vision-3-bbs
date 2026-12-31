@@ -113,8 +113,9 @@ func (e *MenuExecutor) currentFileAreaScope(u *user.User) perm.Scope {
 
 // fileManagement decides whether actor may manage the files in file area
 // areaID (files.manage): co-sysop level and up anywhere, the area's sponsor
-// there, or a role that grants it there. It reads the actor's stored record and the area afresh,
-// so each action calls it again just before it changes anything.
+// there, or a role that grants it there. It reads the actor's stored record
+// and the area afresh, so each action calls it again just before it changes
+// anything.
 func (e *MenuExecutor) fileManagement(um *user.UserMgr, actor *user.User, areaID int) perm.Decision {
 	return perm.Check(storedActor(um, actor), perm.FilesManage, e.fileAreaScope(areaID), e.levels(), nil)
 }

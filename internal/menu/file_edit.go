@@ -21,9 +21,10 @@ import (
 // runEditFileRecord implements the EDITFILERECORD review queue for reviewing
 // uploaded files one at a time with actions to change description, rename,
 // delete, move, skip, or quit. It is open to whoever manages a file area
-// (files.manage: a co-sysop, the area's sponsor, or a role granting it, #1044), and lists only
-// the areas they manage. Each action checks again, against the stored
-// record and the area as they are, just before it changes anything.
+// (files.manage: a co-sysop, the area's sponsor, or a role granting it,
+// #1044), and lists only the areas they manage. Each action checks again,
+// against the stored record and the area as they are, just before it changes
+// anything.
 func runEditFileRecord(c *cmdCtx, args string) (*user.User, string, error) {
 	e := c.e
 	s := c.s

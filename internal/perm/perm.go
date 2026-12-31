@@ -177,9 +177,9 @@ func (lv Levels) holds(level int, l Level) bool {
 const PrivateMailTag = "PRIVMAIL"
 
 // Scope is the area a scoped permission is asked about, of the permission's
-// kind: its tag, its conference's tag, and its sponsor's account ID (0 for none; the sponsor is an account, not a
-// handle, #1020). The zero Scope is no area, which only a grant for every
-// area, a level, covers.
+// kind: its tag, its conference's tag, and its sponsor's account ID (0 for
+// none; the sponsor is an account, not a handle, #1020). The zero Scope is no
+// area, which only a grant for every area, a level, covers.
 type Scope struct {
 	Area, Conference string
 	SponsorID        int

@@ -14,8 +14,8 @@ import (
 	"github.com/ViSiON-3/vision-3-bbs/internal/user"
 )
 
-// accountIDFor is idFor for the BindSponsors methods and BindUploaders: the ID of the
-// live account with handle, 0 when there is none. A retired handle (a
+// accountIDFor is idFor for the BindSponsors methods and BindUploaders: the
+// ID of the live account with handle, 0 when there is none. A retired handle (a
 // purged or renamed account had it, #1048) binds to nobody, whoever might
 // hold it after a sysop released it: a name from before IDs that matches a
 // retired handle meant the old account (#1053).
@@ -32,8 +32,8 @@ func accountIDFor(um *user.UserMgr) func(string) int {
 	}
 }
 
-// accountNameFor is nameFor for the BindSponsors methods: the current handle of the
-// live account with ID id.
+// accountNameFor is nameFor for the BindSponsors methods: the current handle
+// of the live account with ID id.
 func accountNameFor(um *user.UserMgr) func(int) (string, bool) {
 	return func(id int) (string, bool) {
 		u, ok := um.GetUserByID(id)
@@ -123,10 +123,10 @@ func checkFileSponsors(configDir, root string, add func(string, doctorSeverity, 
 }
 
 // checkAreaSponsors reports, as the check name, on the sponsors in the areas
-// file at path, which are set from setFrom: a sponsor that names no account, one whose account is gone, and one whose
-// name no longer matches its account (a rename, or a hand edit of "sponsor"
-// that left the old "sponsor_id"). An unbound sponsor is fine: the BBS binds
-// it at its next start.
+// file at path, which are set from setFrom: a sponsor that names no account,
+// one whose account is gone, and one whose name no longer matches its account
+// (a rename, or a hand edit of "sponsor" that left the old "sponsor_id"). An
+// unbound sponsor is fine: the BBS binds it at its next start.
 func checkAreaSponsors(name, path, setFrom, root string, add func(string, doctorSeverity, string, string)) {
 	data, err := os.ReadFile(path)
 	if err != nil {

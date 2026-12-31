@@ -300,8 +300,10 @@ area. In that area, and no other, they can:
   areas. The stock file menu offers it to SysOps only; to give sponsors a key
   for it, add the command with `ACS: PERM:files.manage`.
 
-The area's own settings (path, access, name) stay with the SysOp, and being a
-sponsor gives no access to an area whose `acs_list` keeps them out.
+The area's own settings (path, access, name) stay with the SysOp. Being a
+sponsor doesn't open the listing of an area whose `acs_list` keeps them out,
+but the review queue doesn't check `acs_list`: it lists every area they
+sponsor.
 
 The sponsor is the account that held the handle when it was set. The BBS
 stores its ID as `sponsor_id` beside `sponsor` in `file_areas.json` when it
