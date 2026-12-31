@@ -44,7 +44,7 @@ func sysFieldsScriptNetwork(cfg *config.ServerConfig) []fieldDef {
 					return err
 				}
 				broken := slices.ContainsFunc(cfg.ScriptNetwork.Problems(), func(p config.ScriptNetworkProblem) bool {
-					return p.Setting == s.Key
+					return p.Setting == s.Key || p.Setting == "scriptNetwork"
 				})
 				if n == get() && !broken {
 					return nil // passing over a field doesn't write its default

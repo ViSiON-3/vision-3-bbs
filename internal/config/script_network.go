@@ -30,6 +30,9 @@ type ScriptNetworkConfig struct {
 	// that is not a whole number an int can hold. The setting itself is then 0,
 	// and once it is set this no longer counts.
 	unusable [8]string
+	// unusableBlock is the JSON of a scriptNetwork that is not an object. It
+	// no longer counts once a setting is set.
+	unusableBlock string
 }
 
 // ScriptNetworkSetting describes one setting of ScriptNetworkConfig.
@@ -52,14 +55,21 @@ var ScriptNetworkSettings = []ScriptNetworkSetting{
 	{"wsQueue", 32, 1, 1024, func(c *ScriptNetworkConfig) *int { return &c.WSQueue }},
 }
 
-// UnmarshalJSON reads the settings. A value that is not a whole number is kept
-// for Problems to report rather than refused, which would fail all of
-// config.json and stop the board.
+// UnmarshalJSON reads the settings. A value that is not a whole number, or a
+// block that is not an object, is kept for Problems to report rather than
+// refused, which would fail all of config.json and stop the board.
 func (c *ScriptNetworkConfig) UnmarshalJSON(data []byte) error {
 	var values map[string]json.RawMessage
-	if err := json.Unmarshal(data, &values); err != nil {
-		return err
+	// A null leaves values nil without an error.
+	if err := json.Unmarshal(data, &values); err != nil || values == nil {
+		text, err := compactJSON(data)
+		if err != nil {
+			return err
+		}
+		*c = ScriptNetworkConfig{unusableBlock: text}
+		return nil
 	}
+	c.unusableBlock = ""
 	for i, s := range ScriptNetworkSettings {
 		raw, ok := values[s.Key]
 		if !ok {
@@ -75,23 +85,41 @@ func (c *ScriptNetworkConfig) UnmarshalJSON(data []byte) error {
 		}
 		var n int
 		c.unusable[i] = ""
-		if json.Unmarshal(raw, &n) != nil {
+		// A null leaves n alone without an error.
+		if json.Unmarshal(raw, &n) != nil || string(raw) == "null" {
 			n = 0
-			var text bytes.Buffer
-			if err := json.Compact(&text, raw); err != nil {
+			text, err := compactJSON(raw)
+			if err != nil {
 				return err
 			}
-			c.unusable[i] = text.String()
+			c.unusable[i] = text
 		}
 		*s.Value(c) = n
 	}
 	return nil
 }
 
+// compactJSON returns data without its white space, or an error if it is not
+// valid JSON.
+func compactJSON(data []byte) (string, error) {
+	var out bytes.Buffer
+	err := json.Compact(&out, data)
+	return out.String(), err
+}
+
+// badBlock reports whether the settings came from a scriptNetwork that is not
+// an object, and none has been set since.
+func (c ScriptNetworkConfig) badBlock() bool {
+	return c.unusableBlock != "" && c == ScriptNetworkConfig{unusableBlock: c.unusableBlock}
+}
+
 // MarshalJSON writes the settings that are set, those that can't be used as
 // they were read, so saving another setting doesn't lose what the sysop has to
 // correct.
 func (c ScriptNetworkConfig) MarshalJSON() ([]byte, error) {
+	if c.badBlock() {
+		return []byte(c.unusableBlock), nil
+	}
 	var out bytes.Buffer
 	out.WriteByte('{')
 	for i, s := range ScriptNetworkSettings {
@@ -158,6 +186,11 @@ func (c ScriptNetworkConfig) InForce() ScriptNetworkConfig {
 // resolve fills in defaults and replaces what can't be used, saying why.
 func (c ScriptNetworkConfig) resolve() (ScriptNetworkConfig, []ScriptNetworkProblem) {
 	var problems []ScriptNetworkProblem
+	if c.badBlock() {
+		problems = append(problems, ScriptNetworkProblem{Setting: "scriptNetwork",
+			Text:  fmt.Sprintf("the block is %s, must be an object of settings, { }", shorten(c.unusableBlock)),
+			Using: "the defaults for all settings"})
+	}
 	timeoutSet := c.TimeoutSeconds != 0
 	for i, s := range ScriptNetworkSettings {
 		v := s.Value(&c)
@@ -204,7 +237,7 @@ func (c ScriptNetworkConfig) resolve() (ScriptNetworkConfig, []ScriptNetworkProb
 		c.WSConnections, c.WSQueue, c.WSMessageKB = 0, 0, 0
 		c, _ = c.resolve()
 	}
-	c.unusable = [8]string{}
+	c.unusable, c.unusableBlock = [8]string{}, ""
 	return c, problems
 }
 

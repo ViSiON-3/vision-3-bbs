@@ -169,3 +169,16 @@ func TestScriptNetworkRepairsNonNumber(t *testing.T) {
 		t.Errorf("confirming it: %v, %+v", err, cfg.ScriptNetwork)
 	}
 }
+
+// With a block that isn't an object, confirming the value a field shows
+// corrects the file too.
+func TestScriptNetworkRepairsBlock(t *testing.T) {
+	cfg, err := config.ParseServerConfig([]byte(`{"scriptNetwork":[]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := findField(t, sysFieldsScriptNetwork(&cfg), "WS Queue")
+	if err := f.Set(f.Get()); err != nil || cfg.ScriptNetwork.WSQueue != 32 || cfg.ScriptNetwork.Problems() != nil {
+		t.Errorf("confirming it: %v, %+v", err, cfg.ScriptNetwork)
+	}
+}

@@ -121,7 +121,7 @@ func TestScriptNetworkCombinations(t *testing.T) {
 // A value that isn't a whole number must not stop the board, or be lost from
 // the file when something else is saved.
 func TestScriptNetworkUnusableValues(t *testing.T) {
-	for _, value := range []string{`1.5`, `"30"`, `9223372036854775808`, `true`, `[1, 2]`, `{"a": 1}`} {
+	for _, value := range []string{`1.5`, `"30"`, `9223372036854775808`, `true`, `null`, `[1, 2]`, `{"a": 1}`} {
 		cfg, err := ParseServerConfig([]byte(`{"boardName":"Mine","scriptNetwork":{"wsQueue":` + value + `,"WSCONNECTIONS":2}}`))
 		if err != nil || cfg.BoardName != "Mine" {
 			t.Errorf("%s: board %q, %v", value, cfg.BoardName, err)
@@ -150,6 +150,47 @@ func TestScriptNetworkUnusableValues(t *testing.T) {
 	}
 	if p := long.Problems(); len(p) != 1 || len(p[0].Text) > 80 {
 		t.Errorf("a long value is reported as %+v", p)
+	}
+}
+
+// A scriptNetwork that isn't an object must not stop the board. The sysop is
+// told, and the file keeps what they wrote until a setting is set.
+func TestScriptNetworkUnusableBlock(t *testing.T) {
+	defaults := ScriptNetworkConfig{}.Limits()
+	for _, block := range []string{`[]`, `[1, 2]`, `"off"`, `5`, `false`, `null`} {
+		dir := t.TempDir()
+		data := `{"boardName":"Mine","scriptNetwork":` + block + `}`
+		if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := LoadServerConfig(dir)
+		if err != nil || cfg.BoardName != "Mine" {
+			t.Errorf("%s: board %q, %v", block, cfg.BoardName, err)
+			continue
+		}
+		if l := cfg.ScriptNetwork.Limits(); l != defaults {
+			t.Errorf("%s: limits = %+v", block, l)
+		}
+		compact := strings.ReplaceAll(block, " ", "")
+		if p := cfg.ScriptNetwork.Problems(); len(p) != 1 || p[0].Setting != "scriptNetwork" ||
+			!strings.Contains(p[0].Text, "is "+compact+", ") || p[0].Using != "the defaults for all settings" {
+			t.Errorf("%s: problems = %+v", block, p)
+		}
+		out, err := json.Marshal(cfg)
+		if err != nil || !strings.Contains(string(out), `"scriptNetwork":`+compact) {
+			t.Errorf("%s: saved as %s, %v", block, out, err)
+		}
+		cfg.ScriptNetwork.WSQueue = 8
+		out, err = json.Marshal(cfg.ScriptNetwork)
+		if p := cfg.ScriptNetwork.Problems(); p != nil || err != nil || string(out) != `{"wsQueue":8}` {
+			t.Errorf("%s: once a setting is set, problems %+v, saved as %s, %v", block, p, out, err)
+		}
+	}
+	for _, quiet := range []string{`{}`, `{"scriptNetwork":{}}`, `{"scriptNetwork":{"wsQueue":0}}`} {
+		cfg, err := ParseServerConfig([]byte(quiet))
+		if p := cfg.ScriptNetwork.Problems(); err != nil || p != nil {
+			t.Errorf("%s: %v, problems %+v", quiet, err, p)
+		}
 	}
 }
 
