@@ -8,7 +8,13 @@ This project is a work-in-progress refactor and modernization of the classic ViS
 
 [Download ViSiON/3](https://github.com/ViSiON-3/vision-3-bbs/releases/latest) · [Read the SysOp guide](https://vision3bbs.com/sysop/) · [Upgrade an existing board](docs/sysop/getting-started/upgrading.md)
 
-### Highlights in v0.9.10
+### Highlights in v0.9.11
+
+- SSH closes connections that go two minutes without starting a session. Active callers and WFC sessions keep their existing time limits.
+- Callers can search the [generated Doors menu](docs/sysop/doors/generated-menu.md). Existing custom Doors menus keep their bindings.
+- SysOps can browse FTN nodelists and configure HTTP and WebSocket limits for VPL scripts.
+
+### Highlights in [v0.9.10](https://github.com/ViSiON-3/vision-3-bbs/releases/tag/v0.9.10)
 
 - SSH sends large screens and sixel graphics in smaller chunks to prevent freezes in SyncTERM 1.9 and earlier on slow connections.
 - Telnet respects terminal heights above 25 rows.
@@ -283,13 +289,13 @@ Extracting a full bundle over your board can overwrite your configuration, menus
 For a new installation, download the [bundle for your platform](https://github.com/ViSiON-3/vision-3-bbs/releases/latest).
 It includes `sexyz` for ZMODEM and `binkd` for FTN. The files are at the archive
 root. Start in the download directory and use a new, empty destination.
-Substitute your actual filename for the v0.9.10 examples below.
+Substitute your actual filename for the v0.9.11 examples below.
 
 **Linux (amd64)**
 
 ```bash
 mkdir vision3 &&
-tar -xzf vision3-bundle-linux-amd64-v0.9.10.tar.gz -C vision3 &&
+tar -xzf vision3-bundle-linux-amd64-v0.9.11.tar.gz -C vision3 &&
 cd vision3 &&
 ./setup.sh
 ```
@@ -301,7 +307,7 @@ For Linux on ARM, use `linux-arm64` for a 64-bit OS or `linux-armv7` for a
 
 ```bash
 mkdir vision3 &&
-tar -xzf vision3-bundle-darwin-universal-v0.9.10.tar.gz -C vision3 &&
+tar -xzf vision3-bundle-darwin-universal-v0.9.11.tar.gz -C vision3 &&
 cd vision3 &&
 ./setup.sh
 ```
@@ -313,7 +319,7 @@ before starting the BBS.
 **Windows (PowerShell, 64-bit Windows)**
 
 ```powershell
-Expand-Archive -Path .\vision3-bundle-windows-amd64-v0.9.10.zip -DestinationPath .\vision3 -ErrorAction Stop
+Expand-Archive -Path .\vision3-bundle-windows-amd64-v0.9.11.zip -DestinationPath .\vision3 -ErrorAction Stop
 Set-Location .\vision3
 .\setup.ps1
 ```
