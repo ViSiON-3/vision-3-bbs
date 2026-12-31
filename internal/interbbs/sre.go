@@ -97,20 +97,31 @@ func (h *pitHub) maintainSRE(ctx context.Context, now time.Time) error {
 	return atomicfile.WriteFile("maintenance.date", []byte(day), 0600)
 }
 
+func sreMarker() (string, error) {
+	entries, err := os.ReadDir("game")
+	if err != nil {
+		return "", err
+	}
+	for _, entry := range entries {
+		if strings.EqualFold(entry.Name(), "INUSE.SR") {
+			return filepath.Join("game", entry.Name()), nil
+		}
+	}
+	return "", nil
+}
+
 func runGalaxy(ctx context.Context, native bool, s *pitSession, minutes int, now time.Time) error {
 	// SRE accepts only late 1979 through early December 1999.
 	guest := now.AddDate(-44, 0, 0)
 	if date := guest.Format(time.DateOnly); date < "1979-12-25" || date > "1999-12-11" {
 		return errors.New("date outside SRE calendar")
 	}
-	entries, err := os.ReadDir("game")
+	marker, err := sreMarker()
 	if err != nil {
 		return err
 	}
-	for _, entry := range entries {
-		if strings.EqualFold(entry.Name(), "INUSE.SR") {
-			return errors.New("galaxy already in use, check INUSE.SR")
-		}
+	if marker != "" {
+		return errors.New("galaxy already in use, check INUSE.SR")
 	}
 	if s != nil {
 		drop := fmt.Sprintf("%s\r\n1\r\n1\r\n25\r\n38400\r\n1\r\n%d\r\n%s\r\n", s.name, minutes, s.name)
@@ -122,7 +133,11 @@ func runGalaxy(ctx context.Context, native bool, s *pitSession, minutes int, now
 	// normal cleanup. Never remove a marker that predates this launch.
 	defer func() {
 		if ctx.Err() != nil {
-			if err := os.Remove("game/INUSE.SR"); err != nil && !os.IsNotExist(err) {
+			path, err := sreMarker()
+			if err == nil && path != "" {
+				err = os.Remove(path)
+			}
+			if err != nil && !os.IsNotExist(err) {
 				slog.Warn("release SRE session", "error", err)
 			}
 		}

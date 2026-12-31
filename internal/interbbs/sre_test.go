@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -120,5 +121,45 @@ func TestSREPreexistingLockSurvivesCancelledSession(t *testing.T) {
 	}
 	if _, err := os.Stat("game/DOORFILE.SR"); !os.IsNotExist(err) {
 		t.Fatal("overwrote caller before checking game lock")
+	}
+}
+
+func TestSRECancelledNativeSessionReleasesMixedCaseMarker(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell fixture")
+	}
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir("game", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("sre-native", []byte("#!/bin/sh\n: > InUse.SR\nexec cat\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	done := make(chan error, 1)
+	go func() {
+		done <- runGalaxy(ctx, true, &pitSession{name: "B2U1"}, 30, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	}()
+	defer func() {
+		cancel()
+		if err := <-done; err == nil {
+			t.Error("native fixture exited before cancellation")
+		}
+		if _, err := os.Stat("game/InUse.SR"); !os.IsNotExist(err) {
+			t.Errorf("session left a stale marker: %v", err)
+		}
+	}()
+	for {
+		if _, err := os.Stat("game/InUse.SR"); err == nil {
+			break
+		}
+		if ctx.Err() != nil {
+			t.Fatal("native process never created marker")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	marker, err := sreMarker()
+	if err != nil || marker != filepath.Join("game", "InUse.SR") {
+		t.Fatalf("wrong marker spelling %q: %v", marker, err)
 	}
 }
