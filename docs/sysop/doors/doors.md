@@ -171,6 +171,7 @@ The host checks at startup and every minute for daily maintenance.
 It waits for an idle galaxy, runs `SRE MAINTENANCE` and records the
 successful local date in `maintenance.date`. Failures go to the host log
 and retry on the next idle check. No separate BBS event is needed.
+For connection or invitation errors, check `doors/sre/sre-play.log` on the calling board.
 If a crash leaves `sre.lock` or `game/INUSE.SR`, stop the host, confirm
 no game or maintenance process remains and back up the galaxy before
 clearing stale locks.

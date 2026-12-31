@@ -2,10 +2,13 @@ package interbbs
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -161,5 +164,61 @@ func TestSRECancelledNativeSessionReleasesMixedCaseMarker(t *testing.T) {
 	marker, err := sreMarker()
 	if err != nil || marker != filepath.Join("game", "InUse.SR") {
 		t.Fatalf("wrong marker spelling %q: %v", marker, err)
+	}
+}
+
+func TestSRESerialExitHelper(t *testing.T) {
+	cfg := os.Getenv("SRE_TEST_CONF")
+	if cfg == "" {
+		return
+	}
+	data, err := os.ReadFile(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := regexp.MustCompile("port:([0-9]+)").FindSubmatch(data)
+	if len(port) != 2 {
+		t.Fatal("no serial port")
+	}
+	c, err := net.Dial("tcp", "127.0.0.1:"+string(port[1]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = c.Close()
+	os.Exit(17)
+}
+
+func TestSREDOSCleanSerialEOFDoesNotHideFailedExit(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell fixture")
+	}
+	dir := t.TempDir()
+	t.Chdir(dir)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SRE_TEST_BIN", exe)
+	t.Setenv("PATH", dir)
+	if err = os.WriteFile("dosbox-x", []byte("#!/bin/sh\nexport SRE_TEST_CONF=\"$3\"\nexec \"$SRE_TEST_BIN\" -test.run=^TestSRESerialExitHelper$\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	err = dosGalaxy(ctx, &pitSession{}, time.Now())
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 17 {
+		t.Fatalf("lost DOSBox-X exit status: %v", err)
+	}
+}
+
+func TestSREUnavailableInvitationRecordsDiagnostic(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if Run("sre-play") != 1 {
+		t.Fatal("missing invitation accepted")
+	}
+	b, err := os.ReadFile("sre-play.log")
+	if err != nil || !strings.Contains(string(b), "play.json") {
+		t.Fatalf("missing invitation diagnostic %q: %v", b, err)
 	}
 }

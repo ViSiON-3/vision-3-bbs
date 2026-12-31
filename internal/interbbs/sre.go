@@ -192,7 +192,7 @@ func nativeGalaxy(ctx context.Context, s *pitSession) error {
 	return cmd.Wait()
 }
 
-func dosGalaxy(ctx context.Context, s *pitSession, guest time.Time) error {
+func dosGalaxy(ctx context.Context, s *pitSession, guest time.Time) (result error) {
 	dir, err := os.MkdirTemp(".", "sre-")
 	if err != nil {
 		return err
@@ -233,7 +233,18 @@ func dosGalaxy(ctx context.Context, s *pitSession, guest time.Time) error {
 	if err = cmd.Start(); err != nil {
 		return err
 	}
-	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
+	// Serial EOF can precede process exit. Allow normal shutdown, but
+	// bound the time a stalled emulator can hold the galaxy after EOF.
+	defer func() {
+		if result != nil {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+			return
+		}
+		timer := time.AfterFunc(5*time.Second, func() { _ = cmd.Process.Kill() })
+		defer timer.Stop()
+		result = cmd.Wait()
+	}()
 	_ = ln.SetDeadline(time.Now().Add(10 * time.Second))
 	conn, err := ln.Accept()
 	if err != nil {
