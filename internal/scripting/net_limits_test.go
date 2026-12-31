@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,12 +16,16 @@ import (
 // Each HTTP limit the sysop sets applies at its boundary, in place of the
 // default, and a script can't ask for more.
 func TestHTTPConfiguredLimits(t *testing.T) {
+	var oversized atomic.Bool
 	srv := newServer(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/slow" {
 			<-r.Context().Done()
 			return
 		}
 		body, _ := io.ReadAll(r.Body)
+		if len(body) > 2048 {
+			oversized.Store(true)
+		}
 		if r.URL.Path == "/over" {
 			body = append(body, 'x')
 		}
@@ -33,7 +38,7 @@ func TestHTTPConfiguredLimits(t *testing.T) {
 		t.Errorf("a request and response at the limit returned %d bytes", n)
 	}
 	for stmt, want := range map[string]string{
-		`v3.http.post(base, kb2 + "x")`:                        "2 KB limit",
+		`v3.http.post(base, kb2 + "x")`:                        "body is 2049 bytes, over the 2 KB limit",
 		`v3.http.post(base + "/over", kb2)`:                    "the response is over the 2 KB limit",
 		`v3.http.get(base, {timeout: 2001})`:                   "timeout must be 1 to 2000",
 		`v3.ws.connect("ws" + base.slice(4), {timeout: 2001})`: "timeout must be 1 to 2000",
@@ -41,6 +46,9 @@ func TestHTTPConfiguredLimits(t *testing.T) {
 		if msg, _ := h.thrown(stmt); !strings.Contains(msg, want) {
 			t.Errorf("%s threw %q, want %q", stmt, msg, want)
 		}
+	}
+	if oversized.Load() {
+		t.Error("a request over the limit reached the server")
 	}
 	start := time.Now()
 	if msg, code := h.thrown(`v3.http.get(base + "/slow")`); code != "timeout" || !strings.Contains(msg, "within 1s") {

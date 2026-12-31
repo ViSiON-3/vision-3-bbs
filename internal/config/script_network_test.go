@@ -118,6 +118,55 @@ func TestScriptNetworkCombinations(t *testing.T) {
 	}
 }
 
+// A value that isn't a whole number must not stop the board, or be lost from
+// the file when something else is saved.
+func TestScriptNetworkUnusableValues(t *testing.T) {
+	for _, value := range []string{`1.5`, `"30"`, `9223372036854775808`, `true`, `[1, 2]`, `{"a": 1}`} {
+		cfg, err := ParseServerConfig([]byte(`{"boardName":"Mine","scriptNetwork":{"wsQueue":` + value + `,"WSCONNECTIONS":2}}`))
+		if err != nil || cfg.BoardName != "Mine" {
+			t.Errorf("%s: board %q, %v", value, cfg.BoardName, err)
+			continue
+		}
+		if l := cfg.ScriptNetwork.Limits(); l.WSQueue != 32 || l.WSConnections != 2 {
+			t.Errorf("%s: limits = %+v", value, l)
+		}
+		compact := strings.ReplaceAll(value, " ", "")
+		want := "wsQueue is " + compact + ", must be a whole number, 1-1024"
+		if p := cfg.ScriptNetwork.Problems(); len(p) != 1 || p[0].Setting != "wsQueue" || p[0].Text != want || p[0].Using != "the default, 32" {
+			t.Errorf("%s: problems = %+v", value, p)
+		}
+		out, err := json.Marshal(cfg)
+		if err != nil || !strings.Contains(string(out), `"scriptNetwork":{"wsConnections":2,"wsQueue":`+compact+`}`) {
+			t.Errorf("%s: saved as %s, %v", value, out, err)
+		}
+		cfg.ScriptNetwork.WSQueue = 8
+		if p := cfg.ScriptNetwork.Problems(); p != nil {
+			t.Errorf("%s: still wrong once corrected: %+v", value, p)
+		}
+	}
+	long := ScriptNetworkConfig{}
+	if err := json.Unmarshal([]byte(`{"wsQueue":"`+strings.Repeat("9", 500)+`"}`), &long); err != nil {
+		t.Fatal(err)
+	}
+	if p := long.Problems(); len(p) != 1 || len(p[0].Text) > 80 {
+		t.Errorf("a long value is reported as %+v", p)
+	}
+}
+
+// The sysop must be told the timeout in force, which a lower maximum caps.
+func TestScriptNetworkReportsTimeoutInForce(t *testing.T) {
+	for _, value := range []string{`999`, `"999"`} {
+		var c ScriptNetworkConfig
+		if err := json.Unmarshal([]byte(`{"timeoutSeconds":`+value+`,"maxTimeoutSeconds":5}`), &c); err != nil {
+			t.Fatal(err)
+		}
+		p := c.Problems()
+		if got := c.Limits().Timeout; got != 5*time.Second || len(p) != 1 || p[0].Using != "5, the most maxTimeoutSeconds allows" {
+			t.Errorf("%s: timeout %s, problems %+v", value, got, p)
+		}
+	}
+}
+
 // A bad limit must not cost the board its other settings, and the log must
 // say what to fix.
 func TestLoadServerConfigScriptNetworkProblem(t *testing.T) {

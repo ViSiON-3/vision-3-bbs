@@ -2,6 +2,7 @@ package configeditor
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/config"
@@ -42,7 +43,10 @@ func sysFieldsScriptNetwork(cfg *config.ServerConfig) []fieldDef {
 				if err != nil {
 					return err
 				}
-				if n == get() {
+				broken := slices.ContainsFunc(cfg.ScriptNetwork.Problems(), func(p config.ScriptNetworkProblem) bool {
+					return p.Setting == s.Key
+				})
+				if n == get() && !broken {
 					return nil // passing over a field doesn't write its default
 				}
 				next := cfg.ScriptNetwork
@@ -59,15 +63,17 @@ func sysFieldsScriptNetwork(cfg *config.ServerConfig) []fieldDef {
 }
 
 // newScriptNetworkProblem returns what changing the setting key from was to
-// next would break, or nil. A problem there already, such as one from editing
-// config.json by hand, doesn't stop the sysop from working towards a fix.
+// next would break or make worse, or nil. A problem there already, such as one
+// from editing config.json by hand, doesn't stop the sysop from working
+// towards a fix.
 func newScriptNetworkProblem(was, next config.ScriptNetworkConfig, key string) error {
-	had := map[string]bool{}
+	had := map[string]int{}
 	for _, p := range was.Problems() {
-		had[p.Setting] = true
+		had[p.Setting] = p.Over
 	}
 	for _, p := range next.Problems() {
-		if p.Setting == key || !had[p.Setting] {
+		over, ok := had[p.Setting]
+		if p.Setting == key || !ok || p.Over > over {
 			return errors.New(p.Text)
 		}
 	}

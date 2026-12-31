@@ -122,3 +122,50 @@ func TestScriptNetworkRepairsHandEdits(t *testing.T) {
 		t.Errorf("still wrong: %+v", p)
 	}
 }
+
+// With a combination already over its limit, a step towards a fix is taken and
+// one that makes it worse is refused.
+func TestScriptNetworkRefusesWorse(t *testing.T) {
+	cfg := config.ServerConfig{ScriptNetwork: config.ScriptNetworkConfig{
+		TimeoutSeconds: 90, MaxTimeoutSeconds: 60, WSConnections: 32, WSQueue: 64, WSMessageKB: 256}}
+	fields := sysFieldsScriptNetwork(&cfg)
+	for _, step := range []struct{ label, val, want string }{
+		{"Timeout Secs", "100", "timeoutSeconds (100) is over"},
+		{"Max Timeout", "50", "over maxTimeoutSeconds (50)"},
+		{"Timeout Secs", "80", ""},
+		{"Max Timeout", "70", ""},
+		{"Max Timeout", "80", ""},
+		{"WS Connections", "33", "over 256 MB"},
+		{"WS Message KB", "512", "over 256 MB"},
+		{"WS Queue", "48", ""},
+		{"WS Queue", "32", ""},
+	} {
+		before := cfg.ScriptNetwork
+		err := findField(t, fields, step.label).Set(step.val)
+		if step.want == "" && err != nil || step.want != "" && (err == nil || !strings.Contains(err.Error(), step.want)) {
+			t.Errorf("%s = %s: %v, want %q", step.label, step.val, err, step.want)
+		}
+		if step.want != "" && cfg.ScriptNetwork != before {
+			t.Errorf("%s = %s was refused but changed the settings", step.label, step.val)
+		}
+	}
+	if p := cfg.ScriptNetwork.Problems(); p != nil {
+		t.Errorf("still wrong: %+v", p)
+	}
+}
+
+// A value that isn't a number shows the one in force, and confirming that
+// corrects the file.
+func TestScriptNetworkRepairsNonNumber(t *testing.T) {
+	cfg, err := config.ParseServerConfig([]byte(`{"scriptNetwork":{"wsQueue":"30"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := findField(t, sysFieldsScriptNetwork(&cfg), "WS Queue")
+	if got := f.Get(); got != "32" {
+		t.Errorf("WS Queue shows %s, want the 32 in force", got)
+	}
+	if err := f.Set("32"); err != nil || cfg.ScriptNetwork.WSQueue != 32 || cfg.ScriptNetwork.Problems() != nil {
+		t.Errorf("confirming it: %v, %+v", err, cfg.ScriptNetwork)
+	}
+}
