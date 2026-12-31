@@ -44,7 +44,7 @@ The editor opens to a main menu. Keys **1** through **7**, **B** and **C** open 
 
 | Key | Section | What it covers |
 |-----|---------|----------------|
-| 1 | System Setup | Sub-menu: BBS Registration, Server Setup, Default Settings, DOS Emulation, Logging, QWK Mobile API, Toasts |
+| 1 | System Setup | Sub-menu: BBS Registration, Server Setup, Default Settings, DOS Emulation, Logging, QWK Mobile API, Toasts, Script Networking |
 | 2 | Access & Security | Sub-menu: Access Levels, Connection Limits, Bot Defense, IP Blocklist/Allowlist, New Users & Voting, Bad User Names, WFC & Paging |
 | 3 | Areas and Conferences | Sub-menu: Message Areas, File Areas, Conferences |
 | 4 | Echomail Networking | Sub-menu: Echomail Networks, Echomail Links, FTN Setup Wizard |
@@ -61,7 +61,7 @@ The editor opens to a main menu. Keys **1** through **7**, **B** and **C** open 
 
 ### System Setup Sub-menu
 
-Choosing **System Setup** (key 1) opens an inner menu of seven numbered items, all writing to `configs/config.json`. Use Up/Down and Enter to open an item; Esc returns to the main menu.
+Choosing **System Setup** (key 1) opens an inner menu of eight numbered items, all writing to `configs/config.json`. Use Up/Down and Enter to open an item; Esc returns to the main menu.
 
 | Item | Name | Fields |
 |------|------|--------|
@@ -72,6 +72,7 @@ Choosing **System Setup** (key 1) opens an inner menu of seven numbered items, a
 | 5 | Logging | Log Directory, Min Level, Rolling Type, Cache Writes, Max Files, Max Size KB |
 | 6 | QWK Mobile API | Enabled, Host, Port, Cert File, Key File, Token TTL Hours |
 | 7 | Toasts | Toast Logons, Toast Logoffs, Toast Level, Toast Edge, Toast Offset, Toast Center, Toast Col |
+| 8 | Script Networking | Timeout Secs, Max Timeout, WS Send Secs, HTTP Send KB, HTTP Reply KB, WS Connections, WS Message KB, WS Queue |
 
 **Server Setup (item 2)** also writes to `configs/v3net.json` for the V3Net fields (keystore path, dedup DB path, registry URL, hub enabled/host/port/data dir/auto-approve/auto-approve areas).
 
@@ -622,6 +623,7 @@ General BBS configuration. All settings in this file are managed through the **S
 | Log directory, level, rotation | System Setup → Logging (item 5) |
 | QWK mobile API listener and TLS files | System Setup → QWK Mobile API (item 6) |
 | Logon and logoff announcements, toast position | System Setup → Toasts (item 7) |
+| Limits on `v3.http` and `v3.ws` in VPL scripts | System Setup → Script Networking (item 8) |
 | Access levels (sysop, new user, logon, etc.) | Access & Security → Access Levels (item 1) |
 | Max nodes, per-IP limits, timeouts | Access & Security → Connection Limits (item 2) |
 | Bot challenge gate and connection-rate limiter | Access & Security → Bot Defense (item 3) |
@@ -745,6 +747,37 @@ Both files are plain text: one IP or CIDR range per line, `#` for comments. They
 | `toastOffset` | `0` | `0` | Rows in from that edge, towards the middle of the screen. The config TUI accepts 0–50 |
 | `toastCenter` | `false` | `false` | Center a toast on the caller's Konfig screen width, in place of `toastCol` |
 | `toastCol` | `1` | `0` | Column a toast starts at; `0` reads as `1` |
+
+**Script Networking** (the `scriptNetwork` block):
+
+Limits on what every VPL script may do with [`v3.http`](scripting/vpl-scripting.md#v3http) and [`v3.ws`](scripting/vpl-scripting.md#v3ws). A script can ask for less, never for more. They don't decide which servers a script can reach: that is each door's [`allowed_hosts`](scripting/vpl-scripting.md#allowed-hosts).
+
+| Setting | Screen label | Default | Range | Meaning |
+| ------- | ------------ | ------- | ----- | ------- |
+| `timeoutSeconds` | Timeout Secs | `15` | 1-300 | Seconds an HTTP request or a WebSocket connect may take when the script sets no `timeout` |
+| `maxTimeoutSeconds` | Max Timeout | `60` | 1-300 | The most seconds a script may ask for |
+| `wsSendTimeoutSeconds` | WS Send Secs | `15` | 1-300 | Seconds one WebSocket `send` may take |
+| `httpRequestKB` | HTTP Send KB | `1024` | 1-65536 | Largest HTTP request body, in KB |
+| `httpResponseKB` | HTTP Reply KB | `4096` | 1-65536 | Largest HTTP response body, in KB once decompressed |
+| `wsConnections` | WS Connections | `4` | 1-64 | WebSockets one running script may have open |
+| `wsMessageKB` | WS Message KB | `256` | 1-16384 | Largest WebSocket message, sent or received, in KB |
+| `wsQueue` | WS Queue | `32` | 1-1024 | Messages held on each WebSocket until the script reads them |
+
+A setting left out, or set to `0`, has its default, so an existing board needs no change. This example allows slower servers and larger downloads, and keeps less waiting for each script:
+
+```json
+"scriptNetwork": {
+    "timeoutSeconds": 30,
+    "maxTimeoutSeconds": 120,
+    "httpResponseKB": 8192,
+    "wsQueue": 16
+}
+```
+
+- Changes apply without a restart, to scripts started after the change.
+- **Memory.** A WebSocket holds messages in memory until its script reads them, so one running script can hold up to `wsConnections` × `wsQueue` × `wsMessageKB`: 4 × 32 × 256 KB = 32 MB with the defaults, and more while messages are on their way in. Ten callers in such scripts could hold ten times that. It is only reached when a server sends large messages faster than scripts read them. On a small machine, lower `wsMessageKB` or `wsQueue` first. An HTTP response is held once for each request, up to `httpResponseKB`.
+- The three together may allow up to 256 MB for one script, and `timeoutSeconds` can't be over `maxTimeoutSeconds`. The Configuration Editor refuses a value that breaks either rule or is out of range, and says why. If a hand-edited file already breaks one, it accepts changes that bring the settings closer to the limit and refuses those that take them further over. When two settings depend on each other, change the one that makes room first.
+- A value for one of these settings that can't be used never stops the board. It is replaced, with a warning in the log and in `vision3 doctor`: a value that is out of range or not a whole number, such as `1.5`, `"30"` or `null`, by its default (for `timeoutSeconds`, by the maximum if that is lower), a `timeoutSeconds` over the maximum by the maximum, and a combination over 256 MB by the defaults of all three settings. A `scriptNetwork` that isn't an object in `{ }` gives every setting its default. When only `maxTimeoutSeconds` is set and is lower than 15, the default timeout follows it.
 
 **New User Voting (NUV):**
 

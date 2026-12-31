@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/ansi"
+	"github.com/ViSiON-3/vision-3-bbs/internal/config"
 	"github.com/ViSiON-3/vision-3-bbs/internal/jsutil"
 	"github.com/ViSiON-3/vision-3-bbs/internal/terminalio"
 	"github.com/dop251/goja"
@@ -31,6 +32,7 @@ type Engine struct {
 	vm        *goja.Runtime
 	session   *SessionContext
 	cfg       ScriptConfig
+	net       config.ScriptNetworkLimits // from cfg.Network
 	providers *Providers
 	ctx       context.Context
 	cancel    context.CancelFunc
@@ -106,6 +108,7 @@ func NewEngine(ctx context.Context, session *SessionContext, cfg ScriptConfig, p
 		vm:        goja.New(),
 		session:   session,
 		cfg:       cfg,
+		net:       cfg.Network.Limits(),
 		providers: providers,
 		ctx:       ctx,
 		cancel:    cancel,

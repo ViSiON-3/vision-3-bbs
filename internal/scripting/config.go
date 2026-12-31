@@ -27,6 +27,9 @@ type ScriptConfig struct {
 	// BBS adds for each. Empty refuses every request. An entry whose URL
 	// config.NormalizeOrigin refuses allows nothing.
 	AllowedHosts []config.AllowedHost
+	// Network holds the sysop's limits on v3.http and v3.ws. The zero value is
+	// the defaults.
+	Network config.ScriptNetworkConfig
 	// Prompt is the kind of prompt the script stands in for when it runs in
 	// place of a strings.json value: PromptYesNo, PromptPause, or "" for a
 	// script that is not replacing a prompt. Exposed as v3.prompt.kind.

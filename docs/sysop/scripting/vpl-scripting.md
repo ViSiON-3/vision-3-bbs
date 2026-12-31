@@ -303,8 +303,10 @@ Calls that move data between a script and the BBS have size limits, so a script 
 | `v3.message.post`, `v3.message.postPrivate` | `to` up to 35 characters, `subject` up to 71, `body` up to 64 KB. The FidoNet packet header holds To and subject in 36 and 72 bytes that end in a NUL, so a post within these limits can travel to an echo or netmail area without being cut. In a netmail area, a `to` of `Name@zone:net/node` counts only `Name`, since the address is split off when it is sent; anywhere else the whole `to` counts |
 | `v3.nodes.send`, `v3.nodes.broadcast` | A page of up to 255 characters |
 | `v3.util.padLeft`, `padRight`, `center` | A width of up to 4096 |
-| `v3.http` calls | A request body of up to 1 MB, a response of up to 4 MB once decompressed, and a `timeout` of up to 60 seconds |
-| `v3.ws` connections | 4 open at once, messages of up to 256 KB each way, and 32 messages waiting to be received |
+| `v3.http` calls | A request body of up to 1 MB, a response of up to 4 MB once decompressed, and a `timeout` of up to 60 seconds. The sysop can change these |
+| `v3.ws` connections | 4 open at once, messages of up to 256 KB each way, and 32 messages waiting to be received on each. The sysop can change these |
+
+The limits on `v3.http` and `v3.ws` are the defaults. They are set for the whole board in [System Setup → Script Networking](configuration/configuration.md#field-reference), which also explains how much memory they allow.
 
 There is no limit on the total size of `scripts/data/` or of a door's [data folder](#data-folder).
 
@@ -1052,7 +1054,7 @@ Requests to remote HTTP and HTTPS servers. Only servers in the door's [`allowed_
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `headers` | object | none | Request headers. `Host`, `Connection`, `Content-Length`, `Transfer-Encoding` and `Accept-Encoding` can't be set |
-| `timeout` | number | `15000` | Milliseconds to wait for the whole answer, up to `60000` |
+| `timeout` | number | `15000` | Milliseconds to wait for the whole answer, up to `60000`. The sysop can change both numbers, and a `timeout` over the board's maximum throws |
 | `body` | string | none | Request body, for `request()` |
 
 **Response:**
@@ -1123,7 +1125,8 @@ ws.close();
 ```
 
 - Errors have a `code`, as for `v3.http`. `send` on a closed connection throws `"closed"`. A connection that is lost, or that brings a binary or oversized message, makes `recv` throw `"network"` once, after any messages that came before.
-- When 32 messages are waiting, the BBS stops reading until the script receives some. The server may drop a connection that falls too far behind.
+- When 32 messages are waiting (or the number [the sysop set](#limits)), the BBS stops reading until the script receives some. The server may drop a connection that falls too far behind.
+- A connection the server closed counts towards the number a script may have open until its messages are received or it is closed with `close()`.
 - Connections left open are dropped when the script ends. Call `close()` to end one cleanly.
 - `scripts/examples/wsfeed.js` is a full example; see [Connecting to other servers](how-to-guides/door-vpl.md#connecting-to-other-servers).
 

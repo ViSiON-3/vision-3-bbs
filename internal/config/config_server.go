@@ -222,6 +222,11 @@ type ServerConfig struct {
 	ArchiveViewerDoor string `json:"archiveViewerDoor,omitempty"`
 	TextViewerDoor    string `json:"textViewerDoor,omitempty"`
 
+	// ScriptNetwork limits what v3_script doors may do with v3.http and v3.ws.
+	// It is kept as written, bad values included, so the sysop can see and
+	// correct them; use its Limits.
+	ScriptNetwork ScriptNetworkConfig `json:"scriptNetwork,omitzero"`
+
 	// Logging configuration (file location, level, caching, rolling). Shared by
 	// all binaries; each supplies its own default log filename in code.
 	Logging LoggingConfig `json:"logging"`
@@ -417,6 +422,9 @@ func LoadServerConfig(configPath string) (ServerConfig, error) {
 	if json.Unmarshal(data, &raw) == nil && raw.UseNUV && raw.AutoValidateNewUsers {
 		slog.Error("autoValidateNewUsers and useNuv are mutually exclusive; disabling autoValidateNewUsers for this run",
 			"path", filePath, "fix", "set one of them to false in config.json")
+	}
+	for _, p := range config.ScriptNetwork.Problems() {
+		slog.Warn("config.json scriptNetwork limit can't be used", "path", filePath, "setting", p.Setting, "problem", p.Text, "using", p.Using)
 	}
 	return config, nil
 }

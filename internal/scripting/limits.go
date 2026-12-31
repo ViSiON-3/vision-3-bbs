@@ -9,6 +9,7 @@ import (
 // Limits on what a V3 script passes to the BBS and gets back from it. A call
 // that would go over one throws an error naming the call, the size and the
 // limit (see limitError); nothing is cut short without the script knowing.
+// The sysop sets those of v3.http and v3.ws: see config.ScriptNetworkConfig.
 const (
 	// maxFSFileBytes caps one v3.fs.read, one v3.fs.write or v3.fs.append,
 	// and the size v3.fs.append may grow a file to. It matches the cap on an
@@ -41,25 +42,8 @@ const (
 	// center.
 	maxPadWidth = 4096
 
-	// maxHTTPRequestBytes caps the body of one v3.http request, and
-	// maxHTTPResponseBytes the decompressed body of its response.
-	maxHTTPRequestBytes  = 1 << 20
-	maxHTTPResponseBytes = 4 << 20
-
-	// maxWSConnections caps the v3.ws connections a script has open at once,
-	// maxWSMessageBytes one message either way, and maxWSQueue the messages
-	// held for a script that has not received them yet.
-	maxWSConnections  = 4
-	maxWSMessageBytes = 256 << 10
-	maxWSQueue        = 32
-
 	// wsCloseWait is how long closing a WebSocket waits for the server.
 	wsCloseWait = 2 * time.Second
-
-	// defaultNetTimeout is how long a network call may take when the script
-	// sets no timeout, and maxNetTimeout the most it may ask for.
-	defaultNetTimeout = 15 * time.Second
-	maxNetTimeout     = 60 * time.Second
 )
 
 // limitError is the error for a call that would go over a limit: call is the

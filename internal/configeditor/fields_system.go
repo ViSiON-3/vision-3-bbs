@@ -92,6 +92,7 @@ func systemConfigMenuItems() []sysConfigMenuItem {
 		{Label: "Logging", Build: func(m *Model) []fieldDef { return sysFieldsLogging(&m.configs.Server) }},
 		{Label: "QWK Mobile API", Build: func(m *Model) []fieldDef { return sysFieldsQWKAPI(&m.configs.Server) }},
 		{Label: "Toasts", Build: func(m *Model) []fieldDef { return sysFieldsToasts(&m.configs.Server) }},
+		{Label: "Script Networking", Build: func(m *Model) []fieldDef { return sysFieldsScriptNetwork(&m.configs.Server) }},
 	}
 }
 

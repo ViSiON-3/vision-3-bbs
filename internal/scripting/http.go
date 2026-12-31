@@ -115,7 +115,7 @@ func (eng *Engine) httpRequest(call, method string, rawURL, body, opts goja.Valu
 	if err != nil {
 		throw(err)
 	}
-	if err := checkBytes(call, "body", len(content), maxHTTPRequestBytes); err != nil {
+	if err := checkBytes(call, "body", len(content), eng.net.HTTPRequestBytes); err != nil {
 		throw(err)
 	}
 
@@ -141,12 +141,12 @@ func (eng *Engine) httpRequest(call, method string, rawURL, body, opts goja.Valu
 	defer func() { _ = resp.Body.Close() }() // read-only
 	// The transport decompresses as this reads, so the cap is on what the
 	// script would hold, not on what came over the wire.
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxHTTPResponseBytes+1))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, int64(eng.net.HTTPResponseBytes)+1))
 	if err != nil {
 		eng.throwNet(call, origin, o.timeout, true, err)
 	}
-	if len(data) > maxHTTPResponseBytes {
-		throw(fmt.Errorf("%s: the response is over the %s limit", call, formatBytes(maxHTTPResponseBytes)))
+	if len(data) > eng.net.HTTPResponseBytes {
+		throw(fmt.Errorf("%s: the response is over the %s limit", call, formatBytes(eng.net.HTTPResponseBytes)))
 	}
 	slog.Info("V3 script HTTP request", "node", eng.session.NodeNumber, "method", method,
 		"host", origin, "status", resp.StatusCode, "duration_ms", time.Since(start).Milliseconds())
@@ -235,7 +235,7 @@ func validHeader(name, value string) bool {
 // scriptOptions is netOptions without the sysop's headers.
 func (eng *Engine) scriptOptions(call string, v goja.Value) netOpts {
 	throw := func(err error) { panic(eng.vm.NewGoError(err)) }
-	o := netOpts{headers: http.Header{}, timeout: defaultNetTimeout}
+	o := netOpts{headers: http.Header{}, timeout: eng.net.Timeout}
 	if isNullish(v) {
 		return o
 	}
@@ -243,8 +243,8 @@ func (eng *Engine) scriptOptions(call string, v goja.Value) netOpts {
 	o.body = obj.Get("body")
 	if t := obj.Get("timeout"); !isNullish(t) {
 		ms := t.ToInteger()
-		if ms <= 0 || ms > maxNetTimeout.Milliseconds() {
-			throw(fmt.Errorf("%s: timeout must be 1 to %d milliseconds", call, maxNetTimeout.Milliseconds()))
+		if ms <= 0 || ms > eng.net.MaxTimeout.Milliseconds() {
+			throw(fmt.Errorf("%s: timeout must be 1 to %d milliseconds", call, eng.net.MaxTimeout.Milliseconds()))
 		}
 		o.timeout = time.Duration(ms) * time.Millisecond
 	}

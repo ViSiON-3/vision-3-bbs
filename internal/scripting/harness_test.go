@@ -59,7 +59,11 @@ type harnessOpts struct {
 	prompt       string
 	requestPause func()
 	allowedHosts []config.AllowedHost
+	network      config.ScriptNetworkConfig
 }
+
+// testLimits are the network limits a harness has unless it sets others.
+var testLimits = config.ScriptNetworkConfig{}.Limits()
 
 // newHarness builds an engine for one test and registers its cleanup.
 func newHarness(t *testing.T, o harnessOpts) *scriptHarness {
@@ -120,6 +124,7 @@ func newHarness(t *testing.T, o harnessOpts) *scriptHarness {
 		RequestPause: o.requestPause,
 		DataFolder:   o.dataFolder,
 		AllowedHosts: o.allowedHosts,
+		Network:      o.network,
 	}, o.providers)
 
 	h := &scriptHarness{

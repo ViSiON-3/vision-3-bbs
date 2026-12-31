@@ -56,6 +56,16 @@
     {"code": "EXAMPLES", "name": "Examples", "description": "Bundled example scripts", "sort_order": 20}
   ],
   "legacySSHAlgorithms": true,
+  "scriptNetwork": {
+    "timeoutSeconds": 15,
+    "maxTimeoutSeconds": 60,
+    "wsSendTimeoutSeconds": 15,
+    "httpRequestKB": 1024,
+    "httpResponseKB": 4096,
+    "wsConnections": 4,
+    "wsMessageKB": 256,
+    "wsQueue": 32
+  },
   "logging": {
     "dir": "data/logs",
     "level": "INFO",
