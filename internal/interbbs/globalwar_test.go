@@ -292,3 +292,46 @@ func TestWarArchiveRejectsUnsafeFilesAndCorruptHeaders(t *testing.T) {
 		}
 	}
 }
+
+func TestWarRecoveryKeepsJournalUntilGameAndReceiptDirectoriesAreDurable(t *testing.T) {
+	warFixture(t)
+	c := warCommit{"game/WAR01.DAT": []byte("game"), "spool/done/receipt": []byte("ok"), "spool/in/packet": nil}
+	if err := warSave("pending.json", c); err != nil {
+		t.Fatal(err)
+	}
+	fail := os.ErrPermission
+	if err := recoverWarCommit(func(string) error { return fail }); err != fail {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat("game/WAR01.DAT"); !os.IsNotExist(err) {
+		t.Fatal("game changed before journal sync")
+	}
+	if err := recoverWarCommit(func(dir string) error {
+		if dir == "game" {
+			return fail
+		}
+		return nil
+	}); err != fail {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat("pending.json"); err != nil {
+		t.Fatal("lost journal after failed game sync")
+	}
+	seen := map[string]bool{}
+	removed := false
+	if err := recoverWarCommit(func(dir string) error {
+		if _, e := os.Stat("pending.json"); os.IsNotExist(e) {
+			removed = true
+			if dir != "." || !seen["game"] || !seen["spool/in"] || !seen["spool/done"] {
+				t.Fatalf("journal removed too early: %v", seen)
+			}
+		}
+		seen[filepath.ToSlash(dir)] = true
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !removed {
+		t.Fatal("did not sync journal removal")
+	}
+}

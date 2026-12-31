@@ -228,7 +228,9 @@ func (c warCommit) apply() error {
 	return warRecover()
 }
 
-func warRecover() error {
+func warRecover() error { return recoverWarCommit(atomicfile.SyncDir) }
+
+func recoverWarCommit(syncDir func(string) error) error {
 	b, e := os.ReadFile("pending.json")
 	if os.IsNotExist(e) {
 		return nil
@@ -240,7 +242,14 @@ func warRecover() error {
 	if e = json.Unmarshal(b, &c); e != nil {
 		return e
 	}
+	// Even after a previous failed directory sync the journal can be
+	// visible. Make it durable before changing any game or receipt entry.
+	if e = syncDir("."); e != nil {
+		return e
+	}
+	dirs := map[string]bool{}
 	for p, data := range c {
+		dirs[filepath.Dir(p)] = true
 		if data == nil {
 			if e = os.Remove(p); e != nil && !os.IsNotExist(e) {
 				return e
@@ -249,7 +258,15 @@ func warRecover() error {
 			return e
 		}
 	}
-	return os.Remove("pending.json")
+	for dir := range dirs {
+		if e = syncDir(dir); e != nil {
+			return e
+		}
+	}
+	if e = os.Remove("pending.json"); e != nil {
+		return e
+	}
+	return syncDir(".")
 }
 
 func (w warBoard) aad(route string) []byte {
