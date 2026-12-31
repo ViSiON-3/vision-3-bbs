@@ -37,10 +37,11 @@ type breSetup struct {
 	installed                           bool
 	files                               []breFile
 	// FTN coordinator roster editing.
-	create, adding, live bool
-	entries              []breftn.Entry
-	cursor2              int
-	missing              []int
+	create, adding, live, held bool
+	home                       string
+	entries                    []breftn.Entry
+	cursor2                    int
+	missing                    []int
 }
 type breLoaded struct {
 	owner  *breSetup
@@ -285,6 +286,9 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "rosterEntry", "rosterDone":
 			w.step = "rosterEdit"
 		case "rosterEdit":
+			w.field("rosterHome", w.realmHome())
+		case "rosterHome":
+			w.home = ""
 			w.field("ftnLeague", fmt.Sprint(w.config.League))
 		case "roster", "ftnSeason":
 			if w.create {
@@ -437,7 +441,7 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 				w.problem = err.Error()
 			}
 		}
-	case "diagnostics", "league", "season", "directory", "ftnLeague", "ftnSeason", "roster", "rosterEntry":
+	case "diagnostics", "league", "season", "directory", "ftnLeague", "ftnSeason", "roster", "rosterEntry", "rosterHome":
 		if key != "enter" {
 			var cmd tea.Cmd
 			w.input, cmd = w.input.Update(k)
@@ -445,6 +449,14 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		if w.step == "rosterEntry" {
 			if e := w.saveEntry(); e != nil {
+				w.problem = e.Error()
+			}
+			break
+		}
+		if w.step == "rosterHome" {
+			if w.home = strings.TrimSpace(w.input.Value()); w.home == "" {
+				w.problem = "Enter the league home directory."
+			} else if e := m.beginRoster(); e != nil {
 				w.problem = e.Error()
 			}
 			break
@@ -515,9 +527,7 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if w.lord {
 				w.field("ftnSeason", "1")
 			} else if w.create {
-				if e := m.beginRoster(); e != nil {
-					w.problem = e.Error()
-				}
+				w.field("rosterHome", w.realmHome())
 			} else {
 				w.field("roster", w.realmHome()+"/"+w.config.RosterName())
 			}
@@ -556,6 +566,9 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 func (w *breSetup) realmHome() string {
+	if w.home != "" {
+		return w.home
+	}
 	if w.gw {
 		return "doors/globalwar"
 	}

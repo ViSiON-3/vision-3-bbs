@@ -162,6 +162,10 @@ func (m Model) viewBRE() string {
 			line("League number supplied by the coordinator (1-999)")
 		}
 		input()
+	case "rosterHome":
+		line("League home under the BBS root. The roster is kept here and the")
+		line("game installs here. Use the home of a league you already run.")
+		input()
 	case "rosterEdit":
 		line(fmt.Sprintf("League %03d roster   %s", w.config.League, w.rosterFile()))
 		line("  No  Name                  Address          Hosts")
@@ -193,6 +197,9 @@ func (m Model) viewBRE() string {
 			line("No password-protected binkd link yet for: " + strings.Trim(fmt.Sprint(w.missing), "[]"))
 		default:
 			line("Authenticated binkd links found for boards " + strings.Trim(fmt.Sprint(w.roster.NextHops()), "[]") + ".")
+		}
+		if w.held {
+			line("The installed game keeps its old roster until those links exist.")
 		}
 		if w.live {
 			line("The installed game and board.json now use this roster.")

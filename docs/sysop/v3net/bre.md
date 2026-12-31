@@ -16,6 +16,8 @@ subscription is needed.
 1. Set up [FTN and binkd](messages/ftn-echomail.md) and save your local
    address. Press **F**, highlight the network and press **C**. Enter a
    league number from 1 to 999 and keep it for the life of the league.
+   Then confirm the league home, `doors/bre` by default. The roster is
+   kept there and the game installs there.
 2. The roster starts with your board as number 1, the board BRE treats as
    league manager. Press **A** to add a board and type its line as
    `board; name; address; city; state; country; hosted boards`. Only the
@@ -29,7 +31,7 @@ subscription is needed.
    ; ; ; 3 4`. This writes BRE's `HOST` line. A board can have one host,
    and hosts can be chained. BRE works out every route from the roster, so
    no board needs a **ROUTE.CFG**.
-4. Press **Enter** to export `doors/bre/BRNODES.DAT`. It holds numbers,
+4. Press **Enter** to export `BRNODES.DAT` in the league home. It holds numbers,
    names and addresses only. Send it and the league number to every board,
    and exchange binkd session passwords privately with the boards you link
    to directly.
@@ -40,15 +42,19 @@ subscription is needed.
 
 ### Changing the roster later
 
-Repeat the steps above with the same league number. The wizard reloads
-`doors/bre/BRNODES.DAT`. Existing boards keep their numbers, so add new
+Repeat the steps above with the same league number and home. The wizard
+reloads the roster from that home. Existing boards keep their numbers, so add new
 boards rather than renumbering. On export, an installed game receives the
 new roster and `board.json` accepts the new boards, without a reset. Game
 data and BBS.CFG are untouched. If a caller is playing or the exchange is
 running, the wizard says the game is busy. Try again a minute later.
 
-Send the new file to every board. A member replaces its
-`doors/bre/BRNODES.DAT` with it and follows the same steps: **F**, **C**,
+If the new roster makes your board exchange files with a board it has no
+password-protected binkd link for, the file is still exported but the
+installed game keeps its old roster. Add the link and export again.
+
+Send the new file to every board. A member replaces the `BRNODES.DAT`
+in its league home with it and follows the same steps: **F**, **C**,
 the league number, then **Enter** to export. That applies the roster to
 the member's installed game. A member must not edit the roster.
 

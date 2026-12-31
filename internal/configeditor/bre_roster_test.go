@@ -51,7 +51,7 @@ func readRoster(t *testing.T, root, name string) string {
 // and accepted unchanged by the join steps that install board 1.
 func TestBRECoordinatorCreatesFTNRosterAndInstallsFromIt(t *testing.T) {
 	m, root := rosterModel(t, "21:400/102")
-	m = press(t, m, "7", "3", "f", "c", "4", "5", "6", "enter")
+	m = press(t, m, "7", "3", "f", "c", "4", "5", "6", "enter", "enter")
 	wantScreen(t, m, "League 456 roster", "21:400/101")
 	m = typeText(t, press(t, m, "a"), "South; 21:400/102; Houston; TX; USA")
 	m = press(t, m, "enter")
@@ -78,7 +78,7 @@ func TestBRECoordinatorCreatesFTNRosterAndInstallsFromIt(t *testing.T) {
 // link: board 1 is hosted by board 2, so a link to board 3 alone is useless.
 func TestBRECoordinatorNamesMissingLinksForRoutedNextHop(t *testing.T) {
 	m, root := rosterModel(t, "21:400/103")
-	m = press(t, m, "7", "3", "f", "c", "7", "enter")
+	m = press(t, m, "7", "3", "f", "c", "7", "enter", "enter")
 	m = typeText(t, press(t, m, "a"), "Hub; 21:400/102")
 	m = typeText(t, press(t, m, "enter", "a"), "Leaf; 21:400/103")
 	m = typeText(t, press(t, m, "enter", "up", "e"), "1 3")
@@ -97,7 +97,7 @@ func TestBRECoordinatorNamesMissingLinksForRoutedNextHop(t *testing.T) {
 // Catches invalid assignments being accepted into the roster.
 func TestBRERosterEditorRefusesInvalidAssignments(t *testing.T) {
 	m, root := rosterModel(t, "21:400/102")
-	m = press(t, m, "7", "3", "f", "c", "7", "enter")
+	m = press(t, m, "7", "3", "f", "c", "7", "enter", "enter")
 	for line, want := range map[string]string{
 		"Twin; 21:400/101":       "share 21:400/101",
 		"Short; 400/102":         "full FTN address",
@@ -122,7 +122,7 @@ func TestBRERosterEditorRefusesInvalidAssignments(t *testing.T) {
 // or leaves board.json refusing the new board's packets.
 func TestBRERosterUpdateReachesInstalledGameWithoutReset(t *testing.T) {
 	m, root := rosterModel(t, "21:400/102", "21:400/103")
-	m = press(t, m, "7", "3", "f", "c", "7", "enter")
+	m = press(t, m, "7", "3", "f", "c", "7", "enter", "enter")
 	m = typeText(t, press(t, m, "a"), "South; 21:400/102")
 	m = press(t, m, "enter", "enter", "enter", "enter", "s")
 	wantScreen(t, m, "Files ready")
@@ -135,7 +135,7 @@ func TestBRERosterUpdateReachesInstalledGameWithoutReset(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	m = press(t, m, "enter", "7", "3", "f", "c", "7", "enter")
+	m = press(t, m, "enter", "7", "3", "f", "c", "7", "enter", "enter")
 	wantScreen(t, m, "South")
 	m = typeText(t, press(t, m, "a"), "East; 21:400/103")
 	m = press(t, m, "enter")
@@ -174,4 +174,59 @@ func TestBRERosterUpdateReachesInstalledGameWithoutReset(t *testing.T) {
 	}
 	m = press(t, m, "enter")
 	wantScreen(t, m, "already installed")
+}
+
+// Catches a roster update cutting off an installed league: board.json must
+// not start accepting a roster whose next hop has no authenticated link.
+func TestBRERosterUpdateWaitsForMissingLinksOnInstalledGame(t *testing.T) {
+	m, root := rosterModel(t, "21:400/102")
+	m = press(t, m, "7", "3", "f", "c", "7", "enter", "enter")
+	m = typeText(t, press(t, m, "a"), "South; 21:400/102")
+	m = press(t, m, "enter", "enter", "enter", "enter", "s")
+	wantScreen(t, m, "Files ready")
+	before := readRoster(t, root, "board.json")
+
+	m = press(t, m, "enter", "7", "3", "f", "c", "7", "enter", "enter")
+	m = typeText(t, press(t, m, "a"), "East; 21:400/103")
+	m = press(t, m, "enter", "enter")
+	wantScreen(t, m, "binkd link yet for: 3", "keeps its old roster")
+	if !strings.Contains(readRoster(t, root, "BRNODES.DAT"), "East") {
+		t.Fatal("roster for distribution was not exported")
+	}
+	if strings.Contains(readRoster(t, root, "drive/1/BRNODES.DAT"), "East") || readRoster(t, root, "board.json") != before {
+		t.Fatal("installed game took a roster it cannot deliver")
+	}
+}
+
+// Catches a league installed outside doors/bre never receiving roster
+// updates because the wizard only looked in the default home.
+func TestBRERosterUpdateFindsLeagueInItsOwnHome(t *testing.T) {
+	m, root := rosterModel(t, "21:400/102", "21:400/103")
+	game := filepath.Join(root, "doors/bre-two/drive/1")
+	if err := os.MkdirAll(game, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"BRE.EXE", "BRE.OVR"} {
+		if err := os.WriteFile(filepath.Join(game, f), []byte("test"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m = typeText(t, press(t, m, "7", "3", "f", "c", "7", "enter"), "-two")
+	m = typeText(t, press(t, m, "enter", "a"), "South; 21:400/102")
+	m = press(t, m, "enter", "enter")
+	wantScreen(t, m, "Exported doors/bre-two/BRNODES.DAT")
+	m = press(t, m, "enter", "enter", "s")
+	wantScreen(t, m, "Files ready")
+	if _, err := os.Stat(filepath.Join(root, "doors/bre/BRNODES.DAT")); !os.IsNotExist(err) {
+		t.Fatalf("roster written to the default home: %v", err)
+	}
+
+	m = typeText(t, press(t, m, "enter", "7", "3", "f", "c", "7", "enter"), "-two")
+	m = typeText(t, press(t, m, "enter", "a"), "East; 21:400/103")
+	m = press(t, m, "enter", "enter")
+	wantScreen(t, m, "now use this roster")
+	b, err := os.ReadFile(filepath.Join(game, "BRNODES.DAT"))
+	if err != nil || !strings.Contains(string(b), "3\r\nEast\r\n21:400/103") {
+		t.Fatalf("installed roster: %q %v", b, err)
+	}
 }

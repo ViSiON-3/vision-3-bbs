@@ -97,7 +97,8 @@ in step 2 of the joining steps below, but no V3Net subscription.
 
 1. Open **BRE setup**, press **F**, highlight the FTN network and press
    **C**. Enter a league number from 1 to 999. Use a distinct number for
-   each league sharing a secure inbound directory.
+   each league sharing a secure inbound directory. Keep the default
+   league home, `doors/bre`.
 2. Your board is already listed as board 1. Press **A** for each other
    board and enter `board; name; address`, for example
    `2; Pier 7; 21:1/102`. Use full FTN addresses.

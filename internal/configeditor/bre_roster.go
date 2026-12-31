@@ -205,13 +205,17 @@ func (m Model) exportRoster() error {
 		}
 	}
 	links := breLinks(network, r)
-	w.roster, w.missing, w.live = r, nil, false
+	w.roster, w.missing, w.live, w.held = r, nil, false, false
 	for _, hop := range r.NextHops() {
 		if r.Local != 0 && !links[hop] {
 			w.missing = append(w.missing, hop)
 		}
 	}
-	if r.Local != 0 {
+	// An installed game keeps exchanging on its old roster until every
+	// next hop of the new one has a link. The cycle refuses the others.
+	if _, e := os.Stat(filepath.Join(filepath.Dir(path), "board.json")); e == nil && len(w.missing) > 0 {
+		w.held = true
+	} else if r.Local != 0 {
 		if w.live, err = breUpdateInstalled(filepath.Dir(path), r, links, w.config.League); err != nil {
 			return err
 		}
