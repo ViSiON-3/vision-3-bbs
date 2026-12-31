@@ -287,6 +287,8 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 		case "ftnLeague":
 			w.step = "ftn"
+		case "announceKit":
+			w.step, w.cursor, w.replace, w.notice = "announceDraft", 0, "", ""
 		case "rosterEntry", "rosterDone":
 			w.step = "rosterEdit"
 		case "rosterEdit":
@@ -449,6 +451,8 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case "announceDraft":
 		m.updateAnnounce(key)
+	case "announceKit":
+		m.updateKit(key)
 	case "diagnostics", "league", "season", "directory", "ftnLeague", "ftnSeason", "roster", "rosterEntry", "rosterHome", "announce", "announceContact", "announceNote":
 		if key != "enter" {
 			var cmd tea.Cmd
