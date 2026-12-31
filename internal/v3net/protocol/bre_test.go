@@ -28,6 +28,21 @@ func TestBRERefusesAmbiguousRosterAndUnsafeDOSNames(t *testing.T) {
 	}
 }
 
+// Catches league setup refusing the self-subscription the hosting wizard
+// writes as http://localhost:<port>.
+func TestValidateBREHubAcceptsGeneratedLocalhostSubscription(t *testing.T) {
+	for _, origin := range []string{"http://localhost:8765", "http://LOCALHOST:8765", "http://127.0.0.1:8765", "http://[::1]:8765", "https://hub.example.org"} {
+		if err := ValidateBREHub(origin); err != nil {
+			t.Errorf("ValidateBREHub(%q) = %v, want accepted", origin, err)
+		}
+	}
+	for _, origin := range []string{"http://hub.example.org:8765", "http://localhost.example.org:8765", "http://192.168.1.10:8765", "http://localhost:8765/path", "ftp://localhost"} {
+		if err := ValidateBREHub(origin); err == nil {
+			t.Errorf("ValidateBREHub(%q) accepted, want refused", origin)
+		}
+	}
+}
+
 func TestGlobalWarRoutesOnlyThroughCoordinator(t *testing.T) {
 	g := BRELeague{Network: "pilot", GlobalWar: true, League: 117, Season: 1, Boards: map[int]string{1: "0123456789abcdef", 2: "123456789abcdef0", 3: "23456789abcdef01"}}
 	const suffix = ".0123456789ABCDEF0123456789ABCDEF"

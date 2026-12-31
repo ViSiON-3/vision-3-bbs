@@ -183,7 +183,8 @@ The command leaves `BRNODES.777` and unrelated files alone.
 Build with `go build -o v3bre ./cmd/v3bre`. Save a board configuration
 outside the DOS mount, for example `board.json`. Copy the existing node
 keystore path and verified hub public key in standard base64. Use an HTTPS
-origin without a trailing slash. HTTP is allowed only on 127.0.0.1 or ::1.
+origin without a trailing slash. HTTP is allowed only on `localhost`,
+`127.0.0.1` or `::1`.
 Paths are relative to the command's working directory unless absolute.
 
 ```json
