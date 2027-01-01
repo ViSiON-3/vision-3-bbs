@@ -74,7 +74,23 @@ func (m Model) viewBRE() string {
 		}
 		line("")
 		line(cmp.Or(w.notice, "Setup kit for SysOps joining. Nothing is published."))
-		help = "X Export ZIP   Up/Down Scroll   Esc Back"
+		help = "P Publish to Files   X Export ZIP   Up/Down Scroll   Esc Back"
+	case "kitArea":
+		name, _ := w.announce.kitName()
+		line("Publish " + name + " to a file area")
+		areas := m.kitAreas()
+		at := min(w.areaCursor, max(0, len(areas)-1))
+		start := min(max(0, at-4), max(0, len(areas)-9))
+		for i := start; i < min(len(areas), start+9); i++ {
+			a, mark := areas[i], " "
+			if m.kitPublished(a, name) {
+				mark = "*"
+			}
+			choice(i == at, fmt.Sprintf("%s %-22.22s list: %-12.12s get: %-12.12s", mark, announceText(a.Name), kitAccess(a.ACSList), kitAccess(a.ACSDownload)))
+		}
+		line("")
+		line(cmp.Or(w.notice, "* holds this kit. Callers with that access can download it."))
+		help = "Enter Publish   R Retire   Up/Down Select   Esc Back"
 	case "report":
 		for _, row := range w.report[w.cursor:min(len(w.report), w.cursor+11)] {
 			line(row)

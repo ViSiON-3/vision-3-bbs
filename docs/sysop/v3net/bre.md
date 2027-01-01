@@ -238,9 +238,28 @@ holds three files.
 | `MANIFEST.JSON` | Format version, game, transport, network, league, season and your board's name |
 
 The preview shows every file in full. **X** writes the ZIP in the BRE
-home. An existing kit needs a second **X** before it is replaced. The
-wizard does not add the kit to a file area. Upload it to one yourself
-for now.
+home. An existing kit needs a second **X** before it is replaced.
+
+### Publish the kit to Files
+
+From the kit preview press **P** to list the kit in a file area so
+callers can download it. The list shows each local area with the access
+needed to list and to download it. File echo areas are left out. Choose
+an area and press **Enter**.
+
+- The kit appears in the area at once, with its `FILE_ID.DIZ` text as
+  the description. It is marked reviewed, since you built and previewed
+  it, and does not enter the upload review queue.
+- The board-facing announcement then names the file and the area. Export
+  or copy the draft again after publishing.
+- Publishing again to the same area needs a second **Enter** and replaces
+  the kit in place. Its listing and download count are kept.
+- **R**, pressed twice, retires the kit: it is unlisted and then deleted.
+  Update any announcement you have already posted.
+- The wizard only replaces or retires a kit it published. A file of the
+  same name from anyone else blocks publishing and is left alone.
+- An area added in this session must be saved, and the BBS restarted,
+  before a kit can go in it.
 
 The kit never includes the game, the roster, addresses, passwords, keys
 or league secrets. Send a joining board its number and anything private
