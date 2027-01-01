@@ -397,6 +397,7 @@ func inspectBoard(root string) doctorReport {
 	checkStringsKeys(configDir, add)
 	checkAreasAndConferences(configDir, root, ftnCfg, add)
 	checkSponsors(configDir, root, add)
+	checkFileSponsors(configDir, root, add)
 	checkUserIDMark(root, add)
 	checkRetiredHandles(root, add)
 	checkHandleCollisions(root, add)

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -193,6 +194,9 @@ func NewConfigWatcher(rootConfigPath, menuSetPath string, menuExecutor *menu.Men
 	// areas so each idle poll tries again without the file having to change.
 	if cw.menuExecutor != nil && bindSponsors(userMgr, cw.menuExecutor.MessageMgr) != nil {
 		cw.pending["message_areas.json"] = true
+	}
+	if cw.menuExecutor != nil && bindFileSponsors(userMgr, cw.menuExecutor.FileMgr) != nil {
+		cw.pending["file_areas.json"] = true
 	}
 
 	go cw.pollLoop()
@@ -459,10 +463,13 @@ func (cw *ConfigWatcher) applyFileAreas() error {
 	if err := cw.menuExecutor.FileMgr.Reload(); err != nil {
 		return err
 	}
-	// A record that arrived without an uploader ID while the BBS ran is
-	// bound now, not at the next start (#1053). A failure keeps the reload
-	// queued, so it is tried again.
-	return bindUploaders(cw.userMgr, cw.menuExecutor.FileMgr)
+	// A sponsor set by name in the config editor arrives unbound, and so may
+	// a record that arrived while the BBS ran; both are bound now, not at the
+	// next start (#1053). A failure of either keeps the reload queued, so it
+	// is tried again.
+	return errors.Join(
+		bindFileSponsors(cw.userMgr, cw.menuExecutor.FileMgr),
+		bindUploaders(cw.userMgr, cw.menuExecutor.FileMgr))
 }
 
 // validateMessageAreas is the signal-time check for message_areas.json:

@@ -1,9 +1,12 @@
 package menu
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/ViSiON-3/vision-3-bbs/internal/ansi"
 	"github.com/ViSiON-3/vision-3-bbs/internal/user"
 )
 
@@ -104,5 +107,32 @@ func TestRunTopTenRequiresLogin(t *testing.T) {
 	env := newMenuEnv(t)
 	if r := env.runCmd("TOPTEN", nil, "", "\r"); r.raw != "" || r.err != nil {
 		t.Errorf("err = %v output: %q", r.err, r.text())
+	}
+}
+
+// The stock templates are UTF-8, so a CP437 terminal needs their rules
+// converted: written as they are, each line shows as three characters. A
+// theme's CP437 template passes through unchanged.
+func TestRunTopTenCP437(t *testing.T) {
+	env := newMenuEnv(t)
+	env.outputMode = ansi.OutputModeCP437
+	env.seedUsers(topTenUser(3, "Poster", 42, 5, 0))
+
+	r := env.runCmd("TOPTEN", env.caller, "", "\r")
+	if strings.Contains(r.raw, "\u2500") || !strings.Contains(r.raw, strings.Repeat("\xc4", 10)) {
+		t.Errorf("stock rules not in CP437:\n%q", r.raw)
+	}
+
+	set := filepath.Join(t.TempDir(), "menus", "own")
+	if err := os.MkdirAll(filepath.Join(set, "templates"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(set, "templates", "TOPTEN.TOP"), []byte("|08\xc4\xc4\xb4 @TITLE@ \xc3\xc4\xc4\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env.e.MenuSetPath = set
+	r = env.runCmd("TOPTEN", env.caller, "", "\r")
+	if !strings.Contains(r.raw, "\xc4\xc4\xb4 Top Ten Posters \xc3\xc4\xc4") {
+		t.Errorf("CP437 template changed:\n%q", r.raw)
 	}
 }

@@ -198,10 +198,6 @@ func runTopTen(c *cmdCtx, args string) (*user.User, string, error) {
 	}
 
 	write := func(b []byte) error {
-		if c.outputMode == ansi.OutputModeCP437 {
-			_, err := c.terminal.Write(b)
-			return err
-		}
 		return terminalio.WriteProcessedBytes(c.terminal, b, c.outputMode)
 	}
 	if err := terminalio.WriteProcessedBytes(c.terminal, []byte(ansi.ClearScreen()), c.outputMode); err != nil {
