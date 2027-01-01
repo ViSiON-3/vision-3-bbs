@@ -78,18 +78,27 @@ func (m Model) viewBRE() string {
 	case "kitArea":
 		name, _ := w.announce.kitName()
 		line("Publish " + name + " to a file area")
-		areas := m.kitAreas()
+		areas := w.kitAreas()
 		at := min(w.areaCursor, max(0, len(areas)-1))
-		start := min(max(0, at-4), max(0, len(areas)-9))
-		for i := start; i < min(len(areas), start+9); i++ {
+		start := min(max(0, at-2), max(0, len(areas)-5))
+		for i := start; i < min(len(areas), start+5); i++ {
 			a, mark := areas[i], " "
-			if m.kitPublished(a, name) {
+			if ours, _ := w.kitIn(a, name); ours != nil {
 				mark = "*"
 			}
-			choice(i == at, fmt.Sprintf("%s %-22.22s list: %-12.12s get: %-12.12s", mark, announceText(a.Name), kitAccess(a.ACSList), kitAccess(a.ACSDownload)))
+			choice(i == at, fmt.Sprintf("%s %-40.40s %s", mark, announceText(a.Name), announceText(a.Tag)))
 		}
 		line("")
-		line(cmp.Or(w.notice, "* holds this kit. Callers with that access can download it."))
+		if len(areas) > 0 {
+			// Shown whole: a cut restriction could hide who can reach the kit.
+			for _, row := range wrapWidth("Can list: "+kitAccess(areas[at].ACSList), "  ", announceWidth) {
+				line(row)
+			}
+			for _, row := range wrapWidth("Can download: "+kitAccess(areas[at].ACSDownload), "  ", announceWidth) {
+				line(row)
+			}
+		}
+		line(cmp.Or(w.notice, "* holds this kit."))
 		help = "Enter Publish   R Retire   Up/Down Select   Esc Back"
 	case "report":
 		for _, row := range w.report[w.cursor:min(len(w.report), w.cursor+11)] {

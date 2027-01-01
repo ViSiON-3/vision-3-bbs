@@ -160,8 +160,10 @@ func (m Model) updateKit(key string) {
 	case "p", "P":
 		if _, err := w.announce.kitName(); err != nil {
 			w.problem = err.Error()
-		} else if len(m.kitAreas()) == 0 {
-			w.problem = "add a local file area in File Areas first"
+		} else if err = m.openKitAreas(); err != nil {
+			w.problem = err.Error()
+		} else if len(w.kitAreas()) == 0 {
+			w.problem = "add a local file area, save it, then come back"
 		} else {
 			w.step = "kitArea"
 		}

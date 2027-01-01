@@ -243,9 +243,9 @@ home. An existing kit needs a second **X** before it is replaced.
 ### Publish the kit to Files
 
 From the kit preview press **P** to list the kit in a file area so
-callers can download it. The list shows each local area with the access
-needed to list and to download it. File echo areas are left out. Choose
-an area and press **Enter**.
+callers can download it. The list shows the local file areas as saved on
+disk, and the full access needed to list and to download the selected
+one. File echo areas are left out. Choose an area and press **Enter**.
 
 - The kit appears in the area at once, with its `FILE_ID.DIZ` text as
   the description. It is marked reviewed, since you built and previewed
@@ -258,8 +258,10 @@ an area and press **Enter**.
   Update any announcement you have already posted.
 - The wizard only replaces or retires a kit it published. A file of the
   same name from anyone else blocks publishing and is left alone.
-- An area added in this session must be saved, and the BBS restarted,
-  before a kit can go in it.
+- An area added or changed in this session is not offered until it is
+  saved. A running BBS serves a new area after its next restart.
+- If another listing in the area has the kit's filename, retire is
+  refused until that listing is removed.
 
 The kit never includes the game, the roster, addresses, passwords, keys
 or league secrets. Send a joining board its number and anything private

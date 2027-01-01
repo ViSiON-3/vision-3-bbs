@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/breftn"
+	"github.com/ViSiON-3/vision-3-bbs/internal/file"
 	"github.com/ViSiON-3/vision-3-bbs/internal/interbbs"
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/leaf"
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/protocol"
@@ -47,6 +48,7 @@ type breSetup struct {
 	forBoards       bool
 	replace, notice string
 	areaCursor      int
+	fm              *file.FileManager
 }
 type breLoaded struct {
 	owner  *breSetup

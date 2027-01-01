@@ -53,7 +53,7 @@ func areaList(t *testing.T, root, area string) []file.FileRecord {
 func TestBREKitPublishesReplacesAndRetiresInAFileArea(t *testing.T) {
 	m, root, home := publishModel(t)
 	m = press(t, m, "p")
-	wantScreen(t, m, "Publish BRE007.ZIP to a file area", "Door Games", "get: s20", "SysOp Only", "list: s255")
+	wantScreen(t, m, "Publish BRE007.ZIP to a file area", "Door Games", "Can list: everyone", "Can download: s20", "SysOp Only")
 	if strings.Contains(m.View(), "Net Files") {
 		t.Fatalf("file echo offered as a kit target:\n%s", m.View())
 	}
@@ -161,17 +161,65 @@ func TestBREKitPublishLeavesOtherFilesAndFailuresAlone(t *testing.T) {
 	}
 }
 
-// Catches publishing into an area the running BBS does not know yet, and a
-// board with nowhere to publish reaching an empty list.
-func TestBREKitPublishNeedsAnExistingLocalArea(t *testing.T) {
+// Catches a kit going into an area the BBS does not serve: one added or
+// repointed but not saved, or one whose path leaves data/files. Also
+// catches a long access restriction shown cut short, and a board with
+// nowhere to publish reaching an empty list.
+func TestBREKitPublishOffersOnlySavedValidAreas(t *testing.T) {
 	m, root, _ := publishModel(t)
-	if err := os.RemoveAll(filepath.Join(root, "data/files/doors")); err != nil {
+	long := strings.Repeat("s20&fA|", 12) + "s255"
+	saved := []file.FileArea{
+		{ID: 1, Tag: "ECHO", Name: "Net Files", Path: "echo", Network: "lab", FileEcho: "LAB_FILES"},
+		{ID: 4, Tag: "OUT", Name: "Escapes", Path: "../../configs"},
+		{ID: 5, Tag: "LONG", Name: "Restricted", Path: "long", ACSDownload: long},
+	}
+	raw, err := json.Marshal(saved)
+	if err != nil {
 		t.Fatal(err)
 	}
-	m = press(t, m, "p", "enter")
-	wantScreen(t, m, "that area has no directory yet, save and restart the BBS")
-	m = press(t, m, "esc")
-	m.configs.FileAreas = m.configs.FileAreas[:1]
+	if err = os.WriteFile(filepath.Join(root, "configs", "file_areas.json"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m.configs.FileAreas = append(m.configs.FileAreas, file.FileArea{ID: 9, Tag: "NEW", Name: "Unsaved", Path: "doors"})
 	m = press(t, m, "p")
-	wantScreen(t, m, "add a local file area in File Areas first", "== FILE_ID.DIZ ==")
+	wantScreen(t, m, "Restricted")
+	screen := strings.Join(strings.Fields(strings.NewReplacer("\u2502", "", "\n", "").Replace(m.View())), "")
+	if !strings.Contains(screen, long) {
+		t.Fatalf("access restriction not shown whole:\n%s", m.View())
+	}
+	for _, absent := range []string{"Unsaved", "Escapes", "Net Files", "Door Games"} {
+		if strings.Contains(m.View(), absent) {
+			t.Fatalf("%s offered as a kit target:\n%s", absent, m.View())
+		}
+	}
+	m = press(t, m, "enter")
+	wantScreen(t, m, "Published BRE007.ZIP")
+	if names, _ := filepath.Glob(filepath.Join(root, "configs", "*.ZIP")); len(names) != 0 {
+		t.Fatalf("kit escaped data/files: %v", names)
+	}
+	if err = os.WriteFile(filepath.Join(root, "configs", "file_areas.json"), []byte("[]"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m = press(t, m, "esc", "p")
+	wantScreen(t, m, "add a local file area, save it, then come back", "== FILE_ID.DIZ ==")
+}
+
+// Catches retiring a kit deleting the file another listing of the same
+// name still points at.
+func TestBREKitRetireRefusesWhenAnotherListingSharesTheFile(t *testing.T) {
+	m, root, _ := publishModel(t)
+	m = press(t, m, "p", "enter")
+	wantScreen(t, m, "Published BRE007.ZIP")
+	doors := filepath.Join(root, "data/files/doors")
+	err := file.UpdateAreaMetadata(doors, func(list []file.FileRecord) ([]file.FileRecord, error) {
+		return append(list, file.FileRecord{ID: uuid.New(), AreaID: 2, Filename: "BRE007.ZIP", UploadedBy: "Caller", UploadedByID: 7}), nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m = press(t, m, "r", "r")
+	wantScreen(t, m, "another listing there shares the kit's file, remove it first")
+	if _, err = os.Stat(filepath.Join(doors, "BRE007.ZIP")); err != nil || len(areaList(t, root, "doors")) != 2 {
+		t.Fatalf("retire touched a shared file: %v", err)
+	}
 }
