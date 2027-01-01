@@ -430,8 +430,10 @@ func TestMessageReaderThreadPaneLayout(t *testing.T) {
 			t.Errorf("pane row %d = %q\nwant prefix %q", i, row, want)
 		}
 	}
+	// The sample thread is posted now, so only the shape of the date is fixed.
+	dateAtEnd := regexp.MustCompile(`\d\d/\d\d/\d\d$`)
 	for i := 0; i < 5; i++ {
-		if row := screen.Row(8 + i); !strings.HasSuffix(strings.TrimRight(row, " "), "/26") {
+		if row := screen.Row(8 + i); !dateAtEnd.MatchString(strings.TrimRight(row, " ")) {
 			t.Errorf("pane row %d has no date: %q", i, row)
 		}
 	}
