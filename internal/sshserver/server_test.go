@@ -5,9 +5,11 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/pem"
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/gliderlabs/ssh"
 	gossh "golang.org/x/crypto/ssh"
@@ -94,6 +96,58 @@ func TestNewServer_LegacyAlgorithms(t *testing.T) {
 	}
 	if !containsStr(scLegacy.KeyExchanges, "diffie-hellman-group1-sha1") {
 		t.Error("legacy config should enable diffie-hellman-group1-sha1")
+	}
+}
+
+// With legacy algorithms on, a client that offers the post-quantum hybrid key
+// exchange gets it, and one that knows only the older ones still connects.
+func TestNewServer_LegacyKeyExchange(t *testing.T) {
+	srv, err := NewServer(Config{
+		HostKeyPath:         writeTestHostKey(t),
+		LegacySSHAlgorithms: true,
+		PasswordHandler:     func(ssh.Context, string) bool { return true },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = srv.inner.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+
+	for _, tc := range []struct {
+		name  string
+		offer []string // nil for the client's defaults
+		want  string
+	}{
+		{"client defaults", nil, gossh.KeyExchangeMLKEM768X25519},
+		{"curve25519 preferred by the client", []string{gossh.KeyExchangeCurve25519, gossh.KeyExchangeMLKEM768X25519}, gossh.KeyExchangeCurve25519},
+		{"no post-quantum support", []string{gossh.KeyExchangeCurve25519, gossh.KeyExchangeECDHP256}, gossh.KeyExchangeCurve25519},
+		{"ECDH only", []string{gossh.KeyExchangeECDHP256}, gossh.KeyExchangeECDHP256},
+		{"SHA-1 group 1 only", []string{gossh.InsecureKeyExchangeDH1SHA1}, gossh.InsecureKeyExchangeDH1SHA1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client, err := gossh.Dial("tcp", ln.Addr().String(), &gossh.ClientConfig{
+				Config:          gossh.Config{KeyExchanges: tc.offer},
+				User:            "caller",
+				Auth:            []gossh.AuthMethod{gossh.Password("pw")},
+				HostKeyCallback: gossh.InsecureIgnoreHostKey(),
+				Timeout:         10 * time.Second,
+			})
+			if err != nil {
+				t.Fatalf("connect: %v", err)
+			}
+			defer client.Close()
+			meta, ok := client.Conn.(gossh.AlgorithmsConnMetadata)
+			if !ok {
+				t.Fatal("the client connection doesn't report its algorithms")
+			}
+			if got := meta.Algorithms().KeyExchange; got != tc.want {
+				t.Errorf("key exchange = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 

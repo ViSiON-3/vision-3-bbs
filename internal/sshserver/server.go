@@ -109,6 +109,7 @@ func NewServer(cfg Config) (*Server, error) {
 		if legacy {
 			slog.Debug("SSH legacy algorithms enabled for retro BBS client compatibility")
 			sc.KeyExchanges = []string{
+				gossh.KeyExchangeMLKEM768X25519,
 				"curve25519-sha256",
 				"curve25519-sha256@libssh.org",
 				"ecdh-sha2-nistp256",

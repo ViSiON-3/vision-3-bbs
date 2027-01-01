@@ -104,7 +104,7 @@ func NewUserManager(dataPath string) (*UserMgr, error) { // Return renamed type
 			slog.Info("users.json not found; creating default felonius user")
 			// Build the fully-initialized bootstrap user and write exactly once,
 			// avoiding a partially-initialized entry on disk if a second save fails.
-			hashedPw, hashErr := bcrypt.GenerateFromPassword([]byte("password"), bcrypt.DefaultCost)
+			hashedPw, hashErr := bcrypt.GenerateFromPassword([]byte("password"), passwordHashCost())
 			if hashErr != nil {
 				return nil, fmt.Errorf("failed to hash default felonius password: %w", hashErr)
 			}

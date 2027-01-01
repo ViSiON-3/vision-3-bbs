@@ -412,6 +412,18 @@ func (m *Model) fieldsFileArea() []fieldDef {
 			Get: func() string { return a.FileEcho },
 			Set: func(val string) error { a.FileEcho = strings.ToUpper(strings.TrimSpace(val)); return nil },
 		},
+		{
+			Label: "Sponsor", Help: "Handle of the caller who looks after this area's files (optional)", Type: ftString, Col: 3, Row: 11, Width: 30,
+			Get: func() string { return a.Sponsor },
+			// Bound by the BBS when it next loads the areas, as a message
+			// area's sponsor is (see KeepsSponsorBinding).
+			Set: func(val string) error {
+				if !a.KeepsSponsorBinding(val) {
+					a.Sponsor, a.SponsorID = strings.TrimSpace(val), 0
+				}
+				return nil
+			},
+		},
 	}
 }
 

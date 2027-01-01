@@ -452,8 +452,8 @@ config editor (`./config` → **Access & Security → WFC & Paging**); the keys 
 The caller's prompts are in the string editor; see
 [String Editor](advanced/string-editor.md#strings-for-sysop-chat-and-paging).
 
-`PAGESYSOP` is not bound in the shipped menu set. To offer it, add a command
-such as `RUN:PAGESYSOP` on a key of your choice in `menus.d/v3/cfg/MAIN.CFG`
+`A` on the stock main menu runs `PAGESYSOP`. If your board has its own
+`menus.d/v3/cfg/MAIN.CFG`, add `RUN:PAGESYSOP` to it on a key of your choice
 with `menuedit`; see [Menus & ACS](menus/menu-system.md#paging-the-sysop).
 
 ### Scrolling the logs

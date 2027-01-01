@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"log/slog"
 	"strings"
+	"testing"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -129,4 +130,14 @@ func (um *UserMgr) FindByAuthorizedKey(marshaled []byte) (*User, bool) {
 		}
 	}
 	return nil, false
+}
+
+// passwordHashCost is the bcrypt work factor for a new password hash. A test
+// binary uses the minimum: the suite creates hundreds of accounts, and under
+// the race detector a hash at the default cost takes over half a second.
+func passwordHashCost() int {
+	if testing.Testing() {
+		return bcrypt.MinCost
+	}
+	return bcrypt.DefaultCost
 }
