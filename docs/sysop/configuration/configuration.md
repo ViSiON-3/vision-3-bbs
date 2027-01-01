@@ -431,7 +431,7 @@ the TUI signals the BBS once every file in the save has been written.
 | `configs/ftn.json` | Origin lines apply on save; the mailer's runtime settings (port, log level, links) apply on its next cycle. Enabling or disabling the binkd mailer itself still requires a restart |
 
 Connection-security settings in `config.json` — `maxNodes`, `maxConnectionsPerIP`,
-`maxFailedLogins`, `lockoutMinutes`, `maxLoginTries`, the connection rate limiter, and the
+`maxFailedLogins`, `lockoutMinutes`, `autoBlockFailedLogins`, `maxLoginTries`, the connection rate limiter, and the
 `ipBlocklistPath` / `ipAllowlistPath` settings — are applied live. Lowering a
 limit below current usage never disconnects anyone: new connections are refused
 until callers log off and usage falls back under the limit.
@@ -658,7 +658,8 @@ API's `qwkAPI.host` takes an IPv6 address without brackets.
 - `maxNodes` — Maximum simultaneous connections (default: `10`)
 - `maxConnectionsPerIP` — Max concurrent connections from one IP (default: `3`)
 - `maxFailedLogins` — Failed BBS logins from an IP before lockout (default: `5`, `0` = disabled)
-- `lockoutMinutes` — Lockout duration in minutes (default: `30`)
+- `lockoutMinutes` — In-memory lockout duration in minutes (default: `30`)
+- `autoBlockFailedLogins` — Append locked IPs to the configured blocklist. New installs use `false` for timed lockouts only. Existing files that omit this key retain `true`.
 - `maxLoginTries` — Wrong passwords a call gets at the login prompt before `NICETRY.ANS` is shown and the call is dropped (default: `3`, the BBS standard; `0` also means `3`). Counted per call, separately from `maxFailedLogins`; the attempt that locks an IP out, and any attempt from an IP already locked out, also shows `NICETRY.ANS` and drops the call. Without the art, the `execLoginTooManyTries` string is shown instead. Config editor: Access & Security → Connection Limits → Login Tries
 - `sessionIdleTimeoutMinutes` — Idle session cutoff, in menus and in doors (default: `5`, `0` = disabled). CoSysOps and above are exempt
 - `chatIdleTimeoutMinutes` — Idle cutoff while a caller is in teleconference chat (default: `0`, meaning `sessionIdleTimeoutMinutes` applies). In chat, messages, joins, leaves and topic changes in the caller's room count as activity, as do private messages to them, so someone reading a live conversation isn't dropped. CoSysOps and above are exempt

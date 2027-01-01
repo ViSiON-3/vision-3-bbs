@@ -119,6 +119,8 @@ type ServerConfig struct {
 	BadUsersPath        string `json:"badUsersPath"` // Blank uses badusers.txt in the selected config directory
 	MaxFailedLogins     int    `json:"maxFailedLogins"`
 	LockoutMinutes      int    `json:"lockoutMinutes"`
+	// AutoBlockFailedLogins adds locked IPs to the configured blocklist.
+	AutoBlockFailedLogins bool `json:"autoBlockFailedLogins"`
 	// MaxLoginTries is how many wrong passwords a call gets at the login
 	// prompt before NICETRY.ANS is shown and it is disconnected. 0 means 3,
 	// the BBS standard; see LoginTries.
@@ -357,6 +359,8 @@ func defaultServerConfig() ServerConfig {
 // config editor uses it to read the file as the BBS would.
 func ParseServerConfig(data []byte) (ServerConfig, error) {
 	config := defaultServerConfig()
+	// Existing files without this key predate the opt-in default for new boards.
+	config.AutoBlockFailedLogins = true
 	if err := json.Unmarshal(data, &config); err != nil {
 		return defaultServerConfig(), err
 	}

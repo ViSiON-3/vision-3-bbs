@@ -46,6 +46,7 @@ Open the config editor and navigate to **Access & Security → Connection Limits
 | Max Per IP | 3 | Maximum concurrent connections from a single IP address. Prevents connection flooding. |
 | Failed Logins | 5 | Failed BBS login attempts from one IP before lockout. Set to 0 to disable. |
 | Lockout Mins | 30 | Duration of IP lockout after failed login threshold is reached. |
+| Auto Block | No | Permanently add locked IPs to the configured blocklist. |
 | Idle Timeout | 5 | Minutes before an idle session is disconnected, in menus and in doors. CoSysOps and above are exempt. |
 | Chat Idle | 0 | Minutes before a caller idle in teleconference chat is disconnected. 0 uses Idle Timeout. In chat, messages, joins, leaves and topic changes in the caller's room count as activity, as do private messages to them. A room where something posts regularly, such as a bot, keeps an absent caller connected until their time limit ends the call. CoSysOps and above are exempt. |
 | Xfer Timeout | 10 | Minutes before a stalled file transfer is aborted. |
@@ -499,6 +500,7 @@ Protect against brute-force attacks with automatic **IP-based** lockout after fa
 |-------|---------|-------------|
 | Failed Logins | 5 | Failed BBS login attempts from one IP before lockout (0 = disabled) |
 | Lockout Mins | 30 | Duration the IP remains locked after the threshold is reached |
+| Auto Block | No | Permanently add locked IPs to the configured blocklist. |
 
 **How it works:**
 
@@ -521,9 +523,15 @@ IP-based lockout prevents **Denial of Service (DoS)** attacks where an attacker 
 
 **Persistence:**
 
-The lockout itself is held in memory and expires after `lockoutMinutes`. But
-when a blocklist path is configured, reaching the threshold **also appends the
-IP to the blocklist file**, with a comment saying why:
+For timed lockouts only, set **Auto Block** to **No** or set
+`"autoBlockFailedLogins": false` in `config.json`. The board applies the change
+on reload. It still enforces `lockoutMinutes` and all existing blocklist entries,
+including earlier automatic blocks.
+
+New installs default to **No**. Existing `config.json` files that omit
+`autoBlockFailedLogins` keep **Yes** for compatibility. With **Auto Block**
+enabled and a blocklist path configured, reaching the threshold appends the IP
+to the file permanently, with a comment saying why:
 
 ```text
 198.51.100.7 # auto-blocked 2026-10-01 20:46:21: too many failed logins
@@ -849,6 +857,7 @@ has flagged. "Shipped" is the value a new install gets from the template;
 | `maxConnectionsPerIP` | int | `3` | `3` | Concurrent connections from one IP; `0` = unlimited |
 | `maxFailedLogins` | int | `5` | `5` | Failed BBS logins from one IP before lockout; `0` = off |
 | `lockoutMinutes` | int | `30` | `30` | Length of the in-memory lockout |
+| `autoBlockFailedLogins` | bool | `false` | `true` | Append locked IPs to the configured blocklist |
 | `sessionIdleTimeoutMinutes` | int | `5` | `5` | Idle cutoff in menus and doors; `0` = off. CoSysOps and above are exempt |
 | `transferTimeoutMinutes` | int | `30` | `10` | Stalled file transfer cutoff |
 | `ipBlocklistPath` | string | `configs/blocklist.txt` | blank (off) | Blocklist file; also where auto-blocked IPs are appended |
