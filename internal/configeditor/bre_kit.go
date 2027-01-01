@@ -50,6 +50,8 @@ func (a breAnnouncement) kitName() (string, error) {
 // kitMembers builds every file of the setup kit from the announcement
 // allowlist alone. The game, the roster and anything private stay out.
 func (a breAnnouncement) kitMembers() ([]kitMember, error) {
+	// The kit does not point at its own download.
+	a.kitFile, a.kitArea = "", ""
 	transport, wire := "V3Net network "+a.network, "v3net"
 	if a.ftn {
 		transport, wire = "FTN network "+a.network+" with binkd", "ftn"
@@ -155,6 +157,16 @@ func (m Model) updateKit(key string) {
 		w.cursor = max(0, w.cursor-1)
 	case "down":
 		w.cursor = min(max(0, len(w.announce.kitPreview())-11), w.cursor+1)
+	case "p", "P":
+		if _, err := w.announce.kitName(); err != nil {
+			w.problem = err.Error()
+		} else if err = m.openKitAreas(); err != nil {
+			w.problem = err.Error()
+		} else if len(w.kitAreas()) == 0 {
+			w.problem = "add a local file area, save it, then come back"
+		} else {
+			w.step = "kitArea"
+		}
 	case "x", "X":
 		name, err := w.announce.kitName()
 		if err != nil {
