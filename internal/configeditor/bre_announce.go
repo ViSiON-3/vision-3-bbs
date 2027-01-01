@@ -222,6 +222,8 @@ func (m Model) updateAnnounce(key string) {
 	case "c", "C":
 		breCopy(strings.Join(w.announce.draft(w.forBoards), "\n") + "\n")
 		w.notice = "Copy sent to your terminal. If nothing arrives, press X."
+	case "i", "I":
+		w.field("inviteTo", "")
 	case "k", "K":
 		w.step, w.cursor = "announceKit", 0
 	case "x", "X":

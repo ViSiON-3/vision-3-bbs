@@ -66,7 +66,21 @@ func (m Model) viewBRE() string {
 			audience = w.notice
 		}
 		line(audience)
-		help = "T Audience  C Copy  X Export  K Setup kit  Up/Down  Esc Done"
+		help = "T Audience  C Copy  X Export  K Kit  I Invite  Up/Down  Esc Done"
+	case "inviteTo":
+		line("Invite a board's SysOp privately")
+		line("A local handle, or Name@zone:net/node for FTN netmail.")
+		input()
+		line("Nothing is sent until you press S on the next screen.")
+		help = "Enter Preview   Esc Cancel"
+	case "invitePreview":
+		rows := w.inviteRows()
+		for _, row := range rows[w.cursor:min(len(rows), w.cursor+11)] {
+			line(row)
+		}
+		line("")
+		line(cmp.Or(w.notice, "Not sent yet. Passwords and keys never go in an invitation."))
+		help = "S Send   Up/Down Scroll   Esc Cancel"
 	case "announceKit":
 		rows := w.announce.kitPreview()
 		for _, row := range rows[w.cursor:min(len(rows), w.cursor+11)] {

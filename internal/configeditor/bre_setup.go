@@ -49,6 +49,7 @@ type breSetup struct {
 	replace, notice string
 	areaCursor      int
 	fm              *file.FileManager
+	invite          *breInvite
 }
 type breLoaded struct {
 	owner  *breSetup
@@ -292,6 +293,8 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			w.step = "ftn"
 		case "announceKit":
 			w.step, w.cursor, w.replace, w.notice = "announceDraft", 0, "", ""
+		case "inviteTo", "invitePreview":
+			w.step, w.cursor, w.notice, w.invite = "announceDraft", 0, "", nil
 		case "kitArea":
 			w.step, w.cursor, w.replace, w.notice = "announceKit", 0, "", ""
 		case "rosterEntry", "rosterDone":
@@ -460,7 +463,9 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.updateKit(key)
 	case "kitArea":
 		m.updateKitArea(key)
-	case "diagnostics", "league", "season", "directory", "ftnLeague", "ftnSeason", "roster", "rosterEntry", "rosterHome", "announce", "announceContact", "announceNote":
+	case "invitePreview":
+		m.updateInvite(key)
+	case "diagnostics", "league", "season", "directory", "ftnLeague", "ftnSeason", "roster", "rosterEntry", "rosterHome", "announce", "announceContact", "announceNote", "inviteTo":
 		if key != "enter" {
 			var cmd tea.Cmd
 			w.input, cmd = w.input.Update(k)
@@ -470,6 +475,14 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "announce":
 			if e := m.loadAnnounce(); e != nil {
 				w.problem = e.Error()
+			}
+			return m, nil
+		case "inviteTo":
+			inv, e := m.resolveInvite(w.input.Value())
+			if e != nil {
+				w.problem = e.Error()
+			} else {
+				w.invite, w.step, w.cursor = inv, "invitePreview", 0
 			}
 			return m, nil
 		case "announceContact":

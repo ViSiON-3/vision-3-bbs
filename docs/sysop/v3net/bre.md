@@ -267,6 +267,33 @@ The kit never includes the game, the roster, addresses, passwords, keys
 or league secrets. Send a joining board its number and anything private
 directly.
 
+### Invite a board privately
+
+From the announcement preview press **I** to send one SysOp a private
+invitation. Enter either of these.
+
+| You type | Delivery |
+|----------|----------|
+| A local handle, such as `Bob` | Private mail to that account on this board |
+| `Name@zone:net/node`, such as `Carol Jones@21:400/103` | FTN netmail through the netmail area for that zone |
+
+The next screen shows the delivery, the sender, the subject and the whole
+message, which is the board-facing announcement with a short greeting.
+Nothing is sent until you press **S**. **Esc** cancels. To change the
+wording, go back and edit the contact or note.
+
+- An invitation is never posted to an echo or any public area. If no
+  netmail area covers the address's zone, it is refused.
+- When two netmail areas share a zone, the one on the league's own FTN
+  network is used.
+- Netmail leaves with your next mail run, like any other netmail.
+- Sending does not change the roster or reserve a board number.
+- The invitation carries no password, key or roster. Send those, and the
+  board's number, separately.
+
+V3Net boards cannot be invited from here yet. Use the exported
+announcement for them.
+
 ## Configure the hub manually
 
 Build and run ViSiON/3 with the updated hub. Each participating board needs
