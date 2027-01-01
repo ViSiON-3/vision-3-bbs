@@ -71,10 +71,10 @@ by retro BBS terminal software:
 | Ciphers | `aes128-cbc`, `aes256-cbc`, `3des-cbc` |
 | MACs | `hmac-sha1` |
 
-When `false`, only modern secure algorithms are offered. With it on, the
-modern key exchanges come first, including the post-quantum hybrid
-`mlkem768x25519-sha256`. The client's own preference decides, so OpenSSH and
-PuTTY callers get the same key exchange either way.
+Modern clients can negotiate the post-quantum hybrid key exchange
+`mlkem768x25519-sha256` with Legacy SSH either enabled or disabled.
+The client chooses the first key exchange on its preference list that
+the server also offers.
 
 > **Tip:** Leave Legacy SSH on if SyncTERM or other retro clients fail to connect.
 
