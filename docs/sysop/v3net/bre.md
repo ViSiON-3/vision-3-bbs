@@ -282,8 +282,11 @@ message, which is the board-facing announcement with a short greeting.
 Nothing is sent until you press **S**. **Esc** cancels. To change the
 wording, go back and edit the contact or note.
 
-- An invitation is never posted to an echo or any public area. If no
-  netmail area covers the address's zone, it is refused.
+- An invitation is never posted to an echo or any public area. It is
+  refused if no netmail area covers the address's zone, or if `PRIVMAIL`
+  is not a local area.
+- A local recipient must be an existing account that is not deleted. A
+  netmail name holds 35 characters at most.
 - When two netmail areas share a zone, the one on the league's own FTN
   network is used.
 - Netmail leaves with your next mail run, like any other netmail.

@@ -3,8 +3,11 @@ package configeditor
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
+	"github.com/ViSiON-3/vision-3-bbs/internal/ftn"
 	"github.com/ViSiON-3/vision-3-bbs/internal/jam"
 	"github.com/ViSiON-3/vision-3-bbs/internal/message"
 	"github.com/ViSiON-3/vision-3-bbs/internal/user"
@@ -46,15 +49,22 @@ func (m Model) resolveInvite(typed string) (*breInvite, error) {
 	if err != nil {
 		return nil, err
 	}
-	um, err := user.NewUserManager(m.dataPath())
+	// Opening a users directory that has no list would start a new one.
+	users := filepath.Join(m.dataPath(), "users")
+	if _, e := os.Stat(filepath.Join(users, "users.json")); e != nil {
+		return nil, errors.New("this board has no accounts yet, start the BBS once first")
+	}
+	um, err := user.NewUserManager(users)
 	if err != nil {
 		return nil, err
 	}
-	inv := &breInvite{mm: mm, from: strings.TrimSpace(m.configs.Server.SysOpName)}
+	inv := &breInvite{mm: mm, from: announceText(m.configs.Server.SysOpName)}
 	if inv.from == "" {
 		return nil, errors.New("set the SysOp name in System Configuration first")
 	}
-	if sysop, ok := um.GetUser(inv.from); ok {
+	// The configured name may be a real name. Mail signed with the account's
+	// handle and ID stays visible to its sender.
+	if sysop, ok := um.ResolveRecipient(inv.from); ok && !sysop.DeletedUser {
 		inv.from, inv.fromID = sysop.Handle, sysop.ID
 	}
 	name, addr := message.SplitNetmailTo(typed)
@@ -63,12 +73,12 @@ func (m Model) resolveInvite(typed string) (*breInvite, error) {
 			return nil, errors.New("that is not an FTN address, use Name@zone:net/node")
 		}
 		recipient, ok := um.GetUser(typed)
-		if !ok {
+		if !ok || recipient.DeletedUser {
 			return nil, errors.New("no local account has that handle")
 		}
 		area, ok := mm.GetAreaByTag("PRIVMAIL")
-		if !ok {
-			return nil, errors.New("this board has no PRIVMAIL area")
+		if !ok || area.AreaType != "local" {
+			return nil, errors.New("this board has no local PRIVMAIL area")
 		}
 		inv.area, inv.to, inv.recipientID = area, recipient.Handle, recipient.ID
 		inv.route = fmt.Sprintf("Local private mail to %s (account %d)", recipient.Handle, recipient.ID)
@@ -80,6 +90,10 @@ func (m Model) resolveInvite(typed string) (*breInvite, error) {
 	}
 	if name = announceText(name); name == "" {
 		return nil, errors.New("name the recipient before the @")
+	}
+	// A packet cuts a longer name, and the mail may then reach nobody.
+	if limit := ftn.NameFieldLen - 1; len(name) > limit || len(inv.from) > limit {
+		return nil, fmt.Errorf("netmail names hold %d characters at most", limit)
 	}
 	// A netmail area of the league's own network wins when two share a zone.
 	for _, area := range mm.ListAreas() {
@@ -115,17 +129,21 @@ func (w *breSetup) sendInvite() error {
 	if inv.sent {
 		return errors.New("already sent, press Esc to invite another board")
 	}
-	if t := inv.area.AreaType; t != "netmail" && !strings.EqualFold(inv.area.Tag, "PRIVMAIL") {
+	name, addr := message.SplitNetmailTo(inv.to)
+	opts := message.PostOptions{SenderID: inv.fromID}
+	switch {
+	case inv.area.AreaType == "netmail" && addr != "":
+	case inv.area.AreaType == "local" && strings.EqualFold(inv.area.Tag, "PRIVMAIL") && inv.recipientID > 0:
+		opts.Private, opts.RecipientID = true, inv.recipientID
+	default:
 		return errors.New("invitations go by private mail or netmail only")
 	}
-	name, _ := message.SplitNetmailTo(inv.to)
-	opts := message.PostOptions{SenderID: inv.fromID}
-	if inv.area.AreaType != "netmail" {
-		opts.Private, opts.RecipientID = true, inv.recipientID
-	}
 	body := strings.Join(w.announce.inviteBody(name), "\n")
+	// An error can come after the message is written, so a failed send is
+	// not offered again from this screen.
+	inv.sent = true
 	if _, err := inv.mm.Post(inv.area.ID, inv.from, inv.to, w.announce.inviteSubject(), body, opts); err != nil {
-		return err
+		return fmt.Errorf("check the mailbox before inviting again: %w", err)
 	}
 	inv.sent = true
 	w.notice = "Invitation sent. The roster and board numbers are unchanged."

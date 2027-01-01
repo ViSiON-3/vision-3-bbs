@@ -79,7 +79,11 @@ func (m Model) viewBRE() string {
 			line(row)
 		}
 		line("")
-		line(cmp.Or(w.notice, "Not sent yet. Passwords and keys never go in an invitation."))
+		state := "Not sent yet. Passwords and keys never go in an invitation."
+		if w.invite.sent {
+			state = "Sent. Press Esc to go back."
+		}
+		line(cmp.Or(w.notice, state))
 		help = "S Send   Up/Down Scroll   Esc Cancel"
 	case "announceKit":
 		rows := w.announce.kitPreview()

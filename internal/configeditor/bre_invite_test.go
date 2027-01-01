@@ -16,7 +16,7 @@ func inviteModel(t *testing.T) (Model, *message.MessageManager, map[string]int) 
 	t.Helper()
 	m, home := announceModel(t, ftnLeague())
 	root := filepath.Dir(filepath.Dir(home))
-	m.configs.Server.SysOpName = "Owl"
+	m.configs.Server.SysOpName = "Owl Real"
 	areas := []message.MessageArea{
 		{ID: 1, Position: 1, Tag: "PRIVMAIL", Name: "Private Mail", BasePath: "msgbases/privmail", AreaType: "local"},
 		{ID: 2, Position: 2, Tag: "LAB_ECHO", Name: "Lab Chat", BasePath: "msgbases/labecho", AreaType: "echomail", EchoTag: "LAB_ECHO", OriginAddr: "21:400/101", Network: "lab"},
@@ -30,17 +30,22 @@ func inviteModel(t *testing.T) (Model, *message.MessageManager, map[string]int) 
 	if err := os.MkdirAll(filepath.Join(data, "users"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	um, err := user.NewUserManager(data)
+	um, err := user.NewUserManager(filepath.Join(data, "users"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	ids := map[string]int{}
-	for _, handle := range []string{"Owl", "Bob"} {
+	for _, handle := range []string{"Owl", "Bob", "Gone"} {
 		u, e := um.AddUser("private-value", handle, handle+" Real", "Lab")
 		if e != nil {
 			t.Fatal(e)
 		}
 		ids[handle] = u.ID
+	}
+	gone, _ := um.GetUserByID(ids["Gone"])
+	gone.DeletedUser = true
+	if err = um.UpdateUserByID(gone); err != nil {
+		t.Fatal(err)
 	}
 	mm, err := message.NewMessageManager(data, filepath.Join(root, "configs"), "Night Owl", nil)
 	if err != nil {
@@ -82,6 +87,9 @@ func TestBREInviteByLocalMailReachesOnlyTheNamedAccount(t *testing.T) {
 	wantScreen(t, m, "Invitation sent. The roster and board numbers are unchanged.")
 	m = press(t, m, "s")
 	wantScreen(t, m, "already sent, press Esc to invite another board")
+	if strings.Contains(m.View(), "Not sent yet") {
+		t.Fatalf("screen says not sent after sending:\n%s", m.View())
+	}
 	if got := areaCounts(t, mm); got["PRIVMAIL"] != 1 || got["LAB_ECHO"]+got["LAB_NET"]+got["OTHER_NET"] != 0 {
 		t.Fatalf("messages after one send = %v, want one in PRIVMAIL only", got)
 	}
@@ -138,5 +146,43 @@ func TestBREInviteByNetmailUsesTheLeagueNetworksNetmailArea(t *testing.T) {
 	}
 	if msg.To != "Carol Jones" || msg.DestAddr != "21:400/103" || msg.OrigAddr != "21:400/101" || !strings.Contains(msg.Body, "Hello Carol Jones") {
 		t.Fatalf("netmail = to %q at %q from %q:\n%s", msg.To, msg.DestAddr, msg.OrigAddr, msg.Body)
+	}
+}
+
+// Catches the wizard reading accounts from the wrong place and starting a
+// second account list there, a deleted account accepted as a recipient, a
+// PRIVMAIL tag on a networked area treated as a private mailbox, and a
+// netmail name the packet would cut.
+func TestBREInviteRefusesRoutesThatWouldNotStayPrivate(t *testing.T) {
+	m, mm, _ := inviteModel(t)
+	root := filepath.Dir(filepath.Dir(m.bre.home))
+	m = typeText(t, press(t, m, "i"), "Gone")
+	m = press(t, m, "enter")
+	wantScreen(t, m, "no local account has that handle")
+	m = typeText(t, press(t, m, "esc", "i"), strings.Repeat("N", 36)+"@21:400/103")
+	m = press(t, m, "enter")
+	wantScreen(t, m, "netmail names hold 35 characters at most")
+	if _, err := os.Stat(filepath.Join(root, "data", "users.json")); !os.IsNotExist(err) {
+		t.Fatalf("a second account list was started: %v", err)
+	}
+
+	areas := []message.MessageArea{{ID: 1, Position: 1, Tag: "PRIVMAIL", Name: "Private Mail", BasePath: "msgbases/privmail", AreaType: "echomail", EchoTag: "PRIVMAIL", OriginAddr: "21:400/101", Network: "lab"}}
+	if _, err := message.WriteAreasFile(filepath.Join(root, "configs", "message_areas.json"), areas); err != nil {
+		t.Fatal(err)
+	}
+	m = typeText(t, press(t, m, "esc", "i"), "Bob")
+	m = press(t, m, "enter")
+	wantScreen(t, m, "this board has no local PRIVMAIL area")
+	if got := areaCounts(t, mm); got["PRIVMAIL"] != 0 {
+		t.Fatalf("invitation reached an echo: %v", got)
+	}
+
+	if err := os.Rename(filepath.Join(root, "data", "users"), filepath.Join(root, "data", "users.moved")); err != nil {
+		t.Fatal(err)
+	}
+	m = press(t, m, "enter")
+	wantScreen(t, m, "this board has no accounts yet, start the BBS once first")
+	if _, err := os.Stat(filepath.Join(root, "data", "users")); !os.IsNotExist(err) {
+		t.Fatalf("looking up a recipient created an account list: %v", err)
 	}
 }
