@@ -248,7 +248,7 @@ func (um *UserMgr) AddUserWith(password, handle, realName, groupLocation string,
 	// password -- holding um.mu across it blocks every read and write on the
 	// manager for the duration of each registration. Authenticate already
 	// releases the lock before bcrypt for exactly this reason.
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), passwordHashCost())
 	if err != nil {
 		return nil, fmt.Errorf("failed to hash password: %w", err)
 	}
