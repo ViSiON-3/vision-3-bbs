@@ -430,8 +430,11 @@ func TestMessageReaderThreadPaneLayout(t *testing.T) {
 			t.Errorf("pane row %d = %q\nwant prefix %q", i, row, want)
 		}
 	}
+	// The sample messages are stored as written now, so the year is today's
+	// in the board's timezone, which is what the pane shows.
+	year := boardTime(time.Now()).Format("/06")
 	for i := 0; i < 5; i++ {
-		if row := screen.Row(8 + i); !strings.HasSuffix(strings.TrimRight(row, " "), "/26") {
+		if row := screen.Row(8 + i); !strings.HasSuffix(strings.TrimRight(row, " "), year) {
 			t.Errorf("pane row %d has no date: %q", i, row)
 		}
 	}

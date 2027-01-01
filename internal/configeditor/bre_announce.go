@@ -26,7 +26,9 @@ var breCopy = func(text string) { termenv.Copy(text) }
 // else from board.json, such as the hub pin, key path or local directories,
 // can reach the text.
 type breAnnouncement struct {
-	bbs, network, contact, note   string
+	bbs, network, contact, note string
+	// kitFile and kitArea name a published setup kit, when there is one.
+	kitFile, kitArea              string
 	league, season, board, boards int
 	ftn                           bool
 }
@@ -124,6 +126,9 @@ func (a breAnnouncement) draft(boards bool) []string {
 		out = append(out, "")
 		para("The game itself is not supplied. Passwords and keys are never part of an announcement. Exchange them privately.")
 		para("Guide: https://vision3bbs.com/sysop/ under How-to guides, BRE league.")
+		if a.kitFile != "" {
+			para("Setup kit: download %s from file area %s on %s.", a.kitFile, a.kitArea, a.bbs)
+		}
 	}
 	if a.contact != "" {
 		para("Contact: %s", a.contact)
@@ -165,6 +170,7 @@ func (m Model) loadAnnounce() error {
 		return errors.New("set the board name in System Configuration first")
 	}
 	w.announce, w.home = a, dir
+	m.findKit()
 	w.field("announceContact", "")
 	return nil
 }
