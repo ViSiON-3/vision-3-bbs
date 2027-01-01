@@ -1,6 +1,7 @@
 package file
 
 import (
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -26,6 +27,32 @@ type FileArea struct {
 	// empty means a local area. Network is a network name in ftn.json.
 	Network  string `json:"network,omitempty"`
 	FileEcho string `json:"file_echo,omitempty"` // e.g. "TQW_LINUXFILES"
+
+	// Sponsor is the handle of the caller who looks after the area's files
+	// (files.manage there), for show. SponsorID, the account's ID, decides
+	// who that is: 0 means not yet bound (see BindSponsors), NoSponsorID
+	// that Sponsor named no account then. Anything that sets Sponsor sets
+	// SponsorID, or clears it to 0 to have it bound.
+	Sponsor   string `json:"sponsor,omitempty"`
+	SponsorID int    `json:"sponsor_id,omitempty"`
+}
+
+// NoSponsorID is FileArea.SponsorID when Sponsor named no account as the
+// areas were loaded. Nobody is that area's sponsor until it is set again.
+const NoSponsorID = -1
+
+// KeepsSponsorBinding reports whether setting a's sponsor to name leaves its
+// account binding as it is: the same name, already bound to an account. As
+// for a message area, Enter on the field can't hand the area to someone who
+// has since taken the sponsor's old handle, and a binding to nobody isn't
+// kept, so entering the name again binds it once the account exists.
+func (a FileArea) KeepsSponsorBinding(name string) bool {
+	return a.SponsorID > 0 && strings.EqualFold(strings.TrimSpace(name), strings.TrimSpace(a.Sponsor))
+}
+
+// SponsoredBy reports whether the account with ID id is a's sponsor.
+func (a FileArea) SponsoredBy(id int) bool {
+	return id > 0 && a.Sponsor != "" && a.SponsorID == id
 }
 
 // IsFileEcho reports whether the area is fed by an FTN file echo.

@@ -1100,6 +1100,7 @@ Defines file areas available on the BBS. The file contains an array of file area
 - `conference_id` - Conference this area belongs to (0 or omitted = ungrouped)
 - `network` - FTN network whose file echo feeds this area (file echoes only)
 - `file_echo` - Tag of the file echo delivered into this area, e.g. `TQW_LINUXFILES`; see [FTN File Echoes](files/file-echoes.md#file_areasjson-keys)
+- `sponsor` - Handle of the area's [sponsor](files/file-areas.md#sponsors); the BBS stores the account's ID beside it as `sponsor_id`
 
 #### Access Control Strings (ACS)
 

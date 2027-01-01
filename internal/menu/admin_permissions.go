@@ -84,8 +84,8 @@ func (e *MenuExecutor) moderation(um *user.UserMgr, actor *user.User, areaID int
 }
 
 // fileAreaScope is file area areaID for a permission scoped to file areas
-// (files.manage): its tag and its conference's tag, read afresh. File areas
-// have no sponsor. An unknown area is the zero Scope.
+// (files.manage): its tag, its conference's tag and its sponsor, read afresh.
+// An unknown area is the zero Scope.
 func (e *MenuExecutor) fileAreaScope(areaID int) perm.Scope {
 	if e.FileMgr == nil || areaID <= 0 {
 		return perm.Scope{}
@@ -95,6 +95,9 @@ func (e *MenuExecutor) fileAreaScope(areaID int) perm.Scope {
 		return perm.Scope{}
 	}
 	scope := perm.Scope{Area: area.Tag}
+	if area.Sponsor != "" && area.SponsorID > 0 {
+		scope.SponsorID = area.SponsorID
+	}
 	if e.ConferenceMgr != nil && area.ConferenceID != 0 {
 		if conf, ok := e.ConferenceMgr.GetByID(area.ConferenceID); ok && conf != nil {
 			scope.Conference = conf.Tag
@@ -109,9 +112,10 @@ func (e *MenuExecutor) currentFileAreaScope(u *user.User) perm.Scope {
 }
 
 // fileManagement decides whether actor may manage the files in file area
-// areaID (files.manage): co-sysop level and up anywhere, or a role that
-// grants it there. It reads the actor's stored record and the area afresh,
-// so each action calls it again just before it changes anything.
+// areaID (files.manage): co-sysop level and up anywhere, the area's sponsor
+// there, or a role that grants it there. It reads the actor's stored record
+// and the area afresh, so each action calls it again just before it changes
+// anything.
 func (e *MenuExecutor) fileManagement(um *user.UserMgr, actor *user.User, areaID int) perm.Decision {
 	return perm.Check(storedActor(um, actor), perm.FilesManage, e.fileAreaScope(areaID), e.levels(), nil)
 }
