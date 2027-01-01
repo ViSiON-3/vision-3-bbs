@@ -486,7 +486,7 @@ ViSiON/3 uses numeric security levels for access control. Configure them in `./c
 | New User Level | 10 | Level assigned when an account is first created |
 | Regular Level | 25 | Level assigned when a user is validated |
 | Logon Level | 10 | Minimum level required to log in |
-| Anonymous Level | 50 | Minimum level to post anonymously (0 = disabled) |
+| Anonymous Level | 50 | Minimum level for anonymous posting. 0 removes the level requirement. |
 
 "Shipped" is what a new install gets from the template. A key missing from
 an older `config.json` falls back to a different built-in value; both are
