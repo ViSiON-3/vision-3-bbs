@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/breftn"
+	"github.com/ViSiON-3/vision-3-bbs/internal/file"
 	"github.com/ViSiON-3/vision-3-bbs/internal/interbbs"
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/leaf"
 	"github.com/ViSiON-3/vision-3-bbs/internal/v3net/protocol"
@@ -46,6 +47,8 @@ type breSetup struct {
 	announce        breAnnouncement
 	forBoards       bool
 	replace, notice string
+	areaCursor      int
+	fm              *file.FileManager
 }
 type breLoaded struct {
 	owner  *breSetup
@@ -289,6 +292,8 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			w.step = "ftn"
 		case "announceKit":
 			w.step, w.cursor, w.replace, w.notice = "announceDraft", 0, "", ""
+		case "kitArea":
+			w.step, w.cursor, w.replace, w.notice = "announceKit", 0, "", ""
 		case "rosterEntry", "rosterDone":
 			w.step = "rosterEdit"
 		case "rosterEdit":
@@ -453,6 +458,8 @@ func (m Model) updateBRE(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.updateAnnounce(key)
 	case "announceKit":
 		m.updateKit(key)
+	case "kitArea":
+		m.updateKitArea(key)
 	case "diagnostics", "league", "season", "directory", "ftnLeague", "ftnSeason", "roster", "rosterEntry", "rosterHome", "announce", "announceContact", "announceNote":
 		if key != "enter" {
 			var cmd tea.Cmd
