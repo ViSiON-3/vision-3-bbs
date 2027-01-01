@@ -73,6 +73,11 @@ description in those areas, not only their own uploads. The review queue
 (`EDITFILERECORD`) opens for them and lists only those areas. The areas
 themselves (their ACS, path or name) stay with the SysOp.
 
+Below co-SysOp level, a manager must also meet the area's `acs_list`.
+This applies to the review queue and both ends of a move. Each action
+checks list access again before saving, so raising the requirement at
+a prompt can stop the change. Co-SysOps and SysOps keep every area.
+
 Every change made through a role is logged at `INFO` as `file deleted by
 file manager` (or `moved`, `renamed`, `description changed`), with the file,
 the area and the grant that allowed it. Each action checks the grant again

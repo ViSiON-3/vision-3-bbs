@@ -92,7 +92,7 @@ func runListFilesLightbar(st *fileListState) (*user.User, string, error) {
 	ih := getSessionIH(st.s)
 
 	// Build command bar entries (user bar, sysop bar) and the file-row highlight.
-	manages := st.e.fileManagement(st.userManager, st.currentUser, st.currentAreaID).Allowed
+	manages := st.e.fileManagement(st.userManager, st.currentUser, st.currentAreaID, st.s, st.sessionStartTime).Allowed
 	cmdEntries, sysopEntries, userEntries, hiColorSeq, isSysop := buildFileListCmdBar(st.e, st.currentUser, manages, st.cmdBarOptions, st.hiBarOptions)
 	showSysopBar := false
 
