@@ -175,3 +175,34 @@ func TestSysFieldsBotDefenseRoundTrip(t *testing.T) {
 		t.Errorf("Enable Gate Get = %q, want Y", got)
 	}
 }
+
+func TestAutoBlockOffSurvivesConfigSave(t *testing.T) {
+	cfg, err := config.ParseServerConfig([]byte("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range sysFieldsLimits(&cfg) {
+		if f.Label != "Auto Block" {
+			continue
+		}
+		if f.Get() != "Y" {
+			t.Fatal("legacy board lost automatic blocking")
+		}
+		if err := f.Set("N"); err != nil {
+			t.Fatal(err)
+		}
+		dir := t.TempDir()
+		if err := config.SaveServerConfig(dir, cfg); err != nil {
+			t.Fatal(err)
+		}
+		saved, err := config.LoadServerConfig(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if saved.AutoBlockFailedLogins {
+			t.Fatal("saving re-enabled automatic blocking")
+		}
+		return
+	}
+	t.Fatal("missing Auto Block field")
+}

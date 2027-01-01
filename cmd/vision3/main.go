@@ -133,6 +133,7 @@ type ConnectionTracker struct {
 	allowlistPath       string // Path to allowlist file for watching
 	maxFailedLogins     int
 	lockoutMinutes      int
+	autoBlock           bool
 	watcher             *fsnotify.Watcher // File system watcher for auto-reload
 	watcherDone         chan bool         // Signal to stop watcher
 
@@ -162,6 +163,7 @@ func NewConnectionTracker(maxNodes, maxConnectionsPerIP, maxFailedLogins, lockou
 		allowlistPath:       allowlistPath,
 		maxFailedLogins:     maxFailedLogins,
 		lockoutMinutes:      lockoutMinutes,
+		autoBlock:           true,
 		connAttempts:        make(map[string][]time.Time),
 		connTempBans:        make(map[string]time.Time),
 	}
@@ -398,7 +400,7 @@ func (ct *ConnectionTracker) SetConnRateLimit(enabled bool, hits, windowSeconds,
 // config.json into the tracker. Called by the config watcher, so that editing
 // these values takes effect without a restart.
 func (ct *ConnectionTracker) ApplyServerConfig(cfg config.ServerConfig) {
-	ct.SetLimits(cfg.MaxNodes, cfg.MaxConnectionsPerIP, cfg.MaxFailedLogins, cfg.LockoutMinutes)
+	ct.SetLimits(cfg.MaxNodes, cfg.MaxConnectionsPerIP, cfg.MaxFailedLogins, cfg.LockoutMinutes, cfg.AutoBlockFailedLogins)
 	ct.SetConnRateLimit(
 		cfg.EnableConnRateLimit,
 		cfg.ConnRateLimitHits,
@@ -413,7 +415,7 @@ func (ct *ConnectionTracker) ApplyServerConfig(cfg config.ServerConfig) {
 // Lowering a limit below current usage never disconnects anyone: the new value
 // applies to subsequent accept checks, so the board drains down to the new
 // limit as callers log off rather than dropping live sessions.
-func (ct *ConnectionTracker) SetLimits(maxNodes, maxConnectionsPerIP, maxFailedLogins, lockoutMinutes int) {
+func (ct *ConnectionTracker) SetLimits(maxNodes, maxConnectionsPerIP, maxFailedLogins, lockoutMinutes int, autoBlock bool) {
 	ct.mu.Lock()
 	defer ct.mu.Unlock()
 
@@ -427,6 +429,7 @@ func (ct *ConnectionTracker) SetLimits(maxNodes, maxConnectionsPerIP, maxFailedL
 	ct.maxConnectionsPerIP = maxConnectionsPerIP
 	ct.maxFailedLogins = maxFailedLogins
 	ct.lockoutMinutes = lockoutMinutes
+	ct.autoBlock = autoBlock
 }
 
 // SetIPListPaths points the tracker at (possibly different) blocklist and
@@ -625,6 +628,9 @@ func (ct *ConnectionTracker) RecordFailedLoginAttempt(ip string) bool {
 			"ip", ip,
 			"attempts", tracker.Attempts,
 			"locked_until", tracker.LockedUntil.Format(time.RFC3339))
+		if !ct.autoBlock || ct.blocklistPath == "" {
+			return true
+		}
 		// Persist to blocklist file outside the lock to avoid deadlock
 		go func() {
 			if err := ct.AppendToBlocklist(ip); err != nil {
@@ -1915,12 +1921,7 @@ func main() {
 		serverConfig.IPBlocklistPath,
 		serverConfig.IPAllowlistPath,
 	)
-	connectionTracker.SetConnRateLimit(
-		serverConfig.EnableConnRateLimit,
-		serverConfig.ConnRateLimitHits,
-		serverConfig.ConnRateLimitWindowSeconds,
-		serverConfig.ConnRateLimitBanMinutes,
-	)
+	connectionTracker.ApplyServerConfig(serverConfig)
 	defer connectionTracker.StopWatching() // Ensure file watcher is stopped on shutdown
 
 	slog.Info("connection security configured",
