@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"sync"
+	"testing"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -57,7 +58,7 @@ func New(cfg Config) (*Hub, error) {
 		return nil, fmt.Errorf("hub: open database: %w", err)
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000"); err != nil {
+	if _, err := db.Exec("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000" + testPragmas()); err != nil {
 		_ = db.Close() // cleanup on error path
 		return nil, fmt.Errorf("hub: configure pragmas: %w", err)
 	}
@@ -232,4 +233,14 @@ func (h *Hub) Activity() *CentralActivityStore {
 // Central returns the Central directory store (used in tests).
 func (h *Hub) Central() *CentralStore {
 	return h.central
+}
+
+// testPragmas turns off SQLite's sync on every commit in a test binary. A
+// test database lives in a temp dir and is thrown away, and on a Windows
+// runner each synced commit costs about 4 ms (#1227).
+func testPragmas() string {
+	if testing.Testing() {
+		return "; PRAGMA synchronous=OFF"
+	}
+	return ""
 }

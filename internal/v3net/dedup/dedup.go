@@ -5,6 +5,7 @@ package dedup
 import (
 	"database/sql"
 	"fmt"
+	"testing"
 
 	_ "modernc.org/sqlite"
 )
@@ -76,7 +77,7 @@ func Open(path string) (*Index, error) {
 		return nil, fmt.Errorf("dedup: open %s: %w", path, err)
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000"); err != nil {
+	if _, err := db.Exec("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000" + testPragmas()); err != nil {
 		_ = db.Close() // cleanup on error path
 		return nil, fmt.Errorf("dedup: configure pragmas: %w", err)
 	}
@@ -294,4 +295,14 @@ func (ix *Index) LastSeen(network string) (msgUUID, originNode string, err error
 		return "", "", fmt.Errorf("dedup: last seen: %w", err)
 	}
 	return msgUUID, originNode, nil
+}
+
+// testPragmas turns off SQLite's sync on every commit in a test binary. A
+// test database lives in a temp dir and is thrown away, and on a Windows
+// runner each synced commit costs about 4 ms (#1227).
+func testPragmas() string {
+	if testing.Testing() {
+		return "; PRAGMA synchronous=OFF"
+	}
+	return ""
 }

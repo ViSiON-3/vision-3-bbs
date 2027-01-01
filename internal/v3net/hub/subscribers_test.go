@@ -10,9 +10,17 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+// unsyncedDSN names a fresh database file that does not sync on commit. A
+// test that writes thousands of rows took over a minute on a Windows runner
+// with the default (#1227).
+func unsyncedDSN(t *testing.T, name string) string {
+	t.Helper()
+	return filepath.Join(t.TempDir(), name) + "?_pragma=synchronous(off)"
+}
+
 func newTestStore(t *testing.T) *SubscriberStore {
 	t.Helper()
-	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "subs.sqlite"))
+	db, err := sql.Open("sqlite", unsyncedDSN(t, "subs.sqlite"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
