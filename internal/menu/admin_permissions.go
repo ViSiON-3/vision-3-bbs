@@ -3,7 +3,9 @@ package menu
 import (
 	"log/slog"
 	"strings"
+	"time"
 
+	"github.com/gliderlabs/ssh"
 	"github.com/google/uuid"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/editor"
@@ -83,16 +85,16 @@ func (e *MenuExecutor) moderation(um *user.UserMgr, actor *user.User, areaID int
 	return perm.Check(storedActor(um, actor), perm.MessagesModerate, e.areaScope(areaID), e.levels(), nil)
 }
 
-// fileAreaScope is file area areaID for a permission scoped to file areas
+// fileAreaScope returns the area and scope for a permission scoped to file areas
 // (files.manage): its tag, its conference's tag and its sponsor, read afresh.
 // An unknown area is the zero Scope.
-func (e *MenuExecutor) fileAreaScope(areaID int) perm.Scope {
+func (e *MenuExecutor) fileAreaScope(areaID int) (*file.FileArea, perm.Scope) {
 	if e.FileMgr == nil || areaID <= 0 {
-		return perm.Scope{}
+		return nil, perm.Scope{}
 	}
 	area, ok := e.FileMgr.GetAreaByID(areaID)
 	if !ok || area == nil {
-		return perm.Scope{}
+		return nil, perm.Scope{}
 	}
 	scope := perm.Scope{Area: area.Tag}
 	if area.Sponsor != "" && area.SponsorID > 0 {
@@ -103,21 +105,28 @@ func (e *MenuExecutor) fileAreaScope(areaID int) perm.Scope {
 			scope.Conference = conf.Tag
 		}
 	}
-	return scope
+	return area, scope
 }
 
 // currentFileAreaScope is u's current file area, for the ACS term PERM.
 func (e *MenuExecutor) currentFileAreaScope(u *user.User) perm.Scope {
-	return e.fileAreaScope(u.CurrentFileAreaID)
+	_, scope := e.fileAreaScope(u.CurrentFileAreaID)
+	return scope
 }
 
 // fileManagement decides whether actor may manage the files in file area
 // areaID (files.manage): co-sysop level and up anywhere, the area's sponsor
-// there, or a role that grants it there. It reads the actor's stored record
+// or a role holder only where they can list files. It reads the actor's stored record
 // and the area afresh, so each action calls it again just before it changes
 // anything.
-func (e *MenuExecutor) fileManagement(um *user.UserMgr, actor *user.User, areaID int) perm.Decision {
-	return perm.Check(storedActor(um, actor), perm.FilesManage, e.fileAreaScope(areaID), e.levels(), nil)
+func (e *MenuExecutor) fileManagement(um *user.UserMgr, actor *user.User, areaID int, s ssh.Session, start time.Time) perm.Decision {
+	area, scope := e.fileAreaScope(areaID)
+	stored := storedActor(um, actor)
+	d := perm.Check(stored, perm.FilesManage, scope, e.levels(), nil)
+	if d.Allowed && !d.Level {
+		d.Allowed = area != nil && checkACS(area.ACSList, stored, s, nil, start)
+	}
+	return d
 }
 
 // fileRecordGone reports whether file id is no longer in area areaID: moved
@@ -127,14 +136,14 @@ func (e *MenuExecutor) fileRecordGone(id uuid.UUID, areaID int) bool {
 	return err != nil || rec == nil || rec.AreaID != areaID
 }
 
-// managedFileAreas lists the file areas actor manages, in listing order.
-func (e *MenuExecutor) managedFileAreas(um *user.UserMgr, actor *user.User) []file.FileArea {
+// managedFileAreas lists the file areas the caller can manage, in listing order.
+func (e *MenuExecutor) managedFileAreas(c *cmdCtx) []file.FileArea {
 	if e.FileMgr == nil {
 		return nil
 	}
 	var out []file.FileArea
 	for _, a := range e.FileMgr.ListAreas() {
-		if e.fileManagement(um, actor, a.ID).Allowed {
+		if e.fileManagement(c.userManager, c.currentUser, a.ID, c.s, c.sessionStartTime).Allowed {
 			out = append(out, a)
 		}
 	}

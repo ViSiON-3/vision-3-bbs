@@ -38,7 +38,7 @@ func runEditFileRecord(c *cmdCtx, args string) (*user.User, string, error) {
 	}
 
 	um := c.userManager
-	managed := e.managedFileAreas(um, currentUser)
+	managed := e.managedFileAreas(c)
 	if len(managed) == 0 && !e.isCoSysOpOrAbove(storedActor(um, currentUser)) {
 		wv(terminal, "\r\n|04You don't manage any file areas.\r\n", outputMode)
 		return currentUser, "", nil
@@ -48,7 +48,7 @@ func runEditFileRecord(c *cmdCtx, args string) (*user.User, string, error) {
 	// area (the ...InArea / ...FromArea / conditional operations), so a file
 	// moved elsewhere meanwhile isn't changed on the strength of this area.
 	mayAct := func(areaID int) (perm.Decision, bool) {
-		d := e.fileManagement(um, currentUser, areaID)
+		d := e.fileManagement(um, currentUser, areaID, c.s, c.sessionStartTime)
 		if !d.Allowed {
 			wv(terminal, "\r\n|12You can no longer manage files in this area. Nothing was changed.\r\n", outputMode)
 		}

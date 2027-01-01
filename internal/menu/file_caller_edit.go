@@ -83,7 +83,9 @@ func runEditUpload(c *cmdCtx, args string) (*user.User, string, error) {
 		return currentUser, "", nil
 	}
 	// Who may manage the file's area, decided afresh each time it is asked.
-	manages := func(areaID int) perm.Decision { return e.fileManagement(c.userManager, currentUser, areaID) }
+	manages := func(areaID int) perm.Decision {
+		return e.fileManagement(c.userManager, currentUser, areaID, c.s, c.sessionStartTime)
+	}
 	if !mayEditUpload(rec, currentUser, manages(rec.AreaID).Allowed) {
 		return notice("\r\n|01That file wasn't uploaded by you.|07\r\n")
 	}
