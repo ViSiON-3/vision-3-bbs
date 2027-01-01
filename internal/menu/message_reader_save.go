@@ -92,7 +92,7 @@ func (e *MenuExecutor) saveMessage(s ssh.Session, terminal *term.Terminal, curre
 	notice := func(text string) { e.showReaderNotice(terminal, outputMode, text, termHeight) }
 
 	proto, ok, err := e.selectTransferProtocol(s, terminal, outputMode)
-	if errors.Is(err, errNoTransferProtocols) {
+	if errors.Is(err, errNoTransferProtocols) || errors.Is(err, errWebTransfer) {
 		notice("|01" + protocolSelectionErrorText(err) + "|07")
 		return nil
 	}

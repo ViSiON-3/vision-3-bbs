@@ -14,6 +14,7 @@ import (
 	"github.com/ViSiON-3/vision-3-bbs/internal/terminalio"
 	"github.com/ViSiON-3/vision-3-bbs/internal/transfer"
 	"github.com/ViSiON-3/vision-3-bbs/internal/user"
+	"github.com/ViSiON-3/vision-3-bbs/internal/webterm"
 	"github.com/gliderlabs/ssh"
 	"github.com/google/uuid"
 	"golang.org/x/term"
@@ -22,6 +23,12 @@ import (
 // isTelnetSession returns true when s was established over a raw telnet connection.
 func isTelnetSession(s ssh.Session) bool {
 	_, ok := unwrapSession(s).(*telnetserver.TelnetSessionAdapter)
+	return ok
+}
+
+// isWebSession returns true when s is a caller on the web terminal.
+func isWebSession(s ssh.Session) bool {
+	_, ok := unwrapSession(s).(*webterm.Session)
 	return ok
 }
 
@@ -42,17 +49,27 @@ func isTelnetSession(s ssh.Session) bool {
 // configuration problem, unlike the session errors the prompt can also return.
 var errNoTransferProtocols = errors.New("no transfer protocols configured for this connection type")
 
+// errWebTransfer is returned by selectTransferProtocol for a caller on the web
+// terminal, which has no ZMODEM: starting one would leave them watching noise.
+var errWebTransfer = errors.New("file transfers are not available on the web terminal")
+
 // protocolSelectionErrorText is the message to show the caller for a
 // non-EOF error from selectTransferProtocol: the missing-configuration text
-// for errNoTransferProtocols, and a generic failure otherwise.
+// for errNoTransferProtocols, where to go instead for errWebTransfer, and a generic failure otherwise.
 func protocolSelectionErrorText(err error) string {
 	if errors.Is(err, errNoTransferProtocols) {
 		return "Error: No transfer protocols configured on this system."
+	}
+	if errors.Is(err, errWebTransfer) {
+		return "|15File transfers don't work in the browser. Call by SSH or telnet instead."
 	}
 	return "Error: Could not select a transfer protocol."
 }
 
 func (e *MenuExecutor) selectTransferProtocol(s ssh.Session, terminal *term.Terminal, outputMode ansi.OutputMode) (transfer.ProtocolConfig, bool, error) {
+	if isWebSession(s) {
+		return transfer.ProtocolConfig{}, false, errWebTransfer
+	}
 	// Filter protocols for this connection type.
 	connType := transfer.ConnTypeSSH
 	if isTelnetSession(s) {

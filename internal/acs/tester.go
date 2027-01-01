@@ -23,7 +23,7 @@ type TesterSession struct {
 	Elapsed  time.Duration // how long the call has run, for T
 	Credit   time.Duration // chat time credited back to the call, for T
 	NodeNum  int           // NODE
-	Conn     string        // CONN: TransportSSH, TransportTelnet or TransportLocal
+	Conn     string        // CONN: TransportSSH, TransportTelnet, TransportLocal or TransportWeb
 	Enc      string        // ENC: EncodingUTF8 or EncodingCP437
 	Cols     int           // WIDTH
 	// Addr is a remote call's address, for IP. Unset, it is

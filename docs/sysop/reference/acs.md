@@ -241,7 +241,7 @@ These look at the caller's connection:
 | `L`, `LOCAL` | the caller is local | a local pipe or Unix socket, or a loopback address (`127.x.x.x` or `::1`, also in IPv6 form, `::ffff:127.0.0.1`), read as `IP:` reads it |
 | `A`, `TERMINAL` | the connection has a terminal | every telnet connection, and SSH that asked for a terminal (a PTY). It doesn't check the encoding or whether the terminal shows ANSI |
 | `NODE`*op n* | the node number compares | `NODE=1`, `NODE=1-4`. The node is known from the moment the call connects, login screens included |
-| `CONN=`*how* | the caller connected that way: `ssh`, `telnet` or `local` | `local` is a pipe or Unix socket only, where `L` also counts a loopback address: an SSH call from `127.0.0.1` is `L` but `CONN=ssh` |
+| `CONN=`*how* | the caller connected that way: `ssh`, `telnet`, `local` or `web` | `local` is a pipe or Unix socket only, where `L` also counts a loopback address: an SSH call from `127.0.0.1` is `L` but `CONN=ssh`. `web` is the web terminal |
 | `ENC=`*encoding* | the call's output encoding is `utf8` or `cp437` | |
 | `TERMINAL=`*feature* | a positive login report for that feature | `TERMINAL=sixel` can select a graphics menu. An explicit no or an absent report fails the term. |
 | `WIDTH`*op n* | the width the menus render at compares | the width in use for this call, not the one saved in the caller's settings. Before the caller's own width is applied at login, it is the terminal's, kept within the widths the screens allow |

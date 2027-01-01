@@ -314,7 +314,8 @@ func generateDoorDropIni(ctx *DoorCtx, dir, filename, tempDir string) error {
 		if personal {
 			w.ascii("USER_IP", doorUserIP(ctx.Session))
 		}
-		if isTelnetSession(ctx.Session) {
+		// A web caller is the telnet kind to a door: a byte stream, not SSH.
+		if isTelnetSession(ctx.Session) || isWebSession(ctx.Session) {
 			w.line("USER_PROTOCOL=telnet")
 		} else {
 			w.line("USER_PROTOCOL=ssh")

@@ -2405,6 +2405,10 @@ func main() {
 		slog.Info("telnet server disabled")
 	}
 
+	if serverConfig.WebTerminal.Enabled {
+		defer startWebTerminal(serverConfig.WebTerminal)()
+	}
+
 	// Start QWK packet API if enabled (Phase 7 — experimental).
 	if serverConfig.QWKAPI.Enabled {
 		qwkSvc := qwkservice.New(messageMgr, menu.ResolveQWKID(serverConfig), serverConfig.BoardName, serverConfig.SysOpName, messageMgr.DataPath())
