@@ -118,6 +118,32 @@ func TestPageSysopTimesOut(t *testing.T) {
 	}
 }
 
+// The main menu clears the screen as it comes back, so a notice that ends a
+// page has to be held or the caller never sees it, and A seems to do nothing.
+func TestPageSysopHoldsItsNotices(t *testing.T) {
+	var held time.Duration
+	orig := uiPause
+	uiPause = func(d time.Duration) { held += d }
+	t.Cleanup(func() { uiPause = orig })
+	env := newMenuEnv(t)
+	setPageConfig(env, 1, 300)
+	for _, tt := range []struct {
+		name     string
+		consoles int
+		notice   string
+	}{
+		{"no console", 0, "not available"},
+		{"nobody answered", 1, "not available"},
+		{"paged again too soon", 1, "recently"},
+	} {
+		held = 0
+		env.e.Pager = &fakePager{consoles: tt.consoles}
+		if out := runPageSysopFor(t, env, "PsHold", "x\r"); !strings.Contains(out, tt.notice) || held < time.Second {
+			t.Errorf("%s: held %v, output %q", tt.name, held, out)
+		}
+	}
+}
+
 func TestPageSysopKeyCancels(t *testing.T) {
 	env := newMenuEnv(t)
 	p := &fakePager{consoles: 1}
