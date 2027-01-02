@@ -201,10 +201,10 @@ func TestChatShowsBothSides(t *testing.T) {
 	if got := r.term.Row(13); !strings.Contains(got, " SysOp chatting with Caller ") {
 		t.Fatalf("divider = %q", got)
 	}
-	if got := r.term.Cell(1, 1).Fg; got != 96 {
+	if got := shownFg(r.term.Cell(1, 1)); got != 96 {
 		t.Errorf("sysop pane fg = %d; want 96", got)
 	}
-	if got := r.term.Cell(14, 1).Fg; got != 92 {
+	if got := shownFg(r.term.Cell(14, 1)); got != 92 {
 		t.Errorf("caller pane fg = %d; want 92", got)
 	}
 	_ = r.tap.StopChat("SysOp")

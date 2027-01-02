@@ -2,10 +2,9 @@ package editor
 
 import "fmt"
 
-// ANSI foreground color codes (standard and bright)
+// ANSI foreground color codes of the eight normal colours
 var ansiFg = map[int]int{
-	0: 30, 1: 34, 2: 32, 3: 36, 4: 31, 5: 35, 6: 33, 7: 37, // Standard
-	8: 90, 9: 94, 10: 92, 11: 96, 12: 91, 13: 95, 14: 93, 15: 97, // Bright
+	0: 30, 1: 34, 2: 32, 3: 36, 4: 31, 5: 35, 6: 33, 7: 37,
 }
 
 // ANSI background color codes (standard)
@@ -16,14 +15,16 @@ var ansiBg = map[int]int{
 // colorCodeToAnsi converts a DOS-style color code (0-255) to ANSI escape sequence.
 // Assumes Color = Background*16 + Foreground. With blackBg false a black
 // background is left out, so the terminal's own background stays behind the
-// text.
+// text. It resets first: a bright foreground is bold plus the normal colour
+// (DOS-era terminals don't know the aixterm codes, 90-97), and bold would carry
+// into the next colour.
 func colorCodeToAnsi(code int, blackBg bool) string {
 	fgCode := code % 16
 	bgCode := code / 16
 
-	fgAnsi, okFg := ansiFg[fgCode]
-	if !okFg {
-		fgAnsi = 97 // Default to bright white if invalid fg code
+	fg := fmt.Sprint(ansiFg[fgCode%8])
+	if fgCode > 7 {
+		fg = "1;" + fg
 	}
 
 	// Use standard background colors (40-47). Bright backgrounds (100-107) have less support.
@@ -33,7 +34,7 @@ func colorCodeToAnsi(code int, blackBg bool) string {
 	}
 
 	if bgAnsi == 40 && !blackBg {
-		return fmt.Sprintf("\x1b[%dm", fgAnsi)
+		return fmt.Sprintf("\x1b[0;%sm", fg)
 	}
-	return fmt.Sprintf("\x1b[%d;%dm", fgAnsi, bgAnsi)
+	return fmt.Sprintf("\x1b[0;%s;%dm", fg, bgAnsi)
 }

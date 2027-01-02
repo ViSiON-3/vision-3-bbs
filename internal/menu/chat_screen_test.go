@@ -144,10 +144,10 @@ func TestChatOnDesignedScreen(t *testing.T) {
 	if got := r.term.Row(8); !strings.HasPrefix(got, "T:"+hhmm+" E:0") || !strings.HasSuffix(got, "Caller") {
 		t.Errorf("status row = %q; want the time, elapsed minutes and caller name", got)
 	}
-	if got := r.term.Cell(2, 3).Fg; got != 93 {
+	if got := shownFg(r.term.Cell(2, 3)); got != 93 {
 		t.Errorf("sysop text fg = %d; want 93 (yellow from the layout)", got)
 	}
-	if got := r.term.Cell(5, 3).Fg; got != 92 {
+	if got := shownFg(r.term.Cell(5, 3)); got != 92 {
 		t.Errorf("caller text fg = %d; want 92 (green from the theme)", got)
 	}
 	_ = r.tap.StopChat("SysOp")
@@ -456,10 +456,10 @@ func TestShippedV2ChatScreensRender(t *testing.T) {
 			if got := r.term.Cell(13, 34).Rune; got != '│' {
 				t.Errorf("row 13 column 34 = %q, want the frame's │: the art shifted (row 13 = %q)", got, r.term.Row(13))
 			}
-			if got := r.term.Cell(3, 35).Fg; got != fg[0] {
+			if got := shownFg(r.term.Cell(3, 35)); got != fg[0] {
 				t.Errorf("sysop text fg = %d; want %d", got, fg[0])
 			}
-			if got := r.term.Cell(13, 35).Fg; got != fg[1] {
+			if got := shownFg(r.term.Cell(13, 35)); got != fg[1] {
 				t.Errorf("caller text fg = %d; want %d", got, fg[1])
 			}
 			_ = r.tap.StopChat("SysOp")

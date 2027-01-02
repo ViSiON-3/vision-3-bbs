@@ -368,12 +368,12 @@ func TestFilterPipeCodes(t *testing.T) {
 
 func TestColorCodeToAnsi(t *testing.T) {
 	for code, want := range map[int]string{
-		15:  "\x1b[97;40m", // bright white on black
-		112: "\x1b[30;47m", // black on white: the default highlight
-		31:  "\x1b[97;44m", // bright white on blue
-		4:   "\x1b[31;40m", // DOS red is ANSI 31
+		15:  "\x1b[0;1;37;40m", // bright white on black
+		112: "\x1b[0;30;47m",   // black on white: the default highlight
+		31:  "\x1b[0;1;37;44m", // bright white on blue
+		4:   "\x1b[0;31;40m",   // DOS red is ANSI 31
 		// A blink/bright background bit folds onto the standard background.
-		0x9E: "\x1b[93;44m",
+		0x9E: "\x1b[0;1;33;44m",
 	} {
 		if got := colorCodeToAnsi(code, true); got != want {
 			t.Errorf("colorCodeToAnsi(%d) = %q, want %q", code, got, want)

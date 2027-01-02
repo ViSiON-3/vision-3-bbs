@@ -167,7 +167,7 @@ func acScreen(t *testing.T, tick time.Duration, keys string) (*testterm.Term, *F
 func fixColumns(tt *testterm.Term, row int) []int {
 	var cols []int
 	for col := 1; col <= 80; col++ {
-		if tt.Cell(row, col).Fg == 97 {
+		if c := tt.Cell(row, col); c.Bold && c.Fg == 37 {
 			cols = append(cols, col)
 		}
 	}
@@ -271,7 +271,7 @@ func TestAutocorrectUndoDropsHighlight(t *testing.T) {
 // The theme colour sets the highlight; a background other than black is
 // drawn with it.
 func TestHighlightSGR(t *testing.T) {
-	for code, want := range map[int]string{15: "\x1b[0m\x1b[97m", 14: "\x1b[0m\x1b[93m", 0x1F: "\x1b[0m\x1b[97;44m"} {
+	for code, want := range map[int]string{15: "\x1b[0;1;37m", 14: "\x1b[0;1;33m", 0x1F: "\x1b[0;1;37;44m"} {
 		if got := highlightSGR(code); got != want {
 			t.Errorf("highlightSGR(%d) = %q, want %q", code, got, want)
 		}
