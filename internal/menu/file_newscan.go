@@ -326,7 +326,7 @@ func runFileNewscanConfig(c *cmdCtx, args string) (*user.User, string, error) {
 	formatAreaLine := func(item fileAreaListItem, selected bool, tagged bool) string {
 		paddingStr := strings.Repeat(" ", leftPadding)
 		if item.isHeader {
-			return fmt.Sprintf("%s\x1b[0;96m %s\x1b[0m", paddingStr, item.confName)
+			return fmt.Sprintf("%s\x1b[0;1;36m %s\x1b[0m", paddingStr, item.confName)
 		}
 		prefix := "   "
 		if selected {
@@ -336,9 +336,9 @@ func runFileNewscanConfig(c *cmdCtx, args string) (*user.User, string, error) {
 		if tagged {
 			statusIcon = "\xFB"
 		}
-		colorSeq := "\x1b[37m"
+		colorSeq := "\x1b[0;37m"
 		if selected {
-			colorSeq = "\x1b[97;46m"
+			colorSeq = "\x1b[1;37;46m"
 		}
 		areaName := item.area.Name
 		if nameRunes := []rune(areaName); len(nameRunes) > 40 {
@@ -351,7 +351,7 @@ func runFileNewscanConfig(c *cmdCtx, args string) (*user.User, string, error) {
 		b.WriteString(padRight(areaName, 40))
 		b.WriteString(" [")
 		if tagged {
-			b.WriteString("\x1b[96m")
+			b.WriteString("\x1b[1;36m")
 			b.WriteString(statusIcon)
 			b.WriteString(colorSeq)
 		} else {
@@ -462,7 +462,7 @@ func runFileNewscanConfig(c *cmdCtx, args string) (*user.User, string, error) {
 
 	footerLine := termHeight
 	terminalio.WriteProcessedBytes(terminal, []byte(fmt.Sprintf("\x1b[%d;1H", footerLine)), outputMode)
-	footerText := "\x1b[36mSPACE\x1b[93m:\x1b[37mToggle  \x1b[36mA\x1b[93m:\x1b[37mAll  \x1b[36mN\x1b[93m:\x1b[37mNone  \x1b[36mESC\x1b[93m:\x1b[37mExit\x1b[0m"
+	footerText := "\x1b[36mSPACE\x1b[1;33m:\x1b[0;37mToggle  \x1b[36mA\x1b[1;33m:\x1b[0;37mAll  \x1b[36mN\x1b[1;33m:\x1b[0;37mNone  \x1b[36mESC\x1b[1;33m:\x1b[0;37mExit\x1b[0m"
 	footerPadding := (termWidth - 34) / 2
 	if footerPadding > 0 {
 		terminalio.WriteProcessedBytes(terminal, []byte(strings.Repeat(" ", footerPadding)), outputMode)

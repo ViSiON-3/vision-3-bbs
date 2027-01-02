@@ -197,7 +197,7 @@ func runNewscanConfig(c *cmdCtx, args string) (*user.User, string, error) {
 
 		if item.isHeader {
 			// Conference header - cyan color with one space before name
-			return fmt.Sprintf("%s\x1b[0;96m %s\x1b[0m", paddingStr, item.confName)
+			return fmt.Sprintf("%s\x1b[0;1;36m %s\x1b[0m", paddingStr, item.confName)
 		}
 
 		prefix := "   "
@@ -218,9 +218,9 @@ func runNewscanConfig(c *cmdCtx, args string) (*user.User, string, error) {
 		}
 
 		// Use plain grey for unselected, dark cyan bg + white text for selected
-		colorSeq := "\x1b[37m" // Plain grey (ANSI 37)
+		colorSeq := "\x1b[0;37m" // Plain grey (ANSI 37)
 		if selected {
-			colorSeq = "\x1b[97;46m" // Bright white text on cyan background
+			colorSeq = "\x1b[1;37;46m" // Bright white text on cyan background
 		}
 
 		// Truncate area name if too long. Runes, not bytes: area names are
@@ -237,7 +237,7 @@ func runNewscanConfig(c *cmdCtx, args string) (*user.User, string, error) {
 		builder.WriteString(" [")
 
 		if tagged {
-			builder.WriteString("\x1b[96m") // Bright cyan for checkmark
+			builder.WriteString("\x1b[1;36m") // Bright cyan for checkmark
 			builder.WriteString(statusIcon)
 			builder.WriteString(colorSeq)
 		} else {
@@ -338,7 +338,7 @@ func runNewscanConfig(c *cmdCtx, args string) (*user.User, string, error) {
 		}
 		var parts []string
 		for _, k := range keys {
-			parts = append(parts, "\x1b[36m"+k[0]+"\x1b[93m:\x1b[37m"+k[1])
+			parts = append(parts, "\x1b[36m"+k[0]+"\x1b[1;33m:\x1b[0;37m"+k[1])
 		}
 		text := strings.Join(parts, "  ")
 		padding := max(0, (termWidth-utf8.RuneCountInString(stripAreaAnsi(text)))/2)

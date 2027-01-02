@@ -86,7 +86,7 @@ type wordMark struct {
 // text pen with that foreground, and its background unless it is black, so a
 // terminal with a background of its own keeps it behind the word.
 func highlightSGR(code int) string {
-	return textSGR + colorCodeToAnsi(code, false)
+	return colorCodeToAnsi(code, false)
 }
 
 // parseTypos adds the fixes in text (from source, for the log) to list, or

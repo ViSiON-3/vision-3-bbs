@@ -15,15 +15,17 @@ import (
 )
 
 // colorCodeToAnsi converts a DOS-style color code (0-255) to ANSI escape sequence.
-// Assumes Color = Background*16 + Foreground
-
+// Assumes Color = Background*16 + Foreground. A bright foreground is bold plus
+// the normal colour, which every terminal knows; the aixterm codes (90-97) are
+// unknown to DOS-era ones. terminalio.CompatWriter adds those for the modern
+// terminals that need them.
 func colorCodeToAnsi(code int) string {
 	fgCode := code % 16
 	bgCode := code / 16
 
-	fgAnsi, okFg := ansiFg[fgCode]
-	if !okFg {
-		fgAnsi = 97 // Default to bright white if invalid fg code
+	fg := fmt.Sprint(ansiFg[fgCode%8])
+	if fgCode > 7 {
+		fg = "1;" + fg
 	}
 
 	// Use standard background colors (40-47). Bright backgrounds (100-107) have less support.
@@ -33,7 +35,7 @@ func colorCodeToAnsi(code int) string {
 	}
 
 	// Reset first, then apply colors (ensures clean state)
-	return fmt.Sprintf("\x1b[0m\x1b[%d;%dm", fgAnsi, bgAnsi)
+	return fmt.Sprintf("\x1b[0m\x1b[%s;%dm", fg, bgAnsi)
 }
 
 // wrapAnsiString wraps a string containing ANSI codes to a given width.
@@ -483,10 +485,9 @@ func writeProcessedStringWithManualEncoding(terminal *term.Terminal, processedBy
 	return err
 }
 
-// ANSI foreground color codes (standard and bright)
+// ANSI foreground color codes of the eight normal colours
 var ansiFg = map[int]int{
-	0: 30, 1: 34, 2: 32, 3: 36, 4: 31, 5: 35, 6: 33, 7: 37, // Standard
-	8: 90, 9: 94, 10: 92, 11: 96, 12: 91, 13: 95, 14: 93, 15: 97, // Bright
+	0: 30, 1: 34, 2: 32, 3: 36, 4: 31, 5: 35, 6: 33, 7: 37,
 }
 
 // ANSI background color codes (standard, non-bright)
