@@ -24,8 +24,12 @@
 
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
-  const scaleFor = () => Math.max(1, Math.floor(Math.min(
-    innerWidth / (COLS * CELL_W), (innerHeight - 40) / (ROWS * CELL_H))));
+  const BAR = 40; // room for the status line under the screen
+  const fit = () => Math.min(innerWidth / (COLS * CELL_W), (innerHeight - BAR) / (ROWS * CELL_H));
+  // Cells are drawn at whole multiples of the font's size. A window too small
+  // for the font at its own size gets that screen shrunk to fit.
+  const scaleFor = () => Math.max(1, Math.floor(fit()));
+  const shrinkFor = () => Math.min(1, Math.max(0.1, fit()));
   let scale = scaleFor();
 
   // Cells are measured when the terminal opens, so the font has to be there.
@@ -64,10 +68,15 @@
 
   const layOut = () => {
     // Whole pixels: centred on a half one, every row would blur into the next.
-    $('screen').style.marginTop = Math.max(0, Math.floor((innerHeight - 40 - ROWS * CELL_H * scale) / 2)) + 'px';
-    $('screen').style.marginLeft = Math.max(0, Math.floor((innerWidth - COLS * CELL_W * scale) / 2)) + 'px';
-    const dpr = window.devicePixelRatio || 1;
     const w = COLS * CELL_W * scale, h = ROWS * CELL_H * scale;
+    const shrink = shrinkFor(), frame = $('frame').style;
+    frame.width = w * shrink + 'px';
+    frame.height = h * shrink + 'px';
+    frame.marginTop = Math.max(0, Math.floor((innerHeight - BAR - h * shrink) / 2)) + 'px';
+    frame.marginLeft = Math.max(0, Math.floor((innerWidth - w * shrink) / 2)) + 'px';
+    // The terminal and the blink canvas shrink as one, so they stay aligned.
+    $('screen').style.transform = shrink < 1 ? `scale(${shrink})` : '';
+    const dpr = window.devicePixelRatio || 1;
     canvas.width = w * dpr;
     canvas.height = h * dpr;
     canvas.style.width = w + 'px';

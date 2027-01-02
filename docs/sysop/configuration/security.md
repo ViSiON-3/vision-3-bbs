@@ -100,7 +100,8 @@ bots never send the key at all, since they aren't coded to look for a prompt
 like this. A bot that *is* specifically coded to send the key will pass — the
 gate raises the cost of automated abuse, it does not replace login security.
 
-The gate runs in `sessionHandler` for **both telnet and SSH** connections,
+The gate runs in `sessionHandler` for telnet, SSH and
+[web terminal](networking/web-terminal.md) connections,
 before the caller ever sees the pre-login matrix screen — but only for
 **unauthenticated** sessions. An SSH caller who was already pre-authenticated
 at the SSH layer (a known handle with the correct password) skips straight to

@@ -472,7 +472,7 @@ difference is that nothing touches it automatically, so it is the explicit
 
 **Still requires a restart:**
 
-- Listening ports and hosts (`sshPort`, `sshHost`, `telnetPort`, `telnetHost`)
+- Listening ports and hosts (`sshPort`, `sshHost`, `telnetPort`, `telnetHost`, all of `webTerminal`)
 - `boardName`'s startup copies: the WFC header, the V3Net identity sent in
   subscribe requests, and the QWK **API** service's packet headers.
   Everything else follows a rename immediately: message origin lines,
@@ -649,6 +649,7 @@ General BBS configuration. All settings in this file are managed through the **S
 - `telnetEnabled` — Enable/disable the Telnet server (shipped: `true`; fallback: `false`)
 - `telnetHost` — Bind address, same forms as `sshHost` (default: `"0.0.0.0"`; blank also means every interface)
 - `telnetPort` — TCP port (default: `2323`)
+- `webTerminal` — The optional [web terminal](networking/web-terminal.md): `enabled` (default: `false`), `host` (default: `"127.0.0.1"`), `port` (default: `8023`), `trustedProxies` and `allowedOrigins` (default: empty)
 
 The V3Net hub listener's `host` in `v3net.json` takes the same forms. The QWK
 API's `qwkAPI.host` takes an IPv6 address without brackets.

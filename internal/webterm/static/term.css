@@ -4,13 +4,16 @@
 }
 html, body { height: 100%; margin: 0; background: #000; }
 body {
+  display: flow-root; /* keep the screen's margin inside the page */
   overflow: hidden;
   font: 16px "IBM VGA", monospace; color: #aaa;
 }
-#screen { position: relative; width: max-content; }
+/* The size the screen has on the page; term.js shrinks #screen into it. */
+#frame { overflow: hidden; }
+#screen { position: relative; width: max-content; transform-origin: 0 0; }
 /* A layer of its own, without a background, is smoothed in greyscale. */
 .xterm .xterm-screen { will-change: transform; }
 #blink { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 20; }
-#bar { display: flex; gap: 2em; justify-content: center; padding-top: 12px; color: #777; }
+#bar { display: flex; gap: 2em; white-space: nowrap; justify-content: center; padding-top: 12px; color: #777; }
 #bar input { vertical-align: middle; }
 .xterm .xterm-viewport { overflow: hidden; }

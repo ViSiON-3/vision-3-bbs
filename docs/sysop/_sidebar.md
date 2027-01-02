@@ -109,6 +109,7 @@
 * **NETWORKING**
 * [SSH Server](networking/ssh.md)
 * [Telnet Server](networking/telnet.md)
+* [Web Terminal (experimental)](networking/web-terminal.md)
 * [WFC Sysop Console](how-to-guides/wfc-console.md)
 * [WFC: Snoop & Chat](how-to-guides/wfc-console.md#watching-a-node)
 

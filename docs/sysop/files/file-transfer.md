@@ -13,7 +13,7 @@ program can be added alongside sexyz.
 
 ### Why sexyz?
 
-- **Universal** — Works on both SSH and telnet connections without modification
+- **Universal** — Works on both SSH and telnet connections without modification (the [web terminal](networking/web-terminal.md) has no file transfers)
 - **No PTY required** — Operates on raw I/O pipes, avoiding PTY line-discipline corruption
 - **8k blocks** — Faster throughput than standard 1k ZModem
 - **Battle-tested** — Used by Synchronet BBS and other BBS software for decades
