@@ -209,7 +209,7 @@ func TestNetmailInvitationIsSignedAsItsAreaRequires(t *testing.T) {
 	if err = inv.Send(mm, from.ID, "s", "b"); err != nil {
 		t.Fatal(err)
 	}
-	if m, e := mm.GetMessage(area.ID, 1); e != nil || m.From != "Owl Real" || m.SenderID != ids["Owl"] {
+	if m, e := mm.GetMessage(area.ID, 1); e != nil || m.From != "Owl Real" || m.SenderID != ids["Owl"] || !m.VisibleTo("Owl", 0) {
 		t.Fatalf("netmail = %+v, %v", m, e)
 	}
 	if local, e := Resolve(mm, um, a, from, "Bob"); e != nil || local.From != "Owl" {

@@ -203,6 +203,9 @@ type Invite struct {
 	Route string
 	// RecipientID is the local account's ID, 0 for netmail.
 	RecipientID int
+	// handle is the sending account's handle, stored with mail signed by a
+	// real name so it stays visible to its sender.
+	handle string
 }
 
 // Sender returns the account that mail from the configured SysOp name comes
@@ -238,7 +241,7 @@ func Resolve(mm *message.MessageManager, um *user.UserMgr, a Announcement, from 
 		if !ok || area.AreaType != "local" {
 			return nil, errors.New("this board has no local PRIVMAIL area")
 		}
-		return &Invite{Area: area, To: recipient.Handle, Name: recipient.Handle, RecipientID: recipient.ID, From: from.Handle,
+		return &Invite{Area: area, To: recipient.Handle, Name: recipient.Handle, RecipientID: recipient.ID, From: from.Handle, handle: from.Handle,
 			Route: fmt.Sprintf("Local private mail to %s (account %d)", recipient.Handle, recipient.ID)}, nil
 	}
 	dest, err := jam.ParseAddress(addr)
@@ -248,7 +251,7 @@ func Resolve(mm *message.MessageManager, um *user.UserMgr, a Announcement, from 
 	if name = Text(name); name == "" {
 		return nil, errors.New("name the recipient before the @")
 	}
-	inv := &Invite{To: name + "@" + addr, Name: name}
+	inv := &Invite{To: name + "@" + addr, Name: name, handle: from.Handle}
 	// A netmail area of the league's own network wins when two share a zone.
 	for _, area := range mm.ListAreas() {
 		origin, e := jam.ParseAddress(area.OriginAddr)
@@ -276,7 +279,7 @@ func Resolve(mm *message.MessageManager, um *user.UserMgr, a Announcement, from 
 // netmail.
 func (inv *Invite) Send(mm *message.MessageManager, fromID int, subject, body string) error {
 	_, addr := message.SplitNetmailTo(inv.To)
-	opts := message.PostOptions{SenderID: fromID}
+	opts := message.PostOptions{SenderID: fromID, SenderHandle: inv.handle}
 	switch {
 	case inv.Area.AreaType == "netmail" && addr != "":
 	case inv.Area.AreaType == "local" && strings.EqualFold(inv.Area.Tag, "PRIVMAIL") && inv.RecipientID > 0:

@@ -58,6 +58,9 @@ func TestLeagueInviteSendsEditedInvitationOnlyWhenConfirmed(t *testing.T) {
 			t.Errorf("invitation leaks %q:\n%s", secret, m.Body)
 		}
 	}
+	if got := env.mustDiskUser(1).MessagesPosted; got != 1 {
+		t.Errorf("MessagesPosted = %d after one sent and one declined invitation, want 1", got)
+	}
 	if env.msgCount(generalAreaID) != 0 {
 		t.Fatalf("invitation reached a public area")
 	}

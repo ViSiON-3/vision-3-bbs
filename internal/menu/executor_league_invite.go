@@ -59,7 +59,9 @@ func runLeagueInvite(c *cmdCtx, args string) (*user.User, string, error) {
 		return refuse("League invitation: " + err.Error() + ".")
 	}
 
-	say("\r\n|07Invite which SysOp |08(|07handle or Name@zone:net/node|08)|07: |15")
+	// The field starts its own row: it and the question do not fit one, and
+	// a wrapped field leaves the cursor on the wrong row.
+	say("\r\n|07Invite which SysOp? |08(|07handle or Name@zone:net/node|08)|07\r\n|15")
 	// 60 fits a full netmail name, "@" and a five-dimensional address.
 	typed, err := styledInput(c.terminal, s, c.outputMode, 60, "")
 	if err != nil {
@@ -104,6 +106,10 @@ func runLeagueInvite(c *cmdCtx, args string) (*user.User, string, error) {
 	if err = invite.Send(e.MessageMgr, currentUser.ID, subject, body); err != nil {
 		slog.Error("LEAGUEINVITE: saving", "node", c.nodeNumber, "error", err)
 		return refuse("The invitation could not be saved. Check the mailbox before inviting again.")
+	}
+	currentUser.MessagesPosted++
+	if err = c.userManager.UpdateUser(currentUser); err != nil {
+		slog.Error("LEAGUEINVITE: updating MessagesPosted", "node", c.nodeNumber, "error", err)
 	}
 	slog.Info("league invitation sent", "node", c.nodeNumber, "handle", currentUser.Handle, "area", invite.Area.Tag)
 	say("\r\n|07Invitation sent. The roster and board numbers are unchanged.|07\r\n")
