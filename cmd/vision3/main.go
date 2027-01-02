@@ -1066,7 +1066,14 @@ func sessionHandler(s ssh.Session) {
 
 	// --- Determine Output Mode ---
 	effectiveMode := ansi.OutputModeAuto // Start with Auto as the base
-	switch outputModeFlag {              // Check the global flag first
+	encodingChoice := outputModeFlag     // Check the global flag first
+	if speaksOnlyUTF8(s) {
+		encodingChoice = "web"
+	}
+	switch encodingChoice {
+	case "web":
+		effectiveMode = ansi.OutputModeUTF8
+		slog.Info("web terminal, output mode is UTF-8", "node", nodeID)
 	case "utf8":
 		effectiveMode = ansi.OutputModeUTF8
 		slog.Info("output mode forced to UTF-8 by flag", "node", nodeID)
@@ -1681,7 +1688,7 @@ func sessionHandler(s ssh.Session) {
 	}
 
 	// An unset encoding (Auto) keeps what was detected at connect.
-	if authenticatedUser.PreferredEncoding != "" {
+	if authenticatedUser.PreferredEncoding != "" && !speaksOnlyUTF8(s) {
 		effectiveMode = loginEncoding(effectiveMode, authenticatedUser.PreferredEncoding)
 		slog.Info("using saved encoding preference", "node", nodeID, "encoding", authenticatedUser.PreferredEncoding)
 	}
@@ -2405,6 +2412,10 @@ func main() {
 		slog.Info("telnet server ready", "host", telnetHost, "port", telnetPort)
 	} else {
 		slog.Info("telnet server disabled")
+	}
+
+	if serverConfig.WebTerminal.Enabled {
+		defer startWebTerminal(serverConfig.WebTerminal)()
 	}
 
 	// Start QWK packet API if enabled (Phase 7 — experimental).

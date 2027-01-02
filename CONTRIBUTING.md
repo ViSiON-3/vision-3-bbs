@@ -17,7 +17,8 @@ light. What follows is the part that saves everyone a review round.
 ViSiON/3 is a BBS, and stays one. Before starting something large, open an
 issue so we can agree on the shape. These get turned down:
 
-- A rewrite in another language, or a web or React front end.
+- A rewrite in another language, or a web or React front end. The built-in web
+  terminal is not one: it shows the same ANSI screens in a browser.
 - Changes that trade the classic feel for convenience.
 - A dependency that needs cgo. The build is pure Go on every released
   platform, and the Go toolchain is the only requirement.

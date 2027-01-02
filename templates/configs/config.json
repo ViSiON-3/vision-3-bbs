@@ -107,5 +107,12 @@
     "certFile": "",
     "keyFile": "",
     "tokenTTLHours": 24
+  },
+  "webTerminal": {
+    "enabled": false,
+    "host": "127.0.0.1",
+    "port": 8023,
+    "trustedProxies": [],
+    "allowedOrigins": []
   }
 }

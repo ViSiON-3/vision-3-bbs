@@ -25,7 +25,7 @@ type Session interface {
 	// Node is the node the call is on, for NODE.
 	Node() int
 	// Transport is how the caller connected, for CONN: TransportSSH,
-	// TransportTelnet or TransportLocal.
+	// TransportTelnet, TransportLocal or TransportWeb.
 	Transport() string
 	// Encoding is the output encoding, for ENC: EncodingUTF8 or
 	// EncodingCP437.
@@ -41,6 +41,7 @@ const (
 	TransportSSH    = "ssh"
 	TransportTelnet = "telnet"
 	TransportLocal  = "local"
+	TransportWeb    = "web"
 )
 
 // The output encodings ENC tells apart.
@@ -52,7 +53,7 @@ const (
 // Transports and Encodings are the words CONN and ENC take, in the order
 // they are offered. The parser and both ACS testers read these lists.
 var (
-	Transports = []string{TransportSSH, TransportTelnet, TransportLocal}
+	Transports = []string{TransportSSH, TransportTelnet, TransportLocal, TransportWeb}
 	Encodings  = []string{EncodingUTF8, EncodingCP437}
 )
 

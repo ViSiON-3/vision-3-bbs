@@ -86,13 +86,15 @@ func (a acsSession) Width() int {
 }
 
 // Transport is how the caller connected: a local pipe or socket, telnet,
-// else SSH.
+// the web terminal, else SSH.
 func (a acsSession) Transport() string {
 	switch {
 	case isLocalTransport(a.s):
 		return acs.TransportLocal
 	case isTelnetSession(a.s):
 		return acs.TransportTelnet
+	case isWebSession(a.s):
+		return acs.TransportWeb
 	}
 	return acs.TransportSSH
 }

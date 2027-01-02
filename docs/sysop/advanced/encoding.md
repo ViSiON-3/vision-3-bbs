@@ -31,6 +31,10 @@ one in their own settings.
    account used from SyncTERM at home and a Linux terminal at work is right
    in both.
 
+The [web terminal](networking/web-terminal.md) skips all three steps. Its page
+only decodes UTF-8, so those calls are UTF-8 from start to finish, whatever
+the caller has saved or the board was started with.
+
 The chosen encoding is logged at connect (`auto mode selecting CP437 for
 retro BBS terminal`, `encoding probe overrides terminal type guess`, and so
 on), which is the first place to look when a caller reports garbled art.
@@ -58,8 +62,8 @@ off.
 
 ## Forcing an Encoding for the Whole Board
 
-`./vision3 --output-mode=utf8` or `--output-mode=cp437` starts every session
-in that encoding and skips the connect-time probe. It exists for testing and
+`./vision3 --output-mode=utf8` or `--output-mode=cp437` starts every SSH and
+Telnet session in that encoding and skips the connect-time probe. It exists for testing and
 for a board that is only ever reached from one kind of client. The default,
 `auto`, is described above.
 

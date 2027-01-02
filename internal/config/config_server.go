@@ -202,6 +202,9 @@ type ServerConfig struct {
 	// Disabled by default.
 	QWKAPI QWKAPIConfig `json:"qwkAPI"`
 
+	// WebTerminal configures the optional web terminal. Disabled by default.
+	WebTerminal WebTerminalConfig `json:"webTerminal"`
+
 	// EditorAutocorrect is the board-wide default for the message editor's
 	// autocorrect: known typos are fixed as each word is finished. A message
 	// area's own autocorrect setting overrides it; private mail and the
@@ -311,6 +314,7 @@ func defaultServerConfig() ServerConfig {
 		TelnetPort:                   2323,
 		TelnetHost:                   "0.0.0.0",
 		TelnetEnabled:                false,
+		WebTerminal:                  WebTerminalConfig{Host: "127.0.0.1", Port: 8023},
 		MaxNodes:                     10,
 		MaxConnectionsPerIP:          3,
 		BadUsersPath:                 "configs/badusers.txt",

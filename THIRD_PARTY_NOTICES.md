@@ -45,6 +45,26 @@ https://gitlab.synchro.net/main/sbbs/-/blob/master/LICENSE
 
 ---
 
+### 3. xterm.js
+
+**Component:** `@xterm/xterm` 6.0.0 and `@xterm/addon-webgl` 0.19.0, embedded in the web terminal page  
+**License:** MIT  
+**Repository:** <https://github.com/xtermjs/xterm.js>
+
+The full license texts are in `internal/webterm/static/vendor/`.
+
+---
+
+### 4. WebPlus IBM VGA 8x16
+
+**Component:** Web font used by the project site and embedded in the web terminal page  
+**Author:** VileR, The Ultimate Oldschool PC Font Pack | **License:** CC BY-SA 4.0  
+**Source:** <https://int10h.org/oldschool-pc-fonts/>
+
+License text: <https://creativecommons.org/licenses/by-sa/4.0/>
+
+---
+
 ## GPL Compliance
 
 ### Distribution Methods

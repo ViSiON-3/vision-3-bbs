@@ -801,7 +801,7 @@ func stringCatalog() []StringEntry {
 
 		// The ACS tester's made-up call, for the session terms (#1075)
 		{Label: "ACS Test: Node", Key: "acsTestNodePrompt", Description: "Prompt for the made-up call's node, for NODE"},
-		{Label: "ACS Test: Connection", Key: "acsTestConnPrompt", Description: "Prompt for how the made-up call connected (ssh, telnet or local), for CONN"},
+		{Label: "ACS Test: Connection", Key: "acsTestConnPrompt", Description: "Prompt for how the made-up call connected (ssh, telnet, local or web), for CONN"},
 		{Label: "ACS Test: Encoding", Key: "acsTestEncPrompt", Description: "Prompt for the made-up call's encoding (utf8 or cp437), for ENC"},
 		{Label: "ACS Test: Width", Key: "acsTestWidthPrompt", Description: "Prompt for the width the made-up call's menus render at, for WIDTH"},
 		{Label: "ACS Test: Address", Key: "acsTestAddrPrompt", Description: "Prompt for a remote made-up call's IP address, for IP"},
