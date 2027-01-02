@@ -297,6 +297,30 @@ wording, go back and edit the contact or note.
 V3Net boards cannot be invited from here yet. Use the exported
 announcement for them.
 
+#### From a BBS session
+
+To edit the invitation freely before it goes, send it from inside the
+BBS instead. Add the `LEAGUEINVITE` command to a SysOp menu, for example
+in a menu `.CFG` file:
+
+```json
+{
+    "KEYS": "I",
+    "CMD": "RUN:LEAGUEINVITE",
+    "ACS": "SYSOP",
+    "HIDDEN": false,
+    "NODE_ACTIVITY": "Inviting a Board"
+}
+```
+
+The command asks for the same recipient, shows the delivery, and opens
+the message editor with the invitation already written. Change what you
+like, save, and answer **Yes** to send. Aborting the editor or answering
+**No** sends nothing. It reads the league in `doors/bre`; give another
+BRE home after the command name, as in `RUN:LEAGUEINVITE doors/bre2`.
+Only a SysOp can run it, whatever the menu's ACS says. It does not name
+a published setup kit; add that line yourself if you want it.
+
 ## Configure the hub manually
 
 Build and run ViSiON/3 with the updated hub. Each participating board needs

@@ -215,6 +215,7 @@ func registerAppRunnables(registry map[string]RunnableFunc) { // Use local Runna
 	registry["SHOWFILEINFO"] = runShowFileInfo                       // Show file metadata
 	registry["FILE_NEWSCAN"] = runFileNewscan                        // Scan file areas for new uploads
 	registry["EDITFILERECORD"] = runEditFileRecord                   // Sysop file review queue
+	registry["LEAGUEINVITE"] = runLeagueInvite                       // SysOp: invite a board to the installed BRE league
 	registry["WANTLIST"] = runWantList                               // File want list
 	registry["FILENEWSCANCONFIG"] = runFileNewscanConfig             // File newscan area config
 	registry["SETFILESCANDATE"] = runSetFileScanDate                 // Set the file newscan cutoff date
