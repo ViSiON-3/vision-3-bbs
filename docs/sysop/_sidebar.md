@@ -122,6 +122,7 @@
 * **HOW-TO GUIDES**
 * [How-To Guides](how-to-guides/README.md)
 * [Setting Up Doors](how-to-guides/doors.md)
+* [Your First InterBBS League (BRE)](how-to-guides/bre-league.md)
 * [DOS Door](how-to-guides/door-dos.md)
 * [Native Door](how-to-guides/door-native.md)
 * [Synchronet JS Door](how-to-guides/door-synchronet-js.md)

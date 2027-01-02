@@ -25,6 +25,7 @@ area has these fields:
 | **ACS Download** | ACS needed to download from it |
 | **Conference** | Conference the area belongs to; conferences group areas for both the file and message menus |
 | **Network** / **File Echo** | Leave empty for a local area. Set both to have the area fed by an FTN file echo — see [FTN File Echoes](files/file-echoes.md) |
+| **Sponsor** | Handle of a caller who looks after the area's files; optional — see [Sponsors](#sponsors) |
 
 Saving writes `configs/file_areas.json`. A running BBS validates the file at
 once and applies it on the first poll with no callers online, so new areas
@@ -105,7 +106,8 @@ Each caller has a **file listing mode**, chosen in the user Konfig editor
   for the batch, **Enter** runs the highlighted command-bar item, **I** shows
   the file's record, **V** views it, **D** downloads, **U** uploads, **Q**
   leaves. Sysops also get **E** (edit description), **K** (delete), **M**
-  (move to another area) and **R** (rename on disk).
+  (move to another area) and **R** (rename on disk), and so does an area's
+  [sponsor](#sponsors) there.
 - **Classic** — a paged list drawn from the `FILELIST` templates, with as many
   files per page as the terminal height allows. **N** (or Enter) pages
   forward, **P** back, a number marks or unmarks that file, **D** downloads
@@ -284,10 +286,36 @@ description, move the file to another area (out of an UPLOADS drop box into
 the public library, say) or delete it, marking each file reviewed as you go.
 The lightbar listing's sysop keys do the same jobs one file at a time.
 
-To hand some areas' files to someone without a co-SysOp level, give them a
-role with [`files.manage`](users/admin-roles.md#permissions) in those areas.
-They get the listing's management keys there, can edit any description
-there, and the review queue lists only their areas.
+### Sponsors
+
+To hand one area's files to a caller without a co-SysOp level, make them its
+**Sponsor**: `./config` → **3 — Areas and Conferences** → **File Areas** → the
+area. In that area, and no other, they can:
+
+- edit descriptions, delete, move and rename files with the lightbar listing's
+  management keys (`*` shows them). A move needs them to look after the area
+  the file goes to as well;
+- edit any file's description with `EDITUPLOAD`, not only their own uploads;
+- work through the review queue (`EDITFILERECORD`), which lists only their
+  areas. The stock file menu offers it to SysOps only; to give sponsors a key
+  for it, add the command with `ACS: PERM:files.manage`.
+
+The area's own settings (path, access, name) stay with the SysOp.
+Below co-SysOp level, sponsors can manage files only where they meet
+`acs_list`. The review queue and move destinations skip areas they can't
+list. A move requires list access to both areas. Co-SysOps and SysOps
+can still manage files in every area.
+
+The sponsor is the account that held the handle when it was set. The BBS
+stores its ID as `sponsor_id` beside `sponsor` in `file_areas.json` when it
+next loads the areas, so a sponsor who is renamed keeps the area and someone
+who later takes the old handle gets nothing. A name that matches no account
+gives the area no sponsor (`"sponsor_id": -1`) until you set it again; `vision3
+doctor` lists those, and sponsors whose account is gone.
+
+To give someone several areas, or a whole conference, use a role with
+[`files.manage`](users/admin-roles.md#permissions) instead. It gives the same
+powers.
 
 ### Removing a file
 
@@ -360,6 +388,8 @@ File areas are defined in `configs/file_areas.json`, an array of objects:
 | `conference_id` | integer | `0` | Conference the area belongs to (0 = ungrouped) |
 | `network` | string | `""` | FTN network name in `ftn.json` feeding the area by TIC |
 | `file_echo` | string | `""` | File echo tag whose TICs land here; with `network`, marks a file echo area |
+| `sponsor` | string | `""` | Handle of the area's [sponsor](#sponsors) |
+| `sponsor_id` | integer | set by the BBS | The sponsor's account ID, which decides who the sponsor is; `-1` when the handle matched no account. Remove it when you change `sponsor` by hand |
 
 ### File storage and metadata.json
 

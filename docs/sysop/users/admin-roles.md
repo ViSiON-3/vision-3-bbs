@@ -73,6 +73,11 @@ description in those areas, not only their own uploads. The review queue
 (`EDITFILERECORD`) opens for them and lists only those areas. The areas
 themselves (their ACS, path or name) stay with the SysOp.
 
+Below co-SysOp level, a manager must also meet the area's `acs_list`.
+This applies to the review queue and both ends of a move. Each action
+checks list access again before saving, so raising the requirement at
+a prompt can stop the change. Co-SysOps and SysOps keep every area.
+
 Every change made through a role is logged at `INFO` as `file deleted by
 file manager` (or `moved`, `renamed`, `description changed`), with the file,
 the area and the grant that allowed it. Each action checks the grant again
@@ -330,7 +335,7 @@ follow roles:
 - `PERM:messages.moderate` answers for the caller's current message area:
   a co-SysOp, the area's sponsor, or a role that grants it there.
 - `PERM:files.manage` answers for the caller's current file area: a
-  co-SysOp, or a role that grants it there. The shipped file menu's `E`
+  co-SysOp, the area's sponsor, or a role that grants it there. The shipped file menu's `E`
   opens the review queue for SysOps only (`ACS: SYSOP`). To give a holder
   the queue, add a command for `RUN:EDITFILERECORD` with
   `ACS: PERM:files.manage`.
@@ -381,5 +386,7 @@ Roles don't replace or widen what a level or a sponsorship already gives.
   hold `messages.moderate` there, and only the sponsor and co-SysOps can
   change its settings. A role that grants moderation in an area doesn't
   make anyone its sponsor.
+- A file-area [sponsor](files/file-areas.md#sponsors) holds `files.manage` in
+  their area.
 - Neither a role nor a sponsorship reaches `PRIVMAIL`: private mail has no
   moderator below co-SysOp level.

@@ -199,6 +199,11 @@ func sysFieldsLimits(cfg *config.ServerConfig) []fieldDef {
 				return nil
 			},
 		},
+		{
+			Label: "Auto Block", Help: "Add locked IPs to the blocklist permanently (requires Blocklist Path)", Type: ftYesNo, Col: 3, Row: 9, Width: 1,
+			Get: func() string { return uitext.BoolToYN(cfg.AutoBlockFailedLogins) },
+			Set: func(val string) error { cfg.AutoBlockFailedLogins = uitext.YNToBool(val); return nil },
+		},
 	}
 }
 

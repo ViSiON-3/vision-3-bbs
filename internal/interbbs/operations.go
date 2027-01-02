@@ -18,8 +18,10 @@ import (
 // are accepted only by the compatibility command.
 func Operation(game, action string) (string, bool) {
 	modes := map[string]map[string]string{
+		"globalwar": {"play": "gw-play", "cycle": "gw-cycle", "sync": "gw-sync", "status": "gw-status"},
 		"ironox":    {"play": "ox-play", "cycle": "ox-cycle", "sync": "ox-sync", "status": "ox-status"},
 		"fe":        {"play": "fe-play", "cycle": "fe-cycle", "sync": "fe-sync", "initialize": "fe-initialize", "status": "fe-status"},
+		"sre":       {"host": "sre-host", "play": "sre-play"},
 		"pit":       {"host": "pit-host", "play": "pit-play"},
 		"bre":       {"play": "play", "cycle": "cycle", "sync": "bre-sync", "initialize": "initialize", "status": "bre-status"},
 		"interlord": {"play": "lord-play", "cycle": "lord-cycle", "sync": "lord-sync", "status": "lord-status"},
@@ -58,6 +60,9 @@ func recordImport(prefix string) { record(prefix+"-import.log", time.Now().UTC()
 // Status reads local game and transport diagnostics without starting DOS,
 // taking a lock, contacting peers or modifying receipt state.
 func Status(base, gameName string) ([]string, error) {
+	if gameName == "globalwar" {
+		return gwStatus(base)
+	}
 	prefix := "bre"
 	if gameName == "interlord" {
 		prefix = "lord"

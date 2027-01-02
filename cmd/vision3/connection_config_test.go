@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/ViSiON-3/vision-3-bbs/internal/config"
@@ -91,7 +92,7 @@ func TestLoweringMaxNodesDoesNotDropCallers(t *testing.T) {
 		}
 	}
 
-	ct.SetLimits(2, 10, 3, 10) // below the 3 already connected
+	ct.SetLimits(2, 10, 3, 10, true) // below the 3 already connected
 
 	total, _ := ct.GetStats()
 	if total != 3 {
@@ -268,4 +269,65 @@ func TestLoadIPListInlineComments(t *testing.T) {
 	if len(list.ips) != 2 || len(list.networks) != 1 {
 		t.Errorf("loaded %d IPs and %d ranges, want 2 and 1", len(list.ips), len(list.networks))
 	}
+}
+
+func TestLoginAutoBlockReloadKeepsTimedLockoutAndExistingBlocks(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "blocklist.txt")
+	const manual = "192.0.2.1\n"
+	if err := os.WriteFile(path, []byte(manual), 0600); err != nil {
+		t.Fatal(err)
+	}
+	list, err := LoadIPList(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		ct := newConfigTracker(0, 0)
+		ct.blocklistPath, ct.blocklist = path, list
+		apply := func(raw string) {
+			t.Helper()
+			cfg, err := config.ParseServerConfig([]byte(raw))
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg.IPBlocklistPath = path
+			cfg.IPAllowlistPath = ""
+			cfg.MaxFailedLogins = 1
+			cfg.LockoutMinutes = 1
+			ct.ApplyServerConfig(cfg)
+		}
+		apply(`{"autoBlockFailedLogins":false}`)
+		const ip = "192.0.2.2"
+		if !ct.RecordFailedLoginAttempt(ip) {
+			t.Fatal("temporary lockout disabled")
+		}
+		synctest.Wait()
+		if locked, _, _ := ct.IsIPLockedOut(ip); !locked {
+			t.Fatal("missing temporary lockout")
+		}
+		time.Sleep(61 * time.Second)
+		if locked, _, _ := ct.IsIPLockedOut(ip); locked {
+			t.Fatal("lockout did not expire")
+		}
+		if ok, reason := ct.CanAccept(addr(ip)); !ok {
+			t.Fatalf("still denied: %s", reason)
+		}
+		if b, err := os.ReadFile(path); err != nil || string(b) != manual {
+			t.Fatalf("blocklist changed: %q, %v", b, err)
+		}
+		if ok, _ := ct.CanAccept(addr("192.0.2.1")); ok {
+			t.Fatal("manual block ignored")
+		}
+		apply(`{}`)
+		ct.RecordFailedLoginAttempt(ip)
+		synctest.Wait()
+		reloaded, err := LoadIPList(path)
+		if err != nil || !reloaded.Contains(ip) {
+			t.Fatalf("legacy setting failed to persist block: %v", err)
+		}
+		apply(`{"autoBlockFailedLogins":false}`)
+		if ok, _ := ct.CanAccept(addr(ip)); ok {
+			t.Fatal("existing auto-block removed")
+		}
+	})
 }

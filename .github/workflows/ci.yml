@@ -8,6 +8,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request replaces the run for the push before it. Runs on
+# main are keyed by commit, so each merge is still tested to the end.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -80,6 +86,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        # internal/menu has a runner to itself. It is the longest package by
+        # far, and sharing four cores with every other package doubled its
+        # time on Windows: 340s in one run with the rest, 166s alone (#1227).
+        suite: [menu, rest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -92,33 +102,40 @@ jobs:
       # analyses the windows-tagged files anyway, since the build constraints
       # exclude them. This is their first vet coverage.
       - name: go vet
-        if: matrix.os == 'windows-latest'
+        if: matrix.os == 'windows-latest' && matrix.suite == 'rest'
         run: go vet ./...
-      # internal/menu alone takes 3-6 minutes on a Windows runner, so a slow
-      # runner can pass go test's default 10-minute timeout (#792).
-      - name: go test
-        if: matrix.os != 'ubuntu-latest'
-        run: go test -timeout 20m ./...
       - name: Native script-store ACL regression
+        if: matrix.suite == 'rest'
         run: go test -v ./internal/scripting -run '^TestDataStoreCustomized(D)?ACLRejectsUpdates$' -count=1
         env:
           VISION_REQUIRE_DATA_ACL: "1"
-      # Same run on Linux, with a coverage profile. The floor is a ratchet on
+      # Linux only, with a coverage profile. The floor is a ratchet on
       # internal/ only; see scripts/coverage-check.sh for why and how to raise it.
+      # Windows has no run without the race detector: the race run below
+      # executes the same tests, and a second pass there cost 7-9 minutes (#1227).
+      # The profile covers the whole module, internal/menu included.
       - name: go test (coverage)
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-latest' && matrix.suite == 'rest'
         run: go test -coverprofile=coverage.out ./...
       - name: Coverage floor
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-latest' && matrix.suite == 'rest'
         run: scripts/coverage-check.sh coverage.out
-      - name: go test -race
-        run: go test -race -timeout 20m ./...
+      # internal/menu alone has taken 12 minutes under race on a Windows
+      # runner, past go test's default 10-minute timeout (#792).
+      - name: go test -race (internal/menu)
+        if: matrix.suite == 'menu'
+        run: go test -race -timeout 20m ./internal/menu
+      - name: go test -race (all but internal/menu)
+        if: matrix.suite == 'rest'
+        shell: bash
+        run: go test -race -timeout 20m $(go list ./... | grep -v '/internal/menu$')
       # The vendored forks under third_party/ are separate modules (wired in
       # with replace directives), so ./... above never reaches them. The
       # bubbletea fork carries local changes with their own tests (shifted
       # F-key decoding, #476); run them here on both OSes, since it has
       # Windows-only key handling too.
       - name: vendored modules (vet, test)
+        if: matrix.suite == 'rest'
         shell: bash
         run: |
           for m in third_party/*/; do

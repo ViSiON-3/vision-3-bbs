@@ -1089,3 +1089,43 @@ func TestLoadServerConfig_ZeroSysOpLevelsFallBackToDefaults(t *testing.T) {
 		t.Errorf("levels = %d/%d, want %d/%d", result.SysOpLevel, result.CoSysOpLevel, DefaultSysOpLevel, DefaultCoSysOpLevel)
 	}
 }
+
+func TestAutoBlockFailedLoginsDefaultsOnlyLegacyFilesToTrue(t *testing.T) {
+	template, err := os.ReadFile(filepath.Join("..", "..", "templates", "configs", "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, body string
+		want       bool
+	}{
+		{"no file", "", false},
+		{"shipped template", string(template), false},
+		{"legacy file", `{}`, true},
+		{"explicit opt-in", `{"autoBlockFailedLogins":true}`, true},
+		{"explicit opt-out", `{"autoBlockFailedLogins":false}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if tc.body != "" {
+				if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(tc.body), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, stage := range []string{"initial", "after update"} {
+				cfg, err := LoadServerConfig(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if cfg.AutoBlockFailedLogins != tc.want {
+					t.Fatalf("%s: autoBlockFailedLogins = %v, want %v", stage, cfg.AutoBlockFailedLogins, tc.want)
+				}
+				if stage == "initial" {
+					if _, err := UpdateServerConfig(dir, func(c *ServerConfig) error { c.MaxNodes = 7; return nil }); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+		})
+	}
+}

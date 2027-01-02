@@ -63,6 +63,7 @@ func TestFilesManageRoleForAnotherAreaGivesNothing(t *testing.T) {
 func TestFilesManageMoveNeedsBothAreas(t *testing.T) {
 	useRoles(t, filesManageRoles)
 	env := lightbarListEnv(t)
+	setFileListACS(t, env, 2, "S10")
 	setCallerRoles(t, env, "general_files")
 	id, _ := addReviewUpload(t, env, 1, "MOVER.ZIP", 4)
 

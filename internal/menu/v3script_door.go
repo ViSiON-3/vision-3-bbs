@@ -58,6 +58,7 @@ func executeV3ScriptDoor(ctx *DoorCtx) error {
 	}
 	if ctx.Executor != nil {
 		cfg.MenuSetPath = ctx.Executor.MenuSetPath
+		cfg.Network = ctx.Executor.GetServerConfig().ScriptNetwork
 	}
 
 	session := &scripting.SessionContext{

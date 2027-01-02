@@ -178,7 +178,7 @@ func TestHTTPLimits(t *testing.T) {
 	var hits atomic.Int32
 	srv := newServer(t, func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
-		n := maxHTTPResponseBytes
+		n := testLimits.HTTPResponseBytes
 		if r.URL.Path != "/fits" {
 			n++
 		}
@@ -193,7 +193,7 @@ func TestHTTPLimits(t *testing.T) {
 	})
 	h := newHarness(t, harnessOpts{allowedHosts: allow(srv.URL)})
 	h.eval(`var base = "` + srv.URL + `"`)
-	if n := h.eval(`v3.http.get(base + "/fits").body.length`).ToInteger(); n != maxHTTPResponseBytes {
+	if n := h.eval(`v3.http.get(base + "/fits").body.length`).ToInteger(); n != int64(testLimits.HTTPResponseBytes) {
 		t.Errorf("a response at the limit has %d bytes", n)
 	}
 	for _, path := range []string{"/over", "/gzip"} {

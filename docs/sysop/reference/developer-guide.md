@@ -166,7 +166,7 @@ dataPath := filepath.Join("data", "users", "users.json")
 |------|--------------|
 | Format and vet | `gofmt -l` (outside `third_party/`) and `go vet ./...` |
 | Lint | `golangci-lint` with `.golangci.yml`: govet, errcheck, staticcheck, unused, and revive's `exported` and `package-comments` rules, so every exported identifier and every package needs a doc comment (see CONTRIBUTING.md). It runs again for linux/386, windows/386 and linux/arm with `.golangci-32bit.yml` to catch unaligned 64-bit atomics |
-| Tests | `go test ./...` on Linux and Windows, `go test -race ./...` on both, plus the vendored modules under `third_party/`; a macOS job runs the script-storage tests natively |
+| Tests | `go test -race` over every package on Linux and Windows, with `internal/menu` in a job of its own, `go test ./...` with the coverage floor on Linux, plus the vendored modules under `third_party/`; a macOS job runs the script-storage tests natively |
 | Coverage floor | `scripts/coverage-check.sh` compares statement coverage of `internal/` with `scripts/coverage-floor` (87.0% at the time of writing). The floor is a ratchet: raise it in the same PR when coverage rises, never lower it |
 | Docs | `internal/menu/menu_commands_doc_test.go` fails when a `RUN:` command or `login.json` step is missing from `docs/sysop/reference/menu-commands.md`, or that page names one that does not exist |
 

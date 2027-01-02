@@ -119,6 +119,8 @@ type ServerConfig struct {
 	BadUsersPath        string `json:"badUsersPath"` // Blank uses badusers.txt in the selected config directory
 	MaxFailedLogins     int    `json:"maxFailedLogins"`
 	LockoutMinutes      int    `json:"lockoutMinutes"`
+	// AutoBlockFailedLogins adds locked IPs to the configured blocklist.
+	AutoBlockFailedLogins bool `json:"autoBlockFailedLogins"`
 	// MaxLoginTries is how many wrong passwords a call gets at the login
 	// prompt before NICETRY.ANS is shown and it is disconnected. 0 means 3,
 	// the BBS standard; see LoginTries.
@@ -224,6 +226,11 @@ type ServerConfig struct {
 	// built-in viewer (the BBS warns once at startup about the latter).
 	ArchiveViewerDoor string `json:"archiveViewerDoor,omitempty"`
 	TextViewerDoor    string `json:"textViewerDoor,omitempty"`
+
+	// ScriptNetwork limits what v3_script doors may do with v3.http and v3.ws.
+	// It is kept as written, bad values included, so the sysop can see and
+	// correct them; use its Limits.
+	ScriptNetwork ScriptNetworkConfig `json:"scriptNetwork,omitzero"`
 
 	// Logging configuration (file location, level, caching, rolling). Shared by
 	// all binaries; each supplies its own default log filename in code.
@@ -356,6 +363,8 @@ func defaultServerConfig() ServerConfig {
 // config editor uses it to read the file as the BBS would.
 func ParseServerConfig(data []byte) (ServerConfig, error) {
 	config := defaultServerConfig()
+	// Existing files without this key predate the opt-in default for new boards.
+	config.AutoBlockFailedLogins = true
 	if err := json.Unmarshal(data, &config); err != nil {
 		return defaultServerConfig(), err
 	}
@@ -421,6 +430,9 @@ func LoadServerConfig(configPath string) (ServerConfig, error) {
 	if json.Unmarshal(data, &raw) == nil && raw.UseNUV && raw.AutoValidateNewUsers {
 		slog.Error("autoValidateNewUsers and useNuv are mutually exclusive; disabling autoValidateNewUsers for this run",
 			"path", filePath, "fix", "set one of them to false in config.json")
+	}
+	for _, p := range config.ScriptNetwork.Problems() {
+		slog.Warn("config.json scriptNetwork limit can't be used", "path", filePath, "setting", p.Setting, "problem", p.Text, "using", p.Using)
 	}
 	return config, nil
 }

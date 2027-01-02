@@ -1,4 +1,4 @@
-// Command v3interbbs runs Falcon’s Eye, The Pit, Iron Ox, BRE and Inter-LORD door sessions and league exchange.
+// Command v3interbbs runs Global War, SRE, Falcon’s Eye, The Pit, Iron Ox, BRE and Inter-LORD door sessions and league exchange.
 package main
 
 import (
@@ -13,6 +13,6 @@ func main() {
 			os.Exit(interbbs.Run(mode))
 		}
 	}
-	fmt.Fprintln(os.Stderr, "usage: v3interbbs pit host|play or v3interbbs ironox play|sync|cycle|status or v3interbbs bre|fe|interlord play|sync|cycle|status")
+	fmt.Fprintln(os.Stderr, "usage: v3interbbs pit|sre host|play or v3interbbs globalwar|ironox|bre|fe|interlord play|sync|cycle|status")
 	os.Exit(2)
 }

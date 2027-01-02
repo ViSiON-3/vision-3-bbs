@@ -4,8 +4,8 @@
 // is a named set of permissions the sysop defines in configs/roles.json, and
 // a user holds the roles listed on their record. A user may perform an action
 // when their access level holds it (sysOpLevel holds every permission,
-// coSysOpLevel the ones co-sysops always had), when they sponsor the message
-// area a scoped permission is asked about, or when one of their roles grants
+// coSysOpLevel the ones co-sysops always had), when they sponsor the area a
+// scoped permission is asked about, or when one of their roles grants
 // it there. A role can grant a scoped permission (messages.moderate in
 // message areas, files.manage in file areas) in some areas or conferences
 // only.
@@ -98,8 +98,8 @@ type Info struct {
 	// the user's roles.
 	Level Level
 	// Scoped permissions apply in an area of kind Kind: a role can grant
-	// them in some areas or conferences only, and a message area's sponsor
-	// holds them in that area.
+	// them in some areas or conferences only, and an area's sponsor holds
+	// them in that area.
 	Scoped bool
 	Kind   AreaKind
 }
@@ -177,10 +177,9 @@ func (lv Levels) holds(level int, l Level) bool {
 const PrivateMailTag = "PRIVMAIL"
 
 // Scope is the area a scoped permission is asked about, of the permission's
-// kind: its tag, its conference's tag, and for a message area its
-// sponsor's account ID (0 for none; the sponsor is an account, not a
-// handle, #1020). The zero Scope is no area, which only a grant for every
-// area, a level, covers.
+// kind: its tag, its conference's tag, and its sponsor's account ID (0 for
+// none; the sponsor is an account, not a handle, #1020). The zero Scope is no
+// area, which only a grant for every area, a level, covers.
 type Scope struct {
 	Area, Conference string
 	SponsorID        int
@@ -268,7 +267,7 @@ func CheckAt(u *user.User, p Permission, at Scope, lv Levels, roles *Roles, now 
 	if pi.Scoped && pi.Kind == MessageAreas && at.private() {
 		return d
 	}
-	if pi.Scoped && pi.Kind == MessageAreas && at.SponsorID > 0 && at.SponsorID == u.ID {
+	if pi.Scoped && at.SponsorID > 0 && at.SponsorID == u.ID {
 		d.Sponsor = true
 	}
 	if roles == nil {

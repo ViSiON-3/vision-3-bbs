@@ -30,6 +30,10 @@ func pageCountdownFrame(left int) []byte {
 	return []byte(fmt.Sprintf("\a\x1b[s%3d\x1b[u", left))
 }
 
+// pageNoticeHold is how long the notices that end a page stay up. The menu
+// PAGESYSOP is on may clear the screen as it comes back.
+const pageNoticeHold = 2 * time.Second
+
 func runPageSysop(c *cmdCtx, args string) (*user.User, string, error) {
 	e := c.e
 	if c.currentUser == nil {
@@ -39,6 +43,7 @@ func runPageSysop(c *cmdCtx, args string) (*user.User, string, error) {
 	key := strings.ToLower(handle)
 	if e.Pager == nil || e.Pager.Consoles() == 0 {
 		e.writeString(c.terminal, c.outputMode, e.Strings().PageSysopUnavailable)
+		uiPause(pageNoticeHold)
 		return nil, "", nil
 	}
 
@@ -48,6 +53,7 @@ func runPageSysop(c *cmdCtx, args string) (*user.User, string, error) {
 		if left := cooldown - time.Since(v.(time.Time)); left > 0 {
 			mins := int((left + time.Minute - 1) / time.Minute)
 			e.writeStringf(c.terminal, c.outputMode, e.Strings().PageSysopCooldown, mins)
+			uiPause(pageNoticeHold)
 			return nil, "", nil
 		}
 	}
@@ -106,5 +112,6 @@ func runPageSysop(c *cmdCtx, args string) (*user.User, string, error) {
 	// should not show the page as active while the caller sits in it.
 	e.Pager.ClearPage(c.nodeNumber, handle, "timeout")
 	e.writeString(c.terminal, c.outputMode, e.Strings().PageSysopUnavailable)
+	uiPause(pageNoticeHold)
 	return nil, "", nil
 }

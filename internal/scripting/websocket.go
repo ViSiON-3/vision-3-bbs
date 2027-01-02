@@ -70,10 +70,13 @@ func (eng *Engine) wsConnect(rawURL, opts goja.Value) goja.Value {
 	target, origin, secret := eng.allowedTarget(call, rawURL, webSocketSchemes)
 	o := eng.netOptions(call, opts, secret)
 
-	// Connections that have ended no longer count, or need closing.
-	eng.sockets = slices.DeleteFunc(eng.sockets, (*scriptSocket).ended)
-	if len(eng.sockets) >= maxWSConnections {
-		panic(eng.vm.NewGoError(fmt.Errorf("%s: %d connections are open, the most one script may have", call, maxWSConnections)))
+	// Connections that have ended no longer need closing, and count only while
+	// they hold messages: the limits are what bounds a script's queues.
+	eng.sockets = slices.DeleteFunc(eng.sockets, func(s *scriptSocket) bool {
+		return s.ended() && len(s.msgs) == 0
+	})
+	if len(eng.sockets) >= eng.net.WSConnections {
+		panic(eng.vm.NewGoError(fmt.Errorf("%s: %d connections are open or hold unread messages, the most one script may have", call, eng.net.WSConnections)))
 	}
 
 	eng.startReader() // a hang-up is noticed by reading the session
@@ -90,12 +93,12 @@ func (eng *Engine) wsConnect(rawURL, opts goja.Value) goja.Value {
 		}
 		eng.throwNet(call, origin, o.timeout, trace.conn != nil, err)
 	}
-	conn.SetReadLimit(maxWSMessageBytes)
+	conn.SetReadLimit(int64(eng.net.WSMessageBytes))
 	slog.Info("V3 script WebSocket opened", "node", eng.session.NodeNumber, "host", origin)
 
 	s := &scriptSocket{
 		eng: eng, conn: conn, raw: trace.conn, origin: origin,
-		msgs: make(chan string, maxWSQueue),
+		msgs: make(chan string, eng.net.WSQueue),
 		done: make(chan struct{}),
 	}
 	s.ctx, s.cancel = context.WithCancel(eng.ctx)
@@ -145,7 +148,7 @@ func (s *scriptSocket) failure() error {
 		return nil
 	}
 	if errors.Is(s.readErr, websocket.ErrMessageTooBig) {
-		return netReason(fmt.Sprintf("a message is over the %s limit", formatBytes(maxWSMessageBytes)))
+		return netReason(fmt.Sprintf("a message is over the %s limit", formatBytes(s.eng.net.WSMessageBytes)))
 	}
 	return s.readErr
 }
@@ -205,7 +208,7 @@ func (s *scriptSocket) send(v goja.Value) {
 	vm := s.eng.vm
 	text, err := textArg(call, "message", v)
 	if err == nil {
-		err = checkBytes(call, "message", len(text), maxWSMessageBytes)
+		err = checkBytes(call, "message", len(text), s.eng.net.WSMessageBytes)
 	}
 	if err != nil {
 		panic(vm.NewGoError(err))
@@ -213,10 +216,10 @@ func (s *scriptSocket) send(v goja.Value) {
 	if s.closed || s.ended() {
 		panic(s.eng.netError(netCodeClosed, fmt.Errorf("%s: the connection to %s is closed", call, s.origin)))
 	}
-	ctx, cancel := context.WithTimeout(s.eng.ctx, defaultNetTimeout)
+	ctx, cancel := context.WithTimeout(s.eng.ctx, s.eng.net.WSSendTimeout)
 	defer cancel()
 	if err := s.conn.Write(ctx, websocket.MessageText, []byte(text)); err != nil {
-		s.eng.throwNet(call, s.origin, defaultNetTimeout, true, err)
+		s.eng.throwNet(call, s.origin, s.eng.net.WSSendTimeout, true, err)
 	}
 }
 

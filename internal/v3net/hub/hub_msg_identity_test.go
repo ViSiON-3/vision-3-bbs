@@ -90,7 +90,7 @@ func polledMessages(t *testing.T, ts *httptest.Server, ks *keystore.Keystore, qu
 // openMessageStore opens a hub message store on a fresh database file.
 func openMessageStore(t *testing.T) (*MessageStore, *sql.DB) {
 	t.Helper()
-	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "hub.sqlite"))
+	db, err := sql.Open("sqlite", unsyncedDSN(t, "hub.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}

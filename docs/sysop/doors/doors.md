@@ -7,7 +7,14 @@ This page explains every door setting and how doors behave while they run. **Set
 ## InterBBS leagues
 
 In `./config`, choose **7 Door Programs → 3 InterBBS League Setup**.
-Press **E** for [Falcon’s Eye](#falcons-eye-106), **P** for [The Pit shared sessions](#the-pit-shared-sessions),
+The first screen lists all supported games. Select a league game to
+see which files to prepare and where to put them. Supply the game files
+yourself. Choose **Install** in this wizard to register the door without
+adding it to Door Programs first. Saving files alone skips registration.
+For The Pit and Solar Realms Elite, only the host needs the game files.
+Joining boards use the host’s invitation instead of a V3Net subscription.
+
+Press **G** or **W** for [Global War](#global-war), **S** for [Solar Realms Elite](#solar-realms-elite), **E** for [Falcon’s Eye](#falcons-eye-106), **P** for [The Pit shared sessions](#the-pit-shared-sessions),
 **R**, **U** or **O** for [Iron Ox](#iron-ox-310), **B** for [Barren Realms Elite](v3net/bre.md) or **L** for
 [LORD with Inter-LORD](v3net/interlord.md). Use a separate working
 directory for each game. BRE and Inter-LORD can share a V3Net
@@ -23,6 +30,56 @@ identify candidates. The cycle validates the sender inside Inter-LORD
 archives before staging them. An inbound pass means
 the DOS command ran with files waiting. Verify individual game results
 inside the game. A transport receipt alone only confirms staging.
+
+### Global War
+
+Use this for a **fresh league** of trusted ViSiON/3 boards running Global War
+3.0 beta 6. Every member needs the adapter. A stock GWIBBS mailer cannot
+read the additional V3InterBBS envelope.
+
+1. Build `v3interbbs` in the BBS root and install DOSBox-X on Unix or DOSEMU2 on Linux. Put
+   the unpacked uppercase game files, your configured `WAR.CFG`, matching
+   `GWIBBS.EXE` and DOS PKZIP and PKUNZIP 2.04g in
+   `doors/globalwar/source/`. Keep registration details private.
+2. On the coordinator, create a private random secret with
+   `(umask 077 && openssl rand -hex 32 > doors/globalwar/league.secret)`
+   **once**. Give each member the same file privately. Keep the game
+   directory and backups private. Use a different secret for each league.
+3. Select **G** for DOSBox-X or **W** for Linux DOSEMU2. The latter uses
+   the BBS DOSEMU2 binary path (default `/usr/libexec/dosemu2/dosemu2.bin`).
+   The wizard installs lowercase DOS filenames. The launcher selects the
+   CPU interpreter for this game to avoid Turbo Pascal runtime error 200.
+   Keep the original files in `source/` uppercase for both choices.
+   On V3Net, use **C** on the hub, pick the league and season,
+   include the subscribers and save. Use **J** on every board including the
+   coordinator. For FTN choose **F**, the binkd domain, league and season.
+   All boards enter the same ordered list, for example
+   `1:100/1,1:100/2,1:100/3`. Board 1 coordinates. Configure authenticated
+   links between each member and board 1 and a separate secure inbound.
+4. Use the home directory containing `source/`. **A** installs a fresh
+   `game/`, a GWAR door and a one-minute exchange event. Restart each BBS.
+   The wizard assigns virtual DOS addresses by board number. Keep the
+   roster order fixed. Use handles of 1–30 ASCII letters, digits, spaces,
+   underscores or hyphens.
+
+Choose **D** for queue counts and the last cycle result. **Awaiting
+transport** counts outgoing packets already moved to transport queues
+but still waiting for V3Net or binkd delivery. The exchange uses a shared
+45-second budget so the event has time to release the game lock.
+A network outage can defer sends while staged packets still import. Run
+`../../v3interbbs globalwar cycle` from the game home for a manual pass.
+Busy doors defer the event. Allow several passes for a round trip.
+GWIBBS handles game snapshots and board 1 assigns new game numbers.
+V3InterBBS sends message additions separately, even outside a turn.
+Reading or deleting mail stays local. Members share the league secret,
+so treat every member as trusted with league data.
+
+Back up the entire home together. Preserve `spool/done`, `pending.json`
+and `before.json` when present. After a crash verify the door and DOSBox-X
+have exited before removing a stale `globalwar.lock` directory and running
+the cycle again. Failed imports remain in `spool/in`. The limit is 47 KiB
+per encrypted packet. This mode excludes HUBINIT, arbitrary attachments
+and direct exchanges with legacy nodes.
 
 ### Falcon's Eye 1.06
 
@@ -126,6 +183,55 @@ from `.009` to `.00A`. Check the game log (`colony/OX0.LOG` for Rust,
 for maintenance exit code 10 and verify results
 in the game. After an interruption check for a running DOS session and
 back up the game before investigating stale locks or pending deliveries.
+
+### Solar Realms Elite
+
+Three boards can take turns in one Solar Realms Elite 0.994b galaxy.
+The host runs the game. Guests need only the ViSiON/3 helper and their
+own private invitation. The helper uses a direct TLS connection, so you
+don't need an FTN or V3Net subscription.
+
+1. Put `v3interbbs` in each BBS root. On the host, unpack the game and
+   its data under `doors/sre/game`. Use a dedicated directory. Back up an
+   existing galaxy before copying it, and never run a second writer.
+2. Choose an engine and prepare a reset galaxy before running the wizard.
+   Keep the original uppercase DOS filenames, including `DATA/SYSTEM.II`,
+   `DATA/GALAXY.II` and `DATA/EMPIRE.II`. Create `NEWS` and `BACKUP`
+   if missing. **Reset erases a galaxy. Only reset a fresh installation.**
+   - **N** selects the [native C++ reconstruction](https://github.com/joeshaw/sre-reconstructed).
+     Build it separately and copy the executable to `doors/sre/sre-native`.
+     From the game directory, run `../sre-native reset` for a new game.
+   - **H** selects DOSBox-X. Put `dosbox-x` on the host's PATH and
+     `SRE.EXE` in the game directory. For a new game, mount that directory
+     as C:, set the DOS guest date to today **minus 44 years**, and run
+     `SRE RESET`. Leave COM1 available for direct serial I/O.
+   - Both adapters use that shifted year because of the game's calendar.
+     This supports host dates through December 11, 2043. Keep the same
+     calendar when importing saves. Test engine changes on an offline copy.
+     Check the galaxy start time during reset. Players can join and read
+     mail before the first turn becomes available.
+3. In **7 → 3 → S**, select **N** or **H**. Enter a host IP and TCP port
+   reachable by all three boards. The default `127.0.0.1:35791` works
+   only on one machine. Allow guest boards through the firewall.
+4. From `doors/sre`, run `../../v3interbbs sre host` continuously.
+   Keep `host.json` and `play.json` private. Securely send `invite2.json`
+   to one guest and `invite3.json` to the other. On each guest select
+   **7 → 3 → S → J** and enter its invitation path. Keep board assignments
+   stable. SRE identifies players by board number and BBS user ID.
+5. Restart each BBS and select **Solar Realms Elite** in Doors.
+   Only one caller can enter at a time. After a dropped connection the
+   same caller can reopen the door within 90 seconds, subject to their
+   original time limit. After expiry the process ends and unsaved progress
+   may be lost.
+
+The host checks at startup and every minute for daily maintenance.
+It waits for an idle galaxy, runs `SRE MAINTENANCE` and records the
+successful local date in `maintenance.date`. Failures go to the host log
+and retry on the next idle check. No separate BBS event is needed.
+For connection or invitation errors, check `doors/sre/sre-play.log` on the calling board.
+If a crash leaves `sre.lock` or `game/INUSE.SR`, stop the host, confirm
+no game or maintenance process remains and back up the galaxy before
+clearing stale locks.
 
 ### The Pit shared sessions
 

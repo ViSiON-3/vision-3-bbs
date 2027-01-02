@@ -1,6 +1,6 @@
 # ViSiON/3 Installation Guide
 
-> **Current Version: v0.9.10** — [GitHub Releases](https://github.com/ViSiON-3/vision-3-bbs/releases)
+> **Current Version: v0.9.11** — [GitHub Releases](https://github.com/ViSiON-3/vision-3-bbs/releases)
 >
 > ⚠️ **Early Development:** ViSiON/3 is under active development and not yet feature-complete. Expect rough edges and missing features. Use at your own risk. Check the [releases page](https://github.com/ViSiON-3/vision-3-bbs/releases) and the [README](https://github.com/ViSiON-3/vision-3-bbs) for the current status of features.
 
@@ -47,7 +47,7 @@ on Linux amd64, run the following from your download directory.
 
 ```bash
 mkdir vision3 &&
-tar -xzf vision3-bundle-linux-amd64-v0.9.10.tar.gz -C vision3 &&
+tar -xzf vision3-bundle-linux-amd64-v0.9.11.tar.gz -C vision3 &&
 cd vision3
 ```
 
@@ -58,7 +58,7 @@ Expand-Archive vision3-bundle-windows-amd64-v*.zip -DestinationPath C:\vision3
 cd C:\vision3
 ```
 
-v0.9.10 bundles include `bin/sexyz.ini`. **For v0.9.9 bundles**, copy `configs/sexyz.ini` to `bin/sexyz.ini` if
+v0.9.11 bundles include `bin/sexyz.ini`. **For v0.9.9 bundles**, copy `configs/sexyz.ini` to `bin/sexyz.ini` if
 the destination is missing. The [file transfer helper](files/file-transfer.md#installing-the-binary)
 reads the copy beside its executable. Keep any customised copy already there.
 

@@ -1,12 +1,66 @@
 # Barren Realms Elite league setup
 
 In `./config`, choose **7 Door Programs → 3 InterBBS League Setup** and press **B**.
-Choose **F** for a coordinator's existing FTN league, or select a V3Net
+Choose **F** to create or join an FTN league, or select a V3Net
 subscription to create or join a private V3Net league. Use trusted peers
 and back up the game. BRE packets can contain a league reset.
 
 For status and manual operations see [V3InterBBS](doors/doors.md#interbbs-leagues).
 The wizard can still use `v3bre` if the shared helper is absent.
+
+## Create or update an FTN league
+
+The coordinator builds the league roster in the wizard. No V3Net
+subscription is needed.
+
+1. Set up [FTN and binkd](messages/ftn-echomail.md) and save your local
+   address. Press **F**, highlight the network and press **C**. Enter a
+   league number from 1 to 999 and keep it for the life of the league.
+   Then confirm the league home, `doors/bre` by default. The roster is
+   kept there and the game installs there.
+2. The roster starts with your board as number 1, the board BRE treats as
+   league manager. Press **A** to add a board and type its line as
+   `board; name; address; city; state; country; hosted boards`. Only the
+   first three are required. The wizard suggests the lowest free number.
+   Use full addresses such as `21:1/102`. **E** edits the highlighted
+   board and **D** removes it. The wizard refuses repeated numbers or
+   addresses, and names that BRE's roster layout cannot hold.
+3. Leave **hosted boards** empty for a league where every board exchanges
+   files with every other. For hub routing, list on the hub's line the
+   boards that send everything through it, for example `2; Hub; 21:1/102;
+   ; ; ; 3 4`. This writes BRE's `HOST` line. A board can have one host,
+   and hosts can be chained. BRE works out every route from the roster, so
+   no board needs a **ROUTE.CFG**.
+4. Press **Enter** to export `BRNODES.DAT` in the league home. It holds numbers,
+   names and addresses only. Send it and the league number to every board,
+   and exchange binkd session passwords privately with the boards you link
+   to directly.
+5. The export screen lists the boards yours exchanges files with and
+   names any that lack a password-protected binkd link. Add those links
+   in FTN setup, then return. The list follows the roster's HOST
+   routing. If you override it with your own **ROUTE.CFG**, check those
+   links yourself. Once none are missing, **Enter** continues
+   with step 3 of the join instructions below to install your own board.
+
+### Changing the roster later
+
+Repeat the steps above with the same league number and home. The wizard
+reloads the roster from that home. Existing boards keep their numbers, so add new
+boards rather than renumbering. On export, an installed game receives the
+new roster and `board.json` accepts the new boards, without a reset. Game
+data and BBS.CFG are untouched. If a caller is playing or the exchange is
+running, the wizard says the game is busy. Try again a minute later.
+Your own board keeps its number and address. To remove a board or give
+its number a new address, wait until packets queued for it are delivered.
+
+If the new roster makes your board exchange files with a board it has no
+password-protected binkd link for, the file is still exported but the
+installed game keeps its old roster. Add the link and export again.
+
+Send the new file to every board. A member replaces the `BRNODES.DAT`
+in its league home with it and follows the same steps: **F**, **C**,
+the league number, then **Enter** to export. That applies the roster to
+the member's installed game. A member must not edit the roster.
 
 ## Join an FTN league with binkd
 
@@ -150,6 +204,99 @@ status before clearing stale locks. To roll back, stop the board, save
 current files and restore the backed-up files, preserving later
 edits. Archive the game and spool separately.
 
+## Announce the league
+
+Once a BRE league is installed, the wizard drafts a public announcement
+for you to post. From **Door Programs → InterBBS League Setup** press
+**A**, confirm the BRE home, then enter an optional public contact and an
+optional note such as rules or a deadline.
+
+The preview starts with the draft for players on your board. **T**
+switches to the draft for SysOps of other boards, which lists the steps
+to join over the league's transport. **C** asks your terminal to copy the
+draft to its clipboard. **X** writes `ANNOUNCE-PLAYERS.TXT` or
+`ANNOUNCE-BOARDS.TXT` in the BRE home. Edit the file as you like. A
+second **X** is needed before a changed file is replaced.
+
+The wizard never posts or sends anything. A draft carries the game,
+league number, season, transport, network name, your board's name and
+number, the board count and what you typed. It leaves out member
+addresses, the roster, hub keys and local paths. Keep passwords and
+league secrets out of the contact and note.
+
+### Build a setup kit
+
+From the announcement preview press **K** to preview a setup kit for
+SysOps joining the league. It is one ZIP per league and season, named
+like `BRE007.ZIP`, or `BRE00702.ZIP` for season 2 (seasons 1 to 99), and
+holds three files.
+
+| File | Contents |
+|------|----------|
+| `FILE_ID.DIZ` | A short description for file listings |
+| `README.TXT` | The board-facing announcement, prerequisites, where files go, and how to check the first exchange |
+| `MANIFEST.JSON` | Format version, game, transport, network, league, season and your board's name |
+
+The preview shows every file in full. **X** writes the ZIP in the BRE
+home. An existing kit needs a second **X** before it is replaced.
+
+### Publish the kit to Files
+
+From the kit preview press **P** to list the kit in a file area so
+callers can download it. The list shows the local file areas as saved on
+disk, and the full access needed to list and to download the selected
+one. File echo areas are left out. Choose an area and press **Enter**.
+
+- The kit appears in the area at once, with its `FILE_ID.DIZ` text as
+  the description. It is marked reviewed, since you built and previewed
+  it, and does not enter the upload review queue.
+- The board-facing announcement then names the file and the area. Export
+  or copy the draft again after publishing.
+- Publishing again to the same area needs a second **Enter** and replaces
+  the kit in place. Its listing and download count are kept.
+- **R**, pressed twice, retires the kit: it is unlisted and then deleted.
+  Update any announcement you have already posted.
+- The wizard only replaces or retires a kit it published. A file of the
+  same name from anyone else blocks publishing and is left alone.
+- An area added or changed in this session is not offered until it is
+  saved. A running BBS serves a new area after its next restart.
+- If another listing in the area has the kit's filename, retire is
+  refused until that listing is removed.
+
+The kit never includes the game, the roster, addresses, passwords, keys
+or league secrets. Send a joining board its number and anything private
+directly.
+
+### Invite a board privately
+
+From the announcement preview press **I** to send one SysOp a private
+invitation. Enter either of these.
+
+| You type | Delivery |
+|----------|----------|
+| A local handle, such as `Bob` | Private mail to that account on this board |
+| `Name@zone:net/node`, such as `Carol Jones@21:400/103` | FTN netmail through the netmail area for that zone |
+
+The next screen shows the delivery, the sender, the subject and the whole
+message, which is the board-facing announcement with a short greeting.
+Nothing is sent until you press **S**. **Esc** cancels. To change the
+wording, go back and edit the contact or note.
+
+- An invitation is never posted to an echo or any public area. It is
+  refused if no netmail area covers the address's zone, or if `PRIVMAIL`
+  is not a local area.
+- A local recipient must be an existing account that is not deleted. A
+  netmail name holds 35 characters at most.
+- When two netmail areas share a zone, the one on the league's own FTN
+  network is used.
+- Netmail leaves with your next mail run, like any other netmail.
+- Sending does not change the roster or reserve a board number.
+- The invitation carries no password, key or roster. Send those, and the
+  board's number, separately.
+
+V3Net boards cannot be invited from here yet. Use the exported
+announcement for them.
+
 ## Configure the hub manually
 
 Build and run ViSiON/3 with the updated hub. Each participating board needs
@@ -183,7 +330,8 @@ The command leaves `BRNODES.777` and unrelated files alone.
 Build with `go build -o v3bre ./cmd/v3bre`. Save a board configuration
 outside the DOS mount, for example `board.json`. Copy the existing node
 keystore path and verified hub public key in standard base64. Use an HTTPS
-origin without a trailing slash. HTTP is allowed only on 127.0.0.1 or ::1.
+origin without a trailing slash. HTTP is allowed only on `localhost`,
+`127.0.0.1` or `::1`.
 Paths are relative to the command's working directory unless absolute.
 
 ```json

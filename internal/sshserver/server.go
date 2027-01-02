@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/gliderlabs/ssh"
 	gossh "golang.org/x/crypto/ssh"
@@ -45,6 +46,9 @@ type Config struct {
 	// SubsystemHandlers maps SSH subsystem names (e.g. "wfc-admin") to their
 	// handler functions. Clients may request a subsystem via the SSH protocol.
 	SubsystemHandlers map[string]func(ssh.Session)
+	// SignInLimit is how long a client may be connected without a session;
+	// zero means DefaultSignInLimit.
+	SignInLimit time.Duration
 }
 
 // Server wraps a gliderlabs/ssh server.
@@ -68,13 +72,16 @@ func NewServer(cfg Config) (*Server, error) {
 
 	srv := &ssh.Server{
 		Addr:            addr,
-		Handler:         cfg.SessionHandler,
+		ConnCallback:    limitSignIn(cfg.SignInLimit),
 		HostSigners:     []ssh.Signer{signer},
 		PasswordHandler: cfg.PasswordHandler,
 		Version:         cfg.Version,
 		ConnectionFailedCallback: func(conn net.Conn, err error) {
 			slog.Warn("SSH connection failed", "remote", conn.RemoteAddr(), "error", err)
 		},
+	}
+	if cfg.SessionHandler != nil {
+		srv.Handler = signedIn(cfg.SessionHandler)
 	}
 	if cfg.KeyboardInteractiveHandler != nil {
 		srv.KeyboardInteractiveHandler = cfg.KeyboardInteractiveHandler
@@ -85,7 +92,7 @@ func NewServer(cfg Config) (*Server, error) {
 	if len(cfg.SubsystemHandlers) > 0 {
 		srv.SubsystemHandlers = make(map[string]ssh.SubsystemHandler, len(cfg.SubsystemHandlers))
 		for name, h := range cfg.SubsystemHandlers {
-			srv.SubsystemHandlers[name] = ssh.SubsystemHandler(h)
+			srv.SubsystemHandlers[name] = ssh.SubsystemHandler(signedIn(h))
 		}
 	}
 
@@ -102,6 +109,7 @@ func NewServer(cfg Config) (*Server, error) {
 		if legacy {
 			slog.Debug("SSH legacy algorithms enabled for retro BBS client compatibility")
 			sc.KeyExchanges = []string{
+				gossh.KeyExchangeMLKEM768X25519,
 				"curve25519-sha256",
 				"curve25519-sha256@libssh.org",
 				"ecdh-sha2-nistp256",

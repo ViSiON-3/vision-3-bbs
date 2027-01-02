@@ -54,6 +54,11 @@ func (l *Leaf) BREParticipants(ctx context.Context) ([]protocol.NodeInfo, error)
 	return nodes, err
 }
 
+// ExchangeGlobalWar uses the pinned hub's Global War queue.
+func (l *Leaf) ExchangeGlobalWar(ctx context.Context, req protocol.BRERequest) (protocol.BREResponse, error) {
+	return l.exchangeGame(ctx, req, "globalwar")
+}
+
 // ExchangeFalconsEye uses the pinned hub's Falcon's Eye queue.
 func (l *Leaf) ExchangeFalconsEye(ctx context.Context, req protocol.BRERequest) (protocol.BREResponse, error) {
 	return l.exchangeGame(ctx, req, "falconseye")

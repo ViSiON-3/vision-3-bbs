@@ -3,6 +3,7 @@ package configeditor
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -75,7 +76,7 @@ func TestPitWizardRegistersHostAndJoinWithoutReplacingDoorsOrInvites(t *testing.
 			t.Fatal("missing private credential", err)
 		}
 		m.bre.field("pitJoin", path)
-		if m.installPit() == nil {
+		if m.installShared() == nil {
 			t.Fatal("duplicate installation allowed")
 		}
 	}
@@ -160,5 +161,66 @@ func TestNativePitWizardRequiresThreeActiveDoorSysNodes(t *testing.T) {
 	var host struct{ Native bool }
 	if err != nil || json.Unmarshal(raw, &host) != nil || !host.Native {
 		t.Fatal("missing native host selection", err)
+	}
+}
+
+func TestSREWizardRequiresResetAndGuestsNeedOnlyInvite(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix executable fixtures")
+	}
+	for _, key := range []string{"n", "h"} {
+		var invite string
+		for i := 1; i <= 3; i++ {
+			root := t.TempDir()
+			write := func(name string) {
+				t.Helper()
+				path := filepath.Join(root, name)
+				if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte("[]"), 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write("configs/doors.json")
+			write("v3interbbs")
+			m, err := New(filepath.Join(root, "configs"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			m.dirty = false
+			m = press(t, m, "7", "3", "s")
+			wantScreen(t, m, "Solar Realms Elite", "daily maintenance")
+			if i == 1 {
+				t.Setenv("PATH", root)
+				write("dosbox-x")
+				write("doors/sre/sre-native")
+				write("doors/sre/game/SRE.EXE")
+				l, e := net.Listen("tcp", "127.0.0.1:0")
+				if e != nil {
+					t.Fatal(e)
+				}
+				m = press(t, m, key)
+				m.bre.input.SetValue(l.Addr().String())
+				_ = l.Close()
+				m = press(t, m, "enter")
+				if m.bre.problem == "" {
+					t.Fatal("installed without a reset")
+				}
+				for _, f := range []string{"SYSTEM", "GALAXY", "EMPIRE"} {
+					write("doors/sre/game/DATA/" + f + ".II")
+				}
+				invite = filepath.Join(root, "doors/sre")
+			} else {
+				m = press(t, m, "j")
+				m.bre.input.SetValue(filepath.Join(invite, fmt.Sprintf("invite%d.json", i)))
+			}
+			m = press(t, m, "enter")
+			wantScreen(t, m, "Solar Realms Elite registered")
+			d := m.configs.Doors["SRE"]
+			if d.WorkingDirectory != "doors/sre" || len(d.Commands) != 3 || d.Commands[1] != "sre" || d.Commands[2] != "play" {
+				t.Fatalf("wrong SRE door: %+v", d)
+			}
+		}
 	}
 }

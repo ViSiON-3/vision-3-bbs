@@ -21,9 +21,10 @@ import (
 // runEditFileRecord implements the EDITFILERECORD review queue for reviewing
 // uploaded files one at a time with actions to change description, rename,
 // delete, move, skip, or quit. It is open to whoever manages a file area
-// (files.manage: a co-sysop, or a role granting it, #1044), and lists only
-// the areas they manage. Each action checks again, against the stored
-// record and the area as they are, just before it changes anything.
+// (files.manage: a co-sysop, the area's sponsor, or a role granting it,
+// #1044), and lists only the areas they manage. Each action checks again,
+// against the stored record and the area as they are, just before it changes
+// anything.
 func runEditFileRecord(c *cmdCtx, args string) (*user.User, string, error) {
 	e := c.e
 	s := c.s
@@ -37,7 +38,7 @@ func runEditFileRecord(c *cmdCtx, args string) (*user.User, string, error) {
 	}
 
 	um := c.userManager
-	managed := e.managedFileAreas(um, currentUser)
+	managed := e.managedFileAreas(c)
 	if len(managed) == 0 && !e.isCoSysOpOrAbove(storedActor(um, currentUser)) {
 		wv(terminal, "\r\n|04You don't manage any file areas.\r\n", outputMode)
 		return currentUser, "", nil
@@ -47,7 +48,7 @@ func runEditFileRecord(c *cmdCtx, args string) (*user.User, string, error) {
 	// area (the ...InArea / ...FromArea / conditional operations), so a file
 	// moved elsewhere meanwhile isn't changed on the strength of this area.
 	mayAct := func(areaID int) (perm.Decision, bool) {
-		d := e.fileManagement(um, currentUser, areaID)
+		d := e.fileManagement(um, currentUser, areaID, c.s, c.sessionStartTime)
 		if !d.Allowed {
 			wv(terminal, "\r\n|12You can no longer manage files in this area. Nothing was changed.\r\n", outputMode)
 		}

@@ -1,7 +1,9 @@
 package configeditor
 
 import (
+	"cmp"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -39,11 +41,110 @@ func (m Model) viewBRE() string {
 	case "diagnostics":
 		line("Check status in the game directory")
 		input()
+	case "announce":
+		line("Announce the league installed in this game directory")
+		input()
+	case "announceContact":
+		line("Public contact for questions, or leave empty")
+		line("For example: netmail to the SysOp, or an email address.")
+		input()
+		line("Never enter a password or league secret here.")
+	case "announceNote":
+		line("Rules, deadline or other note to add, or leave empty")
+		input()
+	case "announceDraft":
+		rows := w.announce.draft(w.forBoards)
+		for _, row := range rows[w.cursor:min(len(rows), w.cursor+11)] {
+			line(row)
+		}
+		line("")
+		audience := "For players here"
+		if w.forBoards {
+			audience = "For SysOps of other boards"
+		}
+		if w.notice != "" {
+			audience = w.notice
+		}
+		line(audience)
+		help = "T Audience  C Copy  X Export  K Kit  I Invite  Up/Down  Esc Done"
+	case "inviteTo":
+		line("Invite a board's SysOp privately")
+		line("A local handle, or Name@zone:net/node for FTN netmail.")
+		input()
+		line("Nothing is sent until you press S on the next screen.")
+		help = "Enter Preview   Esc Cancel"
+	case "invitePreview":
+		rows := w.inviteRows()
+		for _, row := range rows[w.cursor:min(len(rows), w.cursor+11)] {
+			line(row)
+		}
+		line("")
+		state := "Not sent yet. Passwords and keys never go in an invitation."
+		if w.invite.sent {
+			state = "Sent. Press Esc to go back."
+		}
+		line(cmp.Or(w.notice, state))
+		help = "S Send   Up/Down Scroll   Esc Cancel"
+	case "announceKit":
+		rows := w.announce.kitPreview()
+		for _, row := range rows[w.cursor:min(len(rows), w.cursor+11)] {
+			line(row)
+		}
+		line("")
+		line(cmp.Or(w.notice, "Setup kit for SysOps joining. Nothing is published."))
+		help = "P Publish to Files   X Export ZIP   Up/Down Scroll   Esc Back"
+	case "kitArea":
+		name, _ := w.announce.kitName()
+		line("Publish " + name + " to a file area")
+		areas := w.kitAreas()
+		at := min(w.areaCursor, max(0, len(areas)-1))
+		start := min(max(0, at-2), max(0, len(areas)-5))
+		for i := start; i < min(len(areas), start+5); i++ {
+			a, mark := areas[i], " "
+			if ours, _ := w.kitIn(a, name); ours != nil {
+				mark = "*"
+			}
+			choice(i == at, fmt.Sprintf("%s %-40.40s %s", mark, announceText(a.Name), announceText(a.Tag)))
+		}
+		line("")
+		if len(areas) > 0 {
+			// Shown whole: a cut restriction could hide who can reach the kit.
+			for _, row := range wrapWidth("Can list: "+kitAccess(areas[at].ACSList), "  ", announceWidth) {
+				line(row)
+			}
+			for _, row := range wrapWidth("Can download: "+kitAccess(areas[at].ACSDownload), "  ", announceWidth) {
+				line(row)
+			}
+		}
+		line(cmp.Or(w.notice, "* holds this kit."))
+		help = "Enter Publish   R Retire   Up/Down Select   Esc Back"
 	case "report":
 		for _, row := range w.report[w.cursor:min(len(w.report), w.cursor+11)] {
 			line(row)
 		}
 		help = "Up/Down Scroll   Enter Refresh directory   Esc Back"
+	case "sre":
+		line("One caller per galaxy. Host runs daily maintenance when idle.")
+		line("Host needs a reset galaxy in doors/sre/game (year minus 44).")
+		line("N  Native C++ executable at doors/sre/sre-native")
+		line("H  DOSBox-X with game/SRE.EXE")
+		line("J  Join with a private invitation from the host")
+	case "sreNative", "sreHost", "sreJoin":
+		if w.step == "sreJoin" {
+			line("Private invitation JSON path (absolute or BBS-relative)")
+		} else {
+			line("Listen address reachable by all boards (IP:port)")
+		}
+		input()
+		line("Enter creates credentials in doors/sre and registers SRE.")
+		help = "Enter Install   Esc Cancel"
+	case "sreReady":
+		line("Solar Realms Elite registered. Restart the BBS.")
+		if w.installed {
+			line("From doors/sre run ../../v3interbbs sre host")
+			line("Send invite2.json and invite3.json privately, one per board.")
+		}
+		help = "Enter Return"
 	case "pit":
 		line("One shared game, three concurrent callers over TLS.")
 		line("N  Host native The PIT 4.21 in doors/pit/native (Linux/macOS)")
@@ -69,22 +170,51 @@ func (m Model) viewBRE() string {
 		}
 		help = "Enter Return"
 	case "network":
-		line("B BRE   E Falcon's Eye   L Inter-LORD   F FTN/binkd   P The Pit")
-		line("Iron Ox    R Native Rust    U DOSEMU2    O DOSBox-X")
+		heading := func(text string) { lines = append(lines, menuHeaderStyle.Render(fmt.Sprintf(" %-69s", text))) }
+		heading("Supported league games   Press a letter to select")
+		line("[B] BRE             [E] Falcon's Eye       [L] Inter-LORD")
+		line("Global War          [G] DOSBox-X           [W] DOSEMU2")
+		line("Iron Ox             [O] DOSBox-X           [U] DOSEMU2   [R] Rust")
+		line("")
+		heading("Shared games   Host or join by invitation")
+		line("[P] The Pit         [S] Solar Realms Elite")
+		line("")
+		heading("Selected league game   " + w.leagueName())
+		switch {
+		case w.gw:
+			line("Put game files in doors/globalwar/source/ and league.secret")
+			line("in doors/globalwar/. Use the same secret on all boards.")
+		case w.ox && w.engine == "rust":
+			line("Put ironox and its data/ directory in doors/ironox/.")
+		case w.ox:
+			line("Unpack Iron Ox 3.10 into doors/ironox/drive/OX/.")
+		case w.lord:
+			line("Install LORD and Inter-LORD in doors/lord/ first.")
+		default:
+			line("Get your board number N from the league, then unpack the game")
+			line("in " + w.realmHome() + "/drive/N/ before the directory step.")
+		}
+		line("At review, press A to register the door. No need to add it first.")
+		line("")
 		v := m.configs.V3Net
 		if !v.Enabled || len(v.Leaves) == 0 {
-			line("For V3Net, enable a subscription first in section 6.")
+			heading("League network")
+			line("Enable a V3Net subscription in section 6 or press F for FTN.")
+			help = "F FTN/binkd    D Status    A Announce    Esc Back"
 		} else {
-			for i := max(0, w.network-6); i < min(len(v.Leaves), max(0, w.network-6)+7); i++ {
+			heading(fmt.Sprintf("V3Net subscriptions   %d of %d     Up/Down to select", w.network+1, len(v.Leaves)))
+			start := min(max(0, w.network-1), max(0, len(v.Leaves)-3))
+			for i := start; i < min(len(v.Leaves), start+3); i++ {
 				sub := v.Leaves[i]
 				choice(i == w.network, fmt.Sprintf("%-18s %s", sub.Network, sub.HubURL))
 			}
-			line("")
-			line("Create on the hub first. Each invited board then chooses Join.")
+			line("Create on the hub first. Then join on each board.")
+			help = "C Create  Enter Join  F FTN/binkd  D Status  A Announce  Esc Back"
 		}
-		help = "D Status  F FTN  Up/Down V3Net  C Create  Enter Join  Esc Cancel"
 	case "ftn":
-		if w.ox {
+		if w.gw {
+			line("Global War via binkd. Board 1 hosts.")
+		} else if w.ox {
 			line("Iron Ox via binkd. Board 1 hosts, all others join.")
 		} else if w.lord {
 			line("Inter-LORD via binkd. DOS roster sets hub and member roles.")
@@ -92,7 +222,8 @@ func (m Model) viewBRE() string {
 			if w.fe {
 				line("Falcon's Eye via binkd. Board 1 hosts, all others join.")
 			} else {
-				line("Join an existing BRE league via binkd")
+				line("BRE via binkd. Join with a coordinator's roster, or press C to")
+				line("create a league or update its roster.")
 			}
 		}
 		for i := max(0, w.cursor-6); i < min(len(w.domains), max(0, w.cursor-6)+7); i++ {
@@ -100,10 +231,72 @@ func (m Model) viewBRE() string {
 			choice(i == w.cursor, domain+"   "+m.configs.FTN.Networks[domain].OwnAddress)
 		}
 		help = "Up/Down Select FTN network   Enter Next   Esc Back"
+		if !w.gw && !w.fe && !w.ox && !w.lord {
+			help = "Up/Down Select network   Enter Join   C Create/Update   Esc Back"
+		}
 	case "ftnLeague":
-		line("League number supplied by the coordinator (1-999)")
+		if w.create {
+			line("League number (1-999). Keep it for the life of the league.")
+		} else {
+			line("League number supplied by the coordinator (1-999)")
+		}
 		input()
+	case "rosterHome":
+		line("League home under the BBS root. The roster is kept here and the")
+		line("game installs here. Use the home of a league you already run.")
+		input()
+	case "rosterEdit":
+		line(fmt.Sprintf("League %03d roster   %s", w.config.League, filepath.ToSlash(w.rosterFile())))
+		line("  No  Name                  Address          Hosts")
+		start := min(max(0, w.cursor2-4), max(0, len(w.entries)-9))
+		for i := start; i < min(len(w.entries), start+9); i++ {
+			e := w.entries[i]
+			choice(i == w.cursor2, fmt.Sprintf("%3d  %-20.20s  %-15.15s  %s", e.Board, e.Name, e.Address, strings.Trim(fmt.Sprint(e.Hosts), "[]")))
+		}
+		line("Hosts are the boards that send everything through that board.")
+		help = "A Add   E Edit   D Delete   Enter Export   Esc Back"
+	case "rosterEntry":
+		line("board; name; address; city; state; country; hosted boards")
+		input()
+		line("Example: 2; Pier 7; 21:1/102; Houston; TX; USA; 3 4")
+		line("Only the first three are required. Use full FTN addresses.")
+		help = "Enter Save   Esc Cancel"
+	case "rosterDone":
+		line("Exported " + filepath.ToSlash(w.rosterFile()))
+		line("Send this file and the league number to every board. It holds")
+		line("names and addresses only. Exchange passwords privately.")
+		line("")
+		switch {
+		case w.roster.Local == 0:
+			line("This board is not on the roster yet.")
+		case len(w.entries) < 2:
+			line("Add the other boards, then export again.")
+		case len(w.missing) > 0:
+			line("This board exchanges files with: " + strings.Trim(fmt.Sprint(w.roster.NextHops()), "[]"))
+			line("No password-protected binkd link yet for: " + strings.Trim(fmt.Sprint(w.missing), "[]"))
+		default:
+			line("Authenticated binkd links found for boards " + strings.Trim(fmt.Sprint(w.roster.NextHops()), "[]") + ".")
+		}
+		if w.roster.Local != 0 && len(w.entries) > 1 {
+			line("This follows HOST routing. Check a ROUTE.CFG override yourself.")
+		}
+		if w.held {
+			line("The installed game keeps its old roster until those links exist.")
+		}
+		if w.live {
+			line("The installed game and board.json now use this roster.")
+			help = "Esc Back"
+		} else if w.roster.Local == 0 || len(w.entries) < 2 || len(w.missing) > 0 {
+			help = "Esc Back to the roster"
+		} else {
+			help = "Enter Install this board   Esc Back"
+		}
 	case "roster":
+		if w.gw {
+			line("Comma-separated FTN addresses, coordinator first, include yours")
+			input()
+			break
+		}
 		if w.ox {
 			line("Path to the coordinator's OXNODES.DAT (board 1 hosts)")
 		} else {
@@ -136,6 +329,11 @@ func (m Model) viewBRE() string {
 		}
 		help = "Up/Down Select   Space Include   Enter Review   Esc Back"
 	case "directory":
+		if w.gw {
+			line("Global War home with source/ and league.secret (32+ characters)")
+			input()
+			break
+		}
 		if w.ox {
 			line("Iron Ox home directory under the BBS root")
 			input()
@@ -175,11 +373,21 @@ func (m Model) viewBRE() string {
 			line(fmt.Sprintf("%s  %d binkd links for %d other boards", w.roster.Name, len(f.Links), len(w.config.Boards)-1))
 			line("Secure inbound " + f.Inbound)
 			line("BSO " + f.Outbound)
-			if !w.lord && len(f.Links) < len(w.config.Boards)-1 {
+			if !w.gw && !w.lord && len(f.Links) < len(w.config.Boards)-1 {
 				line("Check HOST/ROUTE.CFG for boards without direct links.")
 			}
 		}
 		line("")
+		if w.gw && w.hubFile == "" {
+			line(fmt.Sprintf("Board %d   Global War   %s", w.board(), w.warEngineName()))
+			line(w.files[len(w.files)-1].path)
+			if w.installed {
+				line("Installed door and minute exchange. Restart the board.")
+			} else {
+				help = "A Install door and minute exchange   Esc Cancel"
+			}
+			break
+		}
 		for _, f := range w.files {
 			line(f.path)
 		}
@@ -268,19 +476,31 @@ func (m Model) viewBRE() string {
 		line("")
 	}
 	line(help)
-	title := "BRE League Setup"
-	if w.fe {
-		title = "Falcon's Eye League Setup"
+	title := w.leagueName() + " League Setup"
+	if w.step == "network" {
+		title = "InterBBS League Setup"
 	}
-	if w.ox {
-		title = "Iron Ox League Setup - " + map[string]string{"": "DOSBox-X", "rust": "Rust", "dosemu2": "DOSEMU2"}[w.engine]
-	}
-	if w.lord {
-		title = "Inter-LORD League Setup"
+	if strings.HasPrefix(w.step, "sre") {
+		title = "Solar Realms Elite - Shared Sessions"
 	}
 	if strings.HasPrefix(w.step, "pit") {
 		title = "The Pit - Shared Sessions"
 	}
 	box := lipgloss.NewStyle().Border(lipgloss.NormalBorder()).Render(menuHeaderStyle.Render(centerText(title, 70)) + "\n" + strings.Join(lines, "\n"))
 	return m.globalHeaderLine() + "\n" + lipgloss.Place(m.width, m.height-1, lipgloss.Center, lipgloss.Center, box)
+}
+
+func (w *breSetup) leagueName() string {
+	switch {
+	case w.gw:
+		return "Global War - " + w.warEngineName()
+	case w.fe:
+		return "Falcon's Eye"
+	case w.ox:
+		return "Iron Ox - " + map[string]string{"": "DOSBox-X", "rust": "Rust", "dosemu2": "DOSEMU2"}[w.engine]
+	case w.lord:
+		return "Inter-LORD"
+	default:
+		return "BRE"
+	}
 }

@@ -71,9 +71,10 @@ by retro BBS terminal software:
 | Ciphers | `aes128-cbc`, `aes256-cbc`, `3des-cbc` |
 | MACs | `hmac-sha1` |
 
-When `false`, only modern secure algorithms are offered. The modern set is
-always offered as well, so turning Legacy SSH on costs nothing for OpenSSH or
-PuTTY callers; it only widens the choice for older clients.
+Modern clients can negotiate the post-quantum hybrid key exchange
+`mlkem768x25519-sha256` with Legacy SSH either enabled or disabled.
+The client chooses the first key exchange on its preference list that
+the server also offers.
 
 > **Tip:** Leave Legacy SSH on if SyncTERM or other retro clients fail to connect.
 
@@ -157,7 +158,7 @@ pair is stripped first), which is what lets an IPv6 literal work.
 
 | Category | Algorithms, in preference order |
 |----------|--------------------------------|
-| Key exchange | `curve25519-sha256`, `curve25519-sha256@libssh.org`, `ecdh-sha2-nistp256`, `ecdh-sha2-nistp384`, `ecdh-sha2-nistp521`, `diffie-hellman-group14-sha256`, `diffie-hellman-group16-sha512`, `diffie-hellman-group14-sha1`, `diffie-hellman-group1-sha1` |
+| Key exchange | `mlkem768x25519-sha256`, `curve25519-sha256`, `curve25519-sha256@libssh.org`, `ecdh-sha2-nistp256`, `ecdh-sha2-nistp384`, `ecdh-sha2-nistp521`, `diffie-hellman-group14-sha256`, `diffie-hellman-group16-sha512`, `diffie-hellman-group14-sha1`, `diffie-hellman-group1-sha1` |
 | Ciphers | `chacha20-poly1305@openssh.com`, `aes128-gcm@openssh.com`, `aes256-gcm@openssh.com`, `aes128-ctr`, `aes192-ctr`, `aes256-ctr`, `aes128-cbc`, `aes256-cbc`, `3des-cbc` |
 | MACs | `hmac-sha2-256-etm@openssh.com`, `hmac-sha2-512-etm@openssh.com`, `hmac-sha2-256`, `hmac-sha2-512`, `hmac-sha1` |
 

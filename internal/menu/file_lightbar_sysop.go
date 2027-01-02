@@ -18,9 +18,9 @@ import (
 
 // fileLightbar file-management commands: edit description, kill, move,
 // rename — plus the pure decision helpers they share. They are offered to
-// whoever manages the area (files.manage: a co-sysop, or a role granting it
-// there, #1044), and each one checks again, against the stored record and
-// the area as they are, just before it changes anything.
+// whoever manages the area (files.manage: a co-sysop, its sponsor, or a role
+// granting it there, #1044), and each one checks again, against the stored
+// record and the area as they are, just before it changes anything.
 
 // msgNoLongerManage is the notice when files.manage was taken away while
 // the caller was at a prompt.
@@ -34,7 +34,7 @@ const msgFileMovedElsewhere = "\r\n|01That file has been moved or deleted elsewh
 // recheckManage decides files.manage in areaID again just before a change,
 // telling the caller when it has been taken away.
 func (lb *fileLightbar) recheckManage(areaID int) (perm.Decision, bool) {
-	d := lb.e.fileManagement(lb.userManager, lb.currentUser, areaID)
+	d := lb.e.fileManagement(lb.userManager, lb.currentUser, areaID, lb.s, lb.sessionStartTime)
 	if !d.Allowed {
 		lb.errMsgPause(msgNoLongerManage)
 	}
@@ -175,7 +175,7 @@ func (lb *fileLightbar) moveFile(frame *lbFrame) (exit bool, result *user.User, 
 		return false, nil, "", nil
 	}
 	// A move needs files.manage in the area it goes to as well (#1044).
-	if !lb.e.fileManagement(lb.userManager, lb.currentUser, targetAreaID).Allowed {
+	if !lb.e.fileManagement(lb.userManager, lb.currentUser, targetAreaID, lb.s, lb.sessionStartTime).Allowed {
 		lb.errMsgPause(fmt.Sprintf("\r\n|01You don't manage the files in %s.|07\r\n", callerText(targetArea.Name)))
 		frame.needFullRedraw = true
 		return false, nil, "", nil
