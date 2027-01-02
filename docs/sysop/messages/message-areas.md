@@ -58,8 +58,10 @@ Posts are signed with the caller's handle unless the area says otherwise:
   follow the same rule as new posts.
 - **Allow Anonymous** (`allow_anonymous`) lets callers at or above the
   board's `anonymousLevel` (`./config` → **2 - Access & Security** →
-  **Anonymous Lvl**; default 5, 0 disables) choose to post
-  anonymously. It is off unless the area turns it on, and a conference can
+  **1 - Access Levels** → **Anonymous Lvl**) choose to post anonymously.
+  New installs use level `50`. If the key is missing, the board uses `5`.
+  Setting it to `0` removes the level requirement. The area must still
+  allow anonymous posts, and a conference can
   forbid it for all its areas with its own `allow_anonymous: false`. An
   anonymous post is signed with the `anonymousName` string, gets no
   auto-signature, and records nothing about who wrote it. Callers cannot add

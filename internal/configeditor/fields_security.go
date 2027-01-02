@@ -86,7 +86,7 @@ func sysFieldsLevels(cfg *config.ServerConfig) []fieldDef {
 			},
 		},
 		{
-			Label: "Anonymous Lvl", Help: "Minimum level required to post anonymously (0=disabled)", Type: ftInteger, Col: 3, Row: 7, Width: 3, Min: 0, Max: 255,
+			Label: "Anonymous Lvl", Help: "Minimum level for anonymous posting (0 = no level restriction)", Type: ftInteger, Col: 3, Row: 7, Width: 3, Min: 0, Max: 255,
 			Get: func() string { return strconv.Itoa(cfg.AnonymousLevel) },
 			Set: func(val string) error {
 				n, err := strconv.Atoi(val)

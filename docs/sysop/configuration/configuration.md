@@ -683,7 +683,7 @@ built-in defaults and overlays whatever the file provides.
 | `newUserLevel` | `10` | `1` | Assigned to a brand-new account |
 | `regularUserLevel` | `25` | `10` | Assigned when a user is validated |
 | `logonLevel` | `10` | `10` | Minimum level required to log in |
-| `anonymousLevel` | `50` | `5` | Minimum level to post anonymously (`0` = disabled) |
+| `anonymousLevel` | `50` | `5` | Minimum level for anonymous posting. `0` removes the level requirement. |
 | `notifySysopNewUser` | `true` | `true` | Page every co-sysop-or-above who is online when a signup completes |
 | `sendWelcomeMail` | `false` | `false` | Send a new user the welcome letter, `templates/WELCOME.MSG`, as private mail once validated. See [Welcome Mail](users/user-management.md#welcome-mail) |
 | `pageSysopTimeout` | `60` | `60` | Seconds a caller waits for a sysop to answer a `PAGESYSOP` page before being told the SysOp is not available. Shown as **Page Timeout** in the config TUI, which accepts 5–600 |

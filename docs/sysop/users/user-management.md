@@ -102,7 +102,11 @@ side by side.
 
 - **logonLevel (10)**: Minimum access level required to log in to the BBS. This is a *threshold check* — users below this level are denied login even if their password is correct. Set to `0` to disable this check.
 
-- **anonymousLevel (50)**: Minimum access level required to post messages/oneliners anonymously. This is a *threshold check* — users at or above this level can choose to post as "Anonymous" instead of their real name. Set to `0` to disable anonymous posting entirely, or `255` to restrict to SysOps only.
+- **anonymousLevel (50)** is the minimum level for posting anonymous messages,
+  one-liners and rumors. At `50`, a level 25 caller can post under their name
+  but cannot choose anonymity. At `0`, anyone who can post meets the level
+  requirement. Message areas must also enable `allow_anonymous`, and their
+  conference can disallow it.
 
 ### Login Flow and Level Checks
 
