@@ -196,28 +196,31 @@ type Invite struct {
 	// To is the recipient as the message base stores it: a handle, or
 	// "Name@zone:net/node" for netmail. Name is the recipient alone.
 	To, Name string
+	// From is the name the mail is signed with: the sender's handle, or
+	// their real name where a netmail area requires one.
+	From string
 	// Route describes the delivery for the SysOp to check.
 	Route string
 	// RecipientID is the local account's ID, 0 for netmail.
 	RecipientID int
 }
 
-// Sender returns the handle and account ID that mail from the configured
-// SysOp name is signed with. The name may be a real name; mail signed with
-// the account's handle and ID stays visible to its sender. An unknown name
-// is returned as it is, with no ID.
-func Sender(um *user.UserMgr, name string) (string, int) {
+// Sender returns the account that mail from the configured SysOp name comes
+// from. The name may be a real name; mail sent from the account it resolves
+// to stays visible to its sender. An unknown name is returned as a handle
+// with no ID.
+func Sender(um *user.UserMgr, name string) *user.User {
 	name = Text(name)
 	if u, ok := um.ResolveRecipient(name); ok && !u.DeletedUser {
-		return u.Handle, u.ID
+		return u
 	}
-	return name, 0
+	return &user.User{Handle: name}
 }
 
 // Resolve turns what the SysOp typed into a delivery: a local handle becomes
 // private mail to that account, and Name@zone:net/node becomes netmail
-// through the netmail area of that zone, signed by from.
-func Resolve(mm *message.MessageManager, um *user.UserMgr, a Announcement, from, typed string) (*Invite, error) {
+// through the netmail area of that zone. from is the sending account.
+func Resolve(mm *message.MessageManager, um *user.UserMgr, a Announcement, from *user.User, typed string) (*Invite, error) {
 	typed = strings.TrimSpace(typed)
 	if typed == "" {
 		return nil, errors.New("enter a local handle, or Name@zone:net/node for netmail")
@@ -235,7 +238,7 @@ func Resolve(mm *message.MessageManager, um *user.UserMgr, a Announcement, from,
 		if !ok || area.AreaType != "local" {
 			return nil, errors.New("this board has no local PRIVMAIL area")
 		}
-		return &Invite{Area: area, To: recipient.Handle, Name: recipient.Handle, RecipientID: recipient.ID,
+		return &Invite{Area: area, To: recipient.Handle, Name: recipient.Handle, RecipientID: recipient.ID, From: from.Handle,
 			Route: fmt.Sprintf("Local private mail to %s (account %d)", recipient.Handle, recipient.ID)}, nil
 	}
 	dest, err := jam.ParseAddress(addr)
@@ -244,10 +247,6 @@ func Resolve(mm *message.MessageManager, um *user.UserMgr, a Announcement, from,
 	}
 	if name = Text(name); name == "" {
 		return nil, errors.New("name the recipient before the @")
-	}
-	// A packet cuts a longer name, and the mail may then reach nobody.
-	if limit := ftn.NameFieldLen - 1; len(name) > limit || len(Text(from)) > limit {
-		return nil, fmt.Errorf("netmail names hold %d characters at most", limit)
 	}
 	inv := &Invite{To: name + "@" + addr, Name: name}
 	// A netmail area of the league's own network wins when two share a zone.
@@ -263,14 +262,19 @@ func Resolve(mm *message.MessageManager, um *user.UserMgr, a Announcement, from,
 	if inv.Area == nil {
 		return nil, fmt.Errorf("no netmail area covers zone %d", dest.Zone)
 	}
+	inv.From = Text(inv.Area.PostingName(from.Handle, from.RealName))
+	// A packet cuts a longer name, and the mail may then reach nobody.
+	if limit := ftn.NameFieldLen - 1; len(name) > limit || len(inv.From) > limit {
+		return nil, fmt.Errorf("netmail names hold %d characters at most", limit)
+	}
 	inv.Route = fmt.Sprintf("FTN netmail to %s at %s, from %s in %s", name, addr, inv.Area.OriginAddr, Text(inv.Area.Tag))
 	return inv, nil
 }
 
-// Send writes the invitation as one message from the given account. It
-// refuses any route that is not a local PRIVMAIL mailbox or addressed
+// Send writes the invitation as one message from the account with ID fromID.
+// It refuses any route that is not a local PRIVMAIL mailbox or addressed
 // netmail.
-func (inv *Invite) Send(mm *message.MessageManager, from string, fromID int, subject, body string) error {
+func (inv *Invite) Send(mm *message.MessageManager, fromID int, subject, body string) error {
 	_, addr := message.SplitNetmailTo(inv.To)
 	opts := message.PostOptions{SenderID: fromID}
 	switch {
@@ -280,6 +284,6 @@ func (inv *Invite) Send(mm *message.MessageManager, from string, fromID int, sub
 	default:
 		return errors.New("invitations go by private mail or netmail only")
 	}
-	_, err := mm.Post(inv.Area.ID, from, inv.To, subject, body, opts)
+	_, err := mm.Post(inv.Area.ID, inv.From, inv.To, subject, body, opts)
 	return err
 }

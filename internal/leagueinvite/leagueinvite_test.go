@@ -129,12 +129,13 @@ func board(t *testing.T, privmail string) (*message.MessageManager, *user.UserMg
 func TestResolveAndSendKeepInvitationsPrivate(t *testing.T) {
 	mm, um, ids := board(t, "local")
 	a := Announcement{BBS: "Night Owl", Network: "lab", League: 7, Board: 1, Boards: 3, FTN: true}
-	from, fromID := Sender(um, "Owl Real")
-	if from != "Owl" || fromID != ids["Owl"] {
-		t.Fatalf("sender = %q %d, want the Owl account", from, fromID)
+	from := Sender(um, "Owl Real")
+	fromID := from.ID
+	if from.Handle != "Owl" || fromID != ids["Owl"] {
+		t.Fatalf("sender = %q %d, want the Owl account", from.Handle, fromID)
 	}
-	if name, id := Sender(um, "Stranger"); name != "Stranger" || id != 0 {
-		t.Fatalf("unknown sender = %q %d", name, id)
+	if u := Sender(um, "Stranger"); u.Handle != "Stranger" || u.ID != 0 {
+		t.Fatalf("unknown sender = %q %d", u.Handle, u.ID)
 	}
 	for typed, want := range map[string]string{
 		"":                                      "enter a local handle",
@@ -153,7 +154,7 @@ func TestResolveAndSendKeepInvitationsPrivate(t *testing.T) {
 	if err != nil || local.Area.Tag != "PRIVMAIL" || local.To != "Bob" || local.RecipientID != ids["Bob"] {
 		t.Fatalf("local invite = %+v, %v", local, err)
 	}
-	if err = local.Send(mm, from, fromID, a.InviteSubject(), strings.Join(a.InviteBody(local.Name), "\n")); err != nil {
+	if err = local.Send(mm, fromID, a.InviteSubject(), strings.Join(a.InviteBody(local.Name), "\n")); err != nil {
 		t.Fatal(err)
 	}
 	if m, e := mm.GetMessage(1, 1); e != nil || !m.IsPrivate || m.To != "Bob" || m.RecipientID != ids["Bob"] || m.SenderID != fromID || !strings.Contains(m.Body, "Hello Bob, Night Owl invites") {
@@ -164,10 +165,10 @@ func TestResolveAndSendKeepInvitationsPrivate(t *testing.T) {
 	if err != nil || net.Area.Tag != "LAB_NET" || !strings.Contains(net.Route, "FTN netmail to Carol Jones at 21:400/103, from 21:400/101") {
 		t.Fatalf("netmail invite = %+v, %v", net, err)
 	}
-	if err = net.Send(mm, from, fromID, a.InviteSubject(), "body"); err != nil {
+	if err = net.Send(mm, fromID, a.InviteSubject(), "body"); err != nil {
 		t.Fatal(err)
 	}
-	if m, e := mm.GetMessage(3, 1); e != nil || m.To != "Carol Jones" || m.DestAddr != "21:400/103" {
+	if m, e := mm.GetMessage(3, 1); e != nil || m.From != "Owl" || m.To != "Carol Jones" || m.DestAddr != "21:400/103" {
 		t.Fatalf("netmail = %+v, %v", m, e)
 	}
 	for _, id := range []int{2, 4} {
@@ -177,15 +178,46 @@ func TestResolveAndSendKeepInvitationsPrivate(t *testing.T) {
 	}
 
 	echo, _ := mm.GetAreaByTag("LAB_ECHO")
-	if err = (&Invite{Area: echo, To: "All"}).Send(mm, from, fromID, "s", "b"); err == nil {
+	if err = (&Invite{Area: echo, To: "All"}).Send(mm, fromID, "s", "b"); err == nil {
 		t.Fatal("Send accepted an echo area")
 	}
-	if err = (&Invite{Area: net.Area, To: "Carol Jones"}).Send(mm, from, fromID, "s", "b"); err == nil {
+	if err = (&Invite{Area: net.Area, To: "Carol Jones"}).Send(mm, fromID, "s", "b"); err == nil {
 		t.Fatal("Send accepted netmail with no destination address")
 	}
 
 	mm, um, _ = board(t, "echomail")
-	if _, err = Resolve(mm, um, a, "Owl", "Bob"); err == nil || !strings.Contains(err.Error(), "no local PRIVMAIL area") {
+	from = Sender(um, "Owl")
+	if _, err = Resolve(mm, um, a, from, "Bob"); err == nil || !strings.Contains(err.Error(), "no local PRIVMAIL area") {
 		t.Fatalf("networked PRIVMAIL accepted: %v", err)
+	}
+}
+
+// Catches an invitation signed with the handle going out through a netmail
+// area that requires real names, as FidoNet does, and a real name too long
+// for a packet being cut on the way.
+func TestNetmailInvitationIsSignedAsItsAreaRequires(t *testing.T) {
+	mm, um, ids := board(t, "local")
+	area, _ := mm.GetAreaByTag("LAB_NET")
+	area.RealNameOnly = true
+	a := Announcement{BBS: "Night Owl", Network: "lab", League: 7, Board: 1, Boards: 3, FTN: true}
+	from := Sender(um, "Owl")
+
+	inv, err := Resolve(mm, um, a, from, "Carol Jones@21:400/103")
+	if err != nil || inv.From != "Owl Real" {
+		t.Fatalf("netmail invite = %+v, %v", inv, err)
+	}
+	if err = inv.Send(mm, from.ID, "s", "b"); err != nil {
+		t.Fatal(err)
+	}
+	if m, e := mm.GetMessage(area.ID, 1); e != nil || m.From != "Owl Real" || m.SenderID != ids["Owl"] {
+		t.Fatalf("netmail = %+v, %v", m, e)
+	}
+	if local, e := Resolve(mm, um, a, from, "Bob"); e != nil || local.From != "Owl" {
+		t.Fatalf("local mail must stay signed by handle: %+v, %v", local, e)
+	}
+	long := *from
+	long.RealName = strings.Repeat("R", 36)
+	if _, err = Resolve(mm, um, a, &long, "Carol Jones@21:400/103"); err == nil || !strings.Contains(err.Error(), "35 characters at most") {
+		t.Fatalf("over-long real name accepted: %v", err)
 	}
 }

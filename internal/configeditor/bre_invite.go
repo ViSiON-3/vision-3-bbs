@@ -17,7 +17,6 @@ import (
 type breInvite struct {
 	*leagueinvite.Invite
 	mm     *message.MessageManager
-	from   string
 	fromID int
 	sent   bool
 }
@@ -38,11 +37,12 @@ func (m Model) resolveInvite(typed string) (*breInvite, error) {
 	if err != nil {
 		return nil, err
 	}
-	inv := &breInvite{mm: mm}
-	if inv.from, inv.fromID = leagueinvite.Sender(um, m.configs.Server.SysOpName); inv.from == "" {
+	from := leagueinvite.Sender(um, m.configs.Server.SysOpName)
+	if from.Handle == "" {
 		return nil, errors.New("set the SysOp name in System Configuration first")
 	}
-	inv.Invite, err = leagueinvite.Resolve(mm, um, m.bre.announce.shared(), inv.from, typed)
+	inv := &breInvite{mm: mm, fromID: from.ID}
+	inv.Invite, err = leagueinvite.Resolve(mm, um, m.bre.announce.shared(), from, typed)
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +52,7 @@ func (m Model) resolveInvite(typed string) (*breInvite, error) {
 func (w *breSetup) inviteRows() []string {
 	inv, a := w.invite, w.announce.shared()
 	rows := wrapAnnounce(inv.Route, "  ")
-	rows = append(rows, "From: "+announceText(inv.from), "Subject: "+a.InviteSubject(), "")
+	rows = append(rows, "From: "+inv.From, "Subject: "+a.InviteSubject(), "")
 	return append(rows, a.InviteBody(inv.Name)...)
 }
 
@@ -66,7 +66,7 @@ func (w *breSetup) sendInvite() error {
 	// An error can come after the message is written, so a failed send is
 	// not offered again from this screen.
 	inv.sent = true
-	if err := inv.Send(inv.mm, inv.from, inv.fromID, a.InviteSubject(), strings.Join(a.InviteBody(inv.Name), "\n")); err != nil {
+	if err := inv.Send(inv.mm, inv.fromID, a.InviteSubject(), strings.Join(a.InviteBody(inv.Name), "\n")); err != nil {
 		return fmt.Errorf("check the mailbox before inviting again: %w", err)
 	}
 	w.notice = "Invitation sent. The roster and board numbers are unchanged."

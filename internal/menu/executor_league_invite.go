@@ -68,7 +68,7 @@ func runLeagueInvite(c *cmdCtx, args string) (*user.User, string, error) {
 	if strings.TrimSpace(typed) == "" {
 		return currentUser, "", nil
 	}
-	invite, err := leagueinvite.Resolve(e.MessageMgr, c.userManager, league, currentUser.Handle, typed)
+	invite, err := leagueinvite.Resolve(e.MessageMgr, c.userManager, league, currentUser, typed)
 	if err != nil {
 		return refuse("League invitation: " + err.Error() + ".")
 	}
@@ -80,7 +80,7 @@ func runLeagueInvite(c *cmdCtx, args string) (*user.User, string, error) {
 	// The editor opens with the cursor at the end, so the draft ends on an
 	// empty line for the SysOp's own words.
 	body, saved, err := editor.RunEditorWithMetadata(strings.Join(league.InviteBody(invite.Name), "\n")+"\n\n", s, sessionOutput(s), c.outputMode,
-		subject, invite.Name, currentUser.Handle, false, "", "", "", "", false, nil, getSessionIH(s),
+		subject, invite.Name, invite.From, false, "", "", "", "", false, nil, getSessionIH(s),
 		withAutocorrect(e, ctx, invite.Area, currentUser, c.userManager))
 	if err != nil {
 		if errors.Is(err, editor.ErrIdleTimeout) || errors.Is(err, io.EOF) {
@@ -101,7 +101,7 @@ func runLeagueInvite(c *cmdCtx, args string) (*user.User, string, error) {
 	if !send {
 		return refuse("Nothing was sent.")
 	}
-	if err = invite.Send(e.MessageMgr, currentUser.Handle, currentUser.ID, subject, body); err != nil {
+	if err = invite.Send(e.MessageMgr, currentUser.ID, subject, body); err != nil {
 		slog.Error("LEAGUEINVITE: saving", "node", c.nodeNumber, "error", err)
 		return refuse("The invitation could not be saved. Check the mailbox before inviting again.")
 	}
